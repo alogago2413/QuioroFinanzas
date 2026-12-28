@@ -17,6 +17,10 @@ export const color = z.number().int().min(0).max(7).default(0);
 export const ref = z.number().int().positive().nullable().default(null);
 export const si = z.boolean().transform(Number);
 export const moneda = z.enum(CODIGOS).default('CRC');
+/** Nombres de tarjetas y cuentas: nunca el número completo. Se admite un teléfono (8 dígitos) para SINPE. */
+const NUMERO_LARGO = /(?:\d[\s.-]*){9,}/;
+export const sinNumeroCompleto = (t: string): boolean => !NUMERO_LARGO.test(t);
+export const MENSAJE_NUMERO = 'no debe llevar el número completo de la tarjeta o cuenta';
 export const correo = z.string().trim().toLowerCase().pipe(z.email('no es un correo válido')).pipe(z.string().max(200));
 /** Sin enlaces ni etiquetas: el nombre sale en correos y no debe servir para publicidad ni engaños. */
 export const nombrePersona = z.string().trim().min(1, 'es obligatorio').max(80).refine((t) => !/[<>@/\\\p{Cc}]|:|www\.|\.(com|net|org|info|xyz|ru|cn|top)\b/iu.test(t), 'solo puede llevar el nombre, sin enlaces ni símbolos');

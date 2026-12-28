@@ -22,6 +22,7 @@ import { deudas } from './routes/deudas.ts';
 import { listas } from './routes/listas.ts';
 import { meses, partidas } from './routes/meses.ts';
 import { movimientos } from './routes/movimientos.ts';
+import { perfil } from './routes/perfil.ts';
 import { prestamos } from './routes/prestamos.ts';
 import { recordatorios } from './routes/recordatorios.ts';
 import { ahorros, fondos } from './routes/reservas.ts';
@@ -79,6 +80,7 @@ export function crearApp() {
   interna.route('/listas', listas);
   interna.route('/deudas', deudas);
   interna.route('/prestamos', prestamos);
+  interna.route('/perfil', perfil);
   interna.route('/ahorros', ahorros);
   interna.route('/fondos', fondos);
   interna.route('/salarios', salarios);

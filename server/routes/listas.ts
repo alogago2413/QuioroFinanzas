@@ -8,7 +8,7 @@ import { actualizar, insertar, obtener, verificarRefs } from '../crud.ts';
 import { db, transaccion, type Consultas } from '../db.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import { cargarMes, type FilaPartida } from '../mes.ts';
-import { aColones } from '../tasas.ts';
+import { montosDe } from '../cuentas.ts';
 import { aprobarCompra, compraPendiente } from './wallet.ts';
 import type { Entorno } from '../seguridad.ts';
 import { exigirAbierto } from './meses.ts';
@@ -124,7 +124,7 @@ listas.post('/:id/pagar', async (c) => {
   }));
   await verificarRefs(db, uid, [['cuentas', d.cuenta_id], ['categorias', d.categoria_id]]);
   const compra = d.wallet_id ? await compraPendiente(db, uid, d.wallet_id) : null;
-  const compraCrc = compra ? await aColones(uid, compra.monto, compra.moneda, 'venta') : 0;
+  const montos = await montosDe(uid, compra ?? { tipo: 'gasto', monto: d.monto, moneda: 'CRC', cuenta_id: d.monto ? d.cuenta_id : null });
   const pendientes = await transaccion(async (t) => {
     const l = await abierta(t, uid, id);
     const asignar = await resolverDestino(t, uid, 'gasto', d.fecha, d);
@@ -134,9 +134,9 @@ listas.post('/:id/pagar', async (c) => {
     if (d.wallet_id) {
       const w = await compraPendiente(t, uid, d.wallet_id);
       if (w.tipo !== 'gasto') throw new ErrorApi(422, 'Esa compra es una devolución. Elija otra.');
-      movimiento = await aprobarCompra(t, uid, w, compraCrc, { ...asignar, nota: `Lista: ${l.nombre}` });
+      movimiento = await aprobarCompra(t, uid, w, montos, { ...asignar, nota: `Lista: ${l.nombre}` });
       if (asignar.categoria_id) await aprender(t, uid, w.comercio, asignar.categoria_id);
-      total = compraCrc;
+      total = montos.monto_crc;
     } else if (d.movimiento_id) {
       const m = await obtener<{ id: number; tipo: string; origen: string; monto_crc: number; categoria_id: number | null; comercio: string }>(t, 'movimientos', uid, d.movimiento_id);
       if (m.tipo !== 'gasto' || m.origen === 'presupuesto') throw new ErrorApi(422, 'Ese movimiento no se puede usar para esta compra.');
@@ -148,7 +148,7 @@ listas.post('/:id/pagar', async (c) => {
     } else {
       if (!d.monto) throw new ErrorApi(422, 'Escriba cuánto pagó.');
       movimiento = await insertar(t, 'movimientos', uid, {
-        tipo: 'gasto', fecha: d.fecha, ...asignar, monto: d.monto, monto_crc: d.monto, cuenta_id: d.cuenta_id,
+        tipo: 'gasto', fecha: d.fecha, ...asignar, monto: d.monto, ...montos, cuenta_id: d.cuenta_id,
         comercio: d.comercio || l.nombre, nota: d.comercio ? `Lista: ${l.nombre}` : '', creado: new Date().toISOString(),
       });
     }

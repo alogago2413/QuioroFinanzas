@@ -22,8 +22,8 @@ export const saldosPrestados = async (uid: number): Promise<{ moneda: Moneda; sa
   (await prestamosDe(uid)).filter((p) => p.activo).map((p) => ({ moneda: p.moneda, saldo: p.estado.total }));
 
 /** Datos de quien presta: salen en los documentos y en los correos. */
-export interface Prestamista { cedula: string; telefono: string; direccion: string; estado_civil: string; ocupacion: string; lugar: string; como_pagar: string }
-const VACIO: Prestamista = { cedula: '', telefono: '', direccion: '', estado_civil: '', ocupacion: '', lugar: 'San José', como_pagar: '' };
+export interface Prestamista { cedula: string; telefono: string; direccion: string; estado_civil: string; ocupacion: string; trabajo: string; lugar: string; como_pagar: string }
+const VACIO: Prestamista = { cedula: '', telefono: '', direccion: '', estado_civil: '', ocupacion: '', trabajo: '', lugar: 'San José', como_pagar: '' };
 export async function leerPrestamista(uid: number): Promise<Prestamista> {
   const fila = await db.uno<{ valor: string }>("SELECT valor FROM ajustes_usuario WHERE user_id = ? AND clave = 'prestamista'", [uid]);
   return { ...VACIO, ...(fila ? JSON.parse(fila.valor) as Partial<Prestamista> : {}) };

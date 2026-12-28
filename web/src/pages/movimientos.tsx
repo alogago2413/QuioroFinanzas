@@ -4,7 +4,7 @@ import { ArrowLeftRight, Inbox, Plus, Search, Smartphone } from 'lucide-react';
 import { fechaLarga, hoy, nombreMes } from '../../../shared/fechas.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Categoria, Cuenta, Movimiento } from '../tipos.ts';
-import { Carga, Dinero, Encabezado, IconoCategoria, MesNav, opcionesCategoria, Pestanas, Vacio } from '../ui/base.tsx';
+import { Carga, Dinero, Encabezado, IconoCategoria, MesNav, opcionesCategoria, Pestanas, Vacio, formasDePago, ListaOpciones } from '../ui/base.tsx';
 import { GastoDiario } from '../ui/graficos.tsx';
 import { EditorMovimiento } from './movimiento-editor.tsx';
 
@@ -98,7 +98,7 @@ export default function Movimientos() {
         <div className="filtros">
           <label className="buscar"><Search size={16} aria-hidden /><input type="search" placeholder="Buscar comercio o nota" aria-label="Buscar comercio o nota" value={buscar} onChange={(e) => setBuscar(e.target.value)} /></label>
           <select aria-label="Origen" value={q.get('origen') ?? ''} onChange={(e) => poner({ origen: e.target.value })}><option value="">De Wallet y manuales</option><option value="atajo">Solo de Apple Wallet</option><option value="manual">Solo manuales</option><option value="presupuesto">Pagados desde el presupuesto</option></select>
-          <select aria-label="Pagado con" value={q.get('cuenta') ?? ''} onChange={(e) => poner({ cuenta: e.target.value })}><option value="">Todas las formas de pago</option>{cuentas.data?.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
+          <select aria-label="Pagado con" value={q.get('cuenta') ?? ''} onChange={(e) => poner({ cuenta: e.target.value })}><option value="">Todas las formas de pago</option><ListaOpciones op={formasDePago(cuentas.data).slice(1)} /></select>
           <select aria-label="Categoría" value={q.get('categoria') ?? ''} onChange={(e) => poner({ categoria: e.target.value })}><option value="">Todas las categorías</option><option value="sin">Sin categoría</option>{categorias.data?.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
         </div>
       {marcados.size > 0 && <div className="tira fija"><b>{marcados.size} {marcados.size === 1 ? 'marcado' : 'marcados'}</b><select aria-label="Clasificar como" value="" onChange={(e) => clasificar(Number(e.target.value))}>{opcionesCategoria(categorias.data, null, 'Clasificar como…').map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>}

@@ -203,6 +203,19 @@ export const MIGRACIONES: string[][] = [[
     token_hash TEXT PRIMARY KEY, user_id INTEGER REFERENCES usuarios(id) ON DELETE CASCADE, correo TEXT NOT NULL,
     nombre TEXT NOT NULL DEFAULT '', clave_hash TEXT, vence INTEGER NOT NULL)`,
   'CREATE INDEX ix_confirmaciones ON confirmaciones(correo)',
+], [
+  // Cuentas de banco y tarjetas son cosas distintas. banco_id: la cuenta a la que está ligada una tarjeta o un SINPE, si la hay.
+  'ALTER TABLE cuentas ADD COLUMN banco_id INTEGER REFERENCES cuentas(id) ON DELETE SET NULL',
+  "ALTER TABLE cuentas ADD COLUMN moneda TEXT NOT NULL DEFAULT 'CRC'",
+  // Lo que se cobró o entró en la moneda de la cuenta. Solo se guarda si esa moneda no es ni la del movimiento ni el colón.
+  'ALTER TABLE movimientos ADD COLUMN monto_cuenta INTEGER',
+  'ALTER TABLE movimientos ADD COLUMN monto_destino INTEGER',
+  // Lo que mandó Wallet tal cual, para revisarlo antes de aprobar.
+  "ALTER TABLE compras_wallet ADD COLUMN tarjeta TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE compras_wallet ADD COLUMN monto_texto TEXT NOT NULL DEFAULT ''",
+  'ALTER TABLE compras_wallet ADD COLUMN moneda_indicada INTEGER NOT NULL DEFAULT 1',
+  // 0: la persona no sabe la tasa; lleva la deuda con el saldo que va viendo.
+  'ALTER TABLE deudas ADD COLUMN tasa_sabida INTEGER NOT NULL DEFAULT 1',
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */

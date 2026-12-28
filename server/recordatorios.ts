@@ -59,7 +59,7 @@ export function armarCorreo(para: string, nombre: string, pagos: Pago[], hoyIso 
   const primero = pagos[0]!;
   const asunto = (pagos.length === 1 ? `${primero.nombre}: ${cuando(primero.fecha, hoyIso).toLowerCase()}` : `Tiene ${pagos.length} pagos por hacer`).replace(/[\r\n]+/g, ' ');
   const saludo = `Hola, ${nombre}. Esto es lo que tiene por pagar:`;
-  const pie = 'Cuando lo pague, regístrelo en Caudal y no se le vuelve a recordar. Puede cambiar o apagar estos avisos en Mi cuenta.';
+  const pie = 'Cuando lo pague, regístrelo en Caudal y no se le vuelve a recordar. Puede cambiar o apagar estos avisos en Mi perfil.';
   const monto = (p: Pago) => (p.monto == null ? 'Revise el monto en su banco' : formatoDinero(p.monto));
   const texto = [saludo, '', ...pagos.map((p) => `- ${p.nombre} (${p.detalle}): ${monto(p)}. ${cuando(p.fecha, hoyIso)}.`), '', ...(total ? [`Total: ${formatoDinero(total)}`, ''] : []), pie, ...(base ? ['', base] : [])].join('\n');
   const filas = pagos.map((p) => `<tr><td style="padding:14px 0;border-top:1px solid #dfe7e6"><b style="font-size:16px">${base ? `<a href="${escapar(base + p.ruta)}" style="color:#0c3440;text-decoration:none">${escapar(p.nombre)}</a>` : escapar(p.nombre)}</b><br><span style="color:#51666a">${p.detalle}</span><br><span style="color:${p.fecha <= hoyIso ? '#b3361a' : '#0b6560'};font-weight:600">${cuando(p.fecha, hoyIso)}</span></td><td align="right" style="padding:14px 0 14px 12px;border-top:1px solid #dfe7e6;font-weight:600;${p.monto == null ? 'font-size:13px;color:#51666a' : 'white-space:nowrap'}">${monto(p)}</td></tr>`).join('');

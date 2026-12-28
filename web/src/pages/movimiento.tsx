@@ -5,7 +5,7 @@ import type { Moneda } from '../../../shared/dinero.ts';
 import { fechaLarga, nombreMes } from '../../../shared/fechas.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Categoria, Cuenta, Movimiento as Mov } from '../tipos.ts';
-import { Carga, Confirmar, Dinero, Encabezado, IconoCategoria } from '../ui/base.tsx';
+import { Carga, Confirmar, Dinero, Encabezado, IconoCategoria, esTarjeta } from '../ui/base.tsx';
 import { FormularioMovimiento } from './movimiento-editor.tsx';
 
 interface Datos {
@@ -28,7 +28,7 @@ export default function Movimiento() {
   if (!data) return <>{volver}<Carga error={error} /></>;
   const { movimiento: m, partida, lista, otras, historial } = data;
   const c = categorias.data?.find((x) => x.id === m.categoria_id);
-  const cuenta = (x: number | null) => { const y = x ? cuentas.data?.find((z) => z.id === x) : null; return y ? <Link to={`/tarjetas/${y.id}?mes=${m.fecha.slice(0, 7)}`}>{y.nombre}</Link> : 'Sin indicar'; };
+  const cuenta = (x: number | null) => { const y = x ? cuentas.data?.find((z) => z.id === x) : null; return y ? <Link to={`/${esTarjeta(y.tipo) ? 'tarjetas' : 'cuentas'}/${y.id}?mes=${m.fecha.slice(0, 7)}`}>{y.nombre}</Link> : 'Sin indicar'; };
   const titulo = m.comercio || { gasto: 'Gasto sin descripción', ingreso: 'Ingreso sin descripción', transferencia: 'Transferencia' }[m.tipo];
   return (
     <>
@@ -43,6 +43,8 @@ export default function Movimiento() {
             <p className="cifra"><Dinero v={m.tipo === 'gasto' ? -m.monto : m.monto} m={m.moneda} signo={m.tipo !== 'transferencia'} tono={m.tipo === 'ingreso' ? 'positivo' : undefined} /></p>
             <dl className="datos">
               {m.moneda !== 'CRC' && <div><dt>En colones</dt><dd>{m.monto_crc ? <Dinero v={m.monto_crc} /> : 'Falta tipo de cambio'}</dd></div>}
+              {m.monto_cuenta != null && <div><dt>{m.tipo === 'ingreso' ? 'Entró a la cuenta' : 'Le cobraron'}</dt><dd><Dinero v={m.monto_cuenta} m={cuentas.data?.find((x) => x.id === m.cuenta_id)?.moneda} /></dd></div>}
+              {m.monto_destino != null && <div><dt>Entró a la otra cuenta</dt><dd><Dinero v={m.monto_destino} m={cuentas.data?.find((x) => x.id === m.cuenta_destino_id)?.moneda} /></dd></div>}
               {m.tipo === 'gasto' && <div><dt>Categoría</dt><dd>{c ? <Link to={`/movimientos?mes=${m.fecha.slice(0, 7)}&categoria=${c.id}`}>{c.nombre}</Link> : 'Sin categoría'}</dd></div>}
               {m.tipo === 'transferencia' ? <><div><dt>Sale de</dt><dd>{cuenta(m.cuenta_id)}</dd></div><div><dt>Entra a</dt><dd>{cuenta(m.cuenta_destino_id)}</dd></div></> : <div><dt>{m.tipo === 'gasto' ? 'Pagado con' : 'Entró a'}</dt><dd>{cuenta(m.cuenta_id)}</dd></div>}
               {m.tipo !== 'transferencia' && <div><dt>Presupuesto</dt><dd>{partida ? <Link to={`/plan/${partida.mes}/${partida.id}`}>{partida.nombre}, {nombreMes(partida.mes)}</Link> : m.en_presupuesto ? `Gasto o ingreso extra de ${nombreMes(m.mes)}` : 'En ninguno, solo lleva el control'}</dd></div>}

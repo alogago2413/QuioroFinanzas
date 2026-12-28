@@ -8,7 +8,7 @@ import { db, transaccion, type Args } from '../db.ts';
 import { camposDestino, resolverDestino, type Destino } from '../destino.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import type { Entorno } from '../seguridad.ts';
-import { aColones, ladoDe } from '../tasas.ts';
+import { ENTRA, montosDe, porCuenta, SALE } from '../cuentas.ts';
 import { quitarPagosDeMovimientos } from './deudas.ts';
 
 export const movimientos = new Hono<Entorno>();
@@ -24,7 +24,8 @@ movimientos.get('/', async (c) => {
   if (q.mes) filtro('fecha >= ? AND fecha < ?', `${f.mes.parse(q.mes)}-01`, `${sumarMeses(q.mes, 1)}-01`);
   if (q.plan) filtro('mes = ? AND en_presupuesto = 1', f.mes.parse(q.plan));
   if (q.origen) filtro('origen = ?', q.origen);
-  if (q.cuenta) filtro('(cuenta_id = ? OR cuenta_destino_id = ?)', Number(q.cuenta) || 0, Number(q.cuenta) || 0);
+  if (q.cuenta) { const [sql, valores] = porCuenta(uid, Number(q.cuenta) || 0); filtro(sql, ...valores); }
+  if (q.tarjetas) filtro("tipo = 'gasto' AND cuenta_id IN (SELECT x.id FROM cuentas x WHERE x.user_id = ? AND x.tipo IN ('credito','debito'))", uid);
   if (q.categoria === 'sin') filtro('categoria_id IS NULL');
   else if (q.categoria) filtro('categoria_id = ?', Number(q.categoria) || 0);
   if (q.tipo) filtro('tipo = ?', q.tipo);
@@ -41,7 +42,7 @@ movimientos.get('/', async (c) => {
   const pagina = Math.max(0, Math.trunc(Number(q.pagina) || 0));
   const sql = donde.join(' AND ');
   // Los totales suman lo que cuenta en el presupuesto; al ver una cuenta, todo lo que pasó por ella.
-  const cuenta = q.cuenta ? '1 = 1' : 'en_presupuesto = 1';
+  const cuenta = q.cuenta || q.tarjetas ? '1 = 1' : 'en_presupuesto = 1';
   const [filas, total, porDia] = await Promise.all([
     db.todos(`SELECT * FROM movimientos WHERE ${sql} ORDER BY fecha DESC, hora DESC, id DESC LIMIT ? OFFSET ?`, [...args, POR_PAGINA, pagina * POR_PAGINA]),
     db.uno<{ cantidad: number; gasto: number; ingreso: number; aparte: number }>(`SELECT COUNT(*) cantidad, COALESCE(SUM(CASE WHEN tipo = 'gasto' AND ${cuenta} THEN monto_crc END), 0) gasto,
@@ -49,7 +50,13 @@ movimientos.get('/', async (c) => {
       COALESCE(SUM(CASE WHEN tipo = 'gasto' AND NOT (${cuenta}) THEN monto_crc END), 0) aparte FROM movimientos WHERE ${sql}`, args),
     q.mes ? db.todos(`SELECT fecha, SUM(monto_crc) gasto FROM movimientos WHERE ${sql} AND tipo = 'gasto' AND ${cuenta} GROUP BY 1`, args) : [],
   ]);
-  return c.json({ filas, ...total, por_dia: porDia, pagina, paginas: Math.ceil((total?.cantidad ?? 0) / POR_PAGINA) });
+  // Al ver una cuenta: lo que entró y salió de ella, en su moneda y con sus transferencias.
+  const paso = q.cuenta ? await db.uno<{ entro: number; salio: number }>(`WITH s AS (SELECT x.id FROM cuentas x WHERE x.user_id = ? AND (x.id = ? OR (x.banco_id = ? AND x.tipo <> 'credito'))) SELECT
+      COALESCE(SUM(CASE WHEN m.cuenta_destino_id IN (SELECT id FROM s) THEN ${ENTRA} WHEN m.tipo = 'ingreso' THEN ${SALE} END), 0) entro,
+      COALESCE(SUM(CASE WHEN m.tipo <> 'ingreso' AND m.cuenta_id IN (SELECT id FROM s) THEN ${SALE} END), 0) salio
+    FROM movimientos m, cuentas WHERE cuentas.id = ? AND cuentas.user_id = ? AND m.id IN (SELECT id FROM movimientos WHERE ${sql})`,
+    [uid, Number(q.cuenta) || 0, Number(q.cuenta) || 0, Number(q.cuenta) || 0, uid, ...args]) : null;
+  return c.json({ filas, ...total, ...paso, por_dia: porDia, pagina, paginas: Math.ceil((total?.cantidad ?? 0) / POR_PAGINA) });
 });
 
 /** Un movimiento con lo que lo rodea: su línea del presupuesto, su lista y otras veces en el mismo comercio. */
@@ -68,14 +75,15 @@ movimientos.get('/:id', async (c) => {
 const esquema = z.object({
   tipo: z.enum(['gasto', 'ingreso', 'transferencia']), fecha: f.fecha, hora: z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/).default(''),
   monto: f.montoPositivo, moneda: f.moneda, cuenta_id: f.ref, cuenta_destino_id: f.ref, ...camposDestino, comercio: f.opcional(120), nota: f.opcional(),
-  recordar: z.boolean().default(false),
+  recordar: z.boolean().default(false), cobrado: f.montoPositivo.nullable().default(null), recibido: f.montoPositivo.nullable().default(null),
 });
 
 async function preparar(uid: number, d: z.output<typeof esquema>, previo?: Destino) {
   await verificarRefs(db, uid, [['cuentas', d.cuenta_id], ['cuentas', d.cuenta_destino_id], ['categorias', d.categoria_id], ['partidas', d.partida_id]]);
   if (d.tipo === 'transferencia' && d.cuenta_id && d.cuenta_id === d.cuenta_destino_id) throw new ErrorApi(422, 'Elija dos cuentas distintas para la transferencia.');
-  const { recordar: _, presupuesto: _p, ...campos } = d;
-  return { ...campos, ...await resolverDestino(db, uid, d.tipo, d.fecha, d, previo), cuenta_destino_id: d.tipo === 'transferencia' ? d.cuenta_destino_id : null, monto_crc: await aColones(uid, d.monto, d.moneda, ladoDe(d.tipo)) };
+  const { recordar: _, presupuesto: _p, cobrado: _c, recibido: _r, ...campos } = d;
+  const cuenta_destino_id = d.tipo === 'transferencia' ? d.cuenta_destino_id : null;
+  return { ...campos, ...await resolverDestino(db, uid, d.tipo, d.fecha, d, previo), cuenta_destino_id, ...await montosDe(uid, { ...d, cuenta_destino_id }) };
 }
 
 movimientos.post('/', async (c) => {
@@ -89,14 +97,18 @@ movimientos.post('/', async (c) => {
 
 movimientos.put('/:id', async (c) => {
   const uid = c.get('usuario').id;
-  const previo = await obtener<Destino & { id: number; origen: string; monto: number; moneda: string; monto_crc: number }>(db, 'movimientos', uid, idDe(c));
+  const previo = await obtener<Destino & { id: number; origen: string; monto: number; moneda: string; monto_crc: number; monto_cuenta: number | null; monto_destino: number | null; cuenta_id: number | null; cuenta_destino_id: number | null }>(db, 'movimientos', uid, idDe(c));
   const d = await leerCuerpo(c, esquema);
   if (previo.origen === 'presupuesto' && previo.partida_id && (d.monto !== previo.monto || d.partida_id !== previo.partida_id)) {
     throw new ErrorApi(409, 'Este pago nació en el presupuesto. Deshágalo ahí para cambiar el monto.');
   }
   const datos = await preparar(uid, d, previo);
   // Si no cambió el monto, se respeta el tipo de cambio del día en que se registró.
-  if (d.monto === previo.monto && d.moneda === previo.moneda && previo.monto_crc) datos.monto_crc = previo.monto_crc;
+  if (!d.cobrado && !d.recibido && d.monto === previo.monto && d.moneda === previo.moneda && previo.monto_crc) {
+    datos.monto_crc = previo.monto_crc;
+    if (datos.monto_cuenta && d.cuenta_id === previo.cuenta_id) datos.monto_cuenta = previo.monto_cuenta ?? datos.monto_cuenta;
+    if (datos.monto_destino && d.cuenta_destino_id === previo.cuenta_destino_id) datos.monto_destino = previo.monto_destino ?? datos.monto_destino;
+  }
   await actualizar(db, 'movimientos', uid, previo.id, datos);
   if (d.recordar && datos.categoria_id) await aprender(db, uid, d.comercio, datos.categoria_id);
   return c.json({ ok: true });

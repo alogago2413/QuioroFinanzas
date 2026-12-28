@@ -9,7 +9,7 @@ import { Formulario, type Campo, type Valores } from '../ui/base.tsx';
 type Modo = 'entrar' | 'registro' | 'inicial' | 'restablecer' | 'olvido' | 'confirmar';
 const CORREO: Campo = { n: 'correo', e: 'Correo', t: 'correo', auto: 'username' };
 const NUEVA: Campo = { n: 'clave', e: 'Contraseña', t: 'clave', auto: 'new-password', ayuda: 'Al menos 10 caracteres. Una frase corta funciona bien.' };
-export const CONFIRMAR: Campo = { n: 'confirmar', e: 'Confirme la contraseña', t: 'clave', auto: 'new-password', igualA: 'clave' };
+export const CONFIRMAR: Campo = { n: 'confirmar', e: 'Confirmar contraseña', t: 'clave', auto: 'new-password', igualA: 'clave' };
 const NOMBRE: Campo = { n: 'nombre', e: 'Nombre', t: 'texto', max: 80, auto: 'name' };
 const TEXTOS: Record<Modo, { titulo: string; bajada: string; boton: string; campos: Campo[] }> = {
   entrar: { titulo: 'Entrar', bajada: 'Use el correo con el que creó su cuenta.', boton: 'Entrar', campos: [CORREO, { n: 'clave', e: 'Contraseña', t: 'clave', auto: 'current-password' }] },

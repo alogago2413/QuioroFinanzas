@@ -39,7 +39,10 @@ await transaccion(async (t) => {
   const cuenta = (nombre: string, tipo: string, color: number, ultimos4 = '', institucion = '', limite = 0) => insertar(t, 'cuentas', uid, { nombre, tipo, color, ultimos4, institucion, limite, dia_corte: limite ? 18 : 0, dia_pago: limite ? 3 : 0, alias_wallet: nombre, alias_norm: normalizar(nombre) });
   const visa = await cuenta('Visa Azul', 'credito', 1, '4417', 'Banco Ejemplo', col(1_200_000));
   const master = await cuenta('Mastercard Viajes', 'credito', 7, '9032', 'Banco Muestra', col(800_000));
+  const planilla = await cuenta('Cuenta planilla', 'cuenta', 3, '', 'Banco Ejemplo');
+  await insertar(t, 'cuentas', uid, { nombre: 'Ahorros en dólares', tipo: 'cuenta', color: 6, institucion: 'Banco Muestra', moneda: 'USD', saldo_ref: col(320), saldo_fecha: hoy() });
   const debito = await cuenta('Débito planilla', 'debito', 3, '2085', 'Banco Ejemplo');
+  await t.correr('UPDATE cuentas SET banco_id = ? WHERE id IN (?, ?)', [planilla, debito, visa]);
   await insertar(t, 'ingresos', uid, { nombre: 'Salario I quincena', fuente: 'Empresa Ejemplo', monto: col(420_000), quincena: 1, dia: 15, desde: sumarMeses(mes, -8) });
   await insertar(t, 'ingresos', uid, { nombre: 'Salario II quincena', fuente: 'Empresa Ejemplo', monto: col(505_000), quincena: 2, dia: 30, desde: sumarMeses(mes, -8) });
   await insertar(t, 'ingresos', uid, { nombre: 'Clases de inglés', fuente: 'Particular', monto: col(85_000), quincena: 1, dia: 5, desde: sumarMeses(mes, -8) });
@@ -47,6 +50,8 @@ await transaccion(async (t) => {
   await gasto('Alquiler', 'Casa', 265_000, 2); await gasto('Electricidad', 'Recibos', 24_000, 12); await gasto('Agua', 'Recibos', 9_500, 16); await gasto('Internet y celular', 'Recibos', 38_000, 27);
   await gasto('Música y series', 'Suscripciones', 11_200, 8); await gasto('Supermercado', 'Supermercado', 150_000, 1, 1); await gasto('Gasolina y buses', 'Transporte', 60_000, 1, 1); await gasto('Comer fuera', 'Comer fuera', 45_000, 1, 1);
   await insertar(t, 'deudas', uid, { nombre: 'Préstamo del carro', acreedor: 'Cooperativa Ejemplo', monto_inicial: col(4_500_000), saldo: col(2_870_000), tasa: 11.5, cuota: col(98_500), dia: 20, inicio: `${sumarMeses(mes, -22)}-20` });
+  await insertar(t, 'deudas', uid, { nombre: 'Préstamo personal', acreedor: 'Cooperativa Ejemplo', monto_inicial: col(1_200_000), saldo: col(640_000), tasa: 14, cuota: col(42_000), dia: 30, inicio: `${sumarMeses(mes, -14)}-30`, en_presupuesto: 0 });
+  await insertar(t, 'deudas', uid, { nombre: 'Refrigeradora', acreedor: 'Tienda Muestra', monto_inicial: col(380_000), saldo: col(265_000), tasa_sabida: 0, cuota: col(24_500), dia: 8, inicio: `${sumarMeses(mes, -5)}-08`, en_presupuesto: 0 });
   await insertar(t, 'ahorros', uid, { nombre: 'Viaje a Monteverde', meta: col(480_000), cuota: col(20_000), frecuencia: 'quincenal', dia1: 15, dia2: 30, inicio: `${sumarMeses(mes, -7)}-01`, fin: `${sumarMeses(mes, 4)}-28`, color: 3 });
   await insertar(t, 'ahorros', uid, { nombre: 'Marchamo', meta: col(180_000), cuota: col(15_000), frecuencia: 'mensual', dia1: 16, dia2: 28, inicio: `${sumarMeses(mes, -6)}-01`, fin: `${sumarMeses(mes, 5)}-28`, color: 2 });
   const fondo = await insertar(t, 'fondos', uid, { nombre: 'Emergencias', lugar: 'Cuenta aparte', color: 1 });
@@ -75,8 +80,10 @@ await transaccion(async (t) => {
     }
   }
   for (const [comercio, monto, cuenta_id] of [['Súper La Colina', 12_380, visa], ['Ferretería Los Pinos', 18_450, visa], ['Tienda Aurora', 23_900, master]] as const) await insertar(t, 'compras_wallet', uid, { fecha: hoy(), hora: '09:41', monto: col(monto), cuenta_id, categoria_id: comercio.startsWith('Súper') ? c('Supermercado') : null, comercio, creado: ahora });
+  await insertar(t, 'compras_wallet', uid, { fecha: hoy(), hora: '11:20', monto: col(18), moneda: 'USD', monto_texto: 'US$18.00', tarjeta: 'Visa Débito •• 3222', comercio: 'Libros en línea', creado: ahora });
+  await insertar(t, 'compras_wallet', uid, { fecha: hoy(), hora: '12:05', monto: col(25), moneda: 'CRC', moneda_indicada: 0, monto_texto: '25.00', tarjeta: 'Visa Azul', cuenta_id: visa, comercio: 'Tienda del aeropuerto', creado: ahora });
 });
-for (const [nombre, saldo] of [['Visa Azul', -412_300], ['Mastercard Viajes', -186_900], ['Débito planilla', 538_400]] as const)
+for (const [nombre, saldo] of [['Visa Azul', -412_300], ['Mastercard Viajes', -186_900], ['Cuenta planilla', 538_400]] as const)
   await db.correr('UPDATE cuentas SET saldo_ref = ?, saldo_fecha = ?, saldo_mov = (SELECT MAX(id) FROM movimientos) WHERE user_id = ? AND nombre = ?', [col(saldo), hoy(), uid, nombre]);
 const rubros = await leerRubros(uid);
 for (let atras = 7; atras >= 0; atras -= 1) {

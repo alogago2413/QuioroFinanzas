@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   Banknote, BookOpen, Car, ChevronLeft, ChevronRight, CreditCard, Dumbbell, Gift, HeartPulse, House, Landmark, PawPrint, Plane, ReceiptText, Repeat, Shirt, ShoppingBag, ShoppingCart,
-  Smartphone, Tag, Ticket, Utensils, X, type LucideIcon,
-} from 'lucide-react';
+  Smartphone, Tag, Ticket, Utensils, X, type LucideIcon, Eye, EyeOff } from 'lucide-react';
 import { formatoDinero, leerMonto, MONEDAS, simbolo, type Moneda } from '../../../shared/dinero.ts';
 import { nombreMes, sumarMeses } from '../../../shared/fechas.ts';
 import type { Categoria, Cuenta, Tasa, TipoCuenta } from '../tipos.ts';
@@ -14,6 +13,11 @@ export const ICONOS: Record<string, LucideIcon> = {
 };
 export const ICONO_CUENTA: Record<TipoCuenta, LucideIcon> = { credito: CreditCard, debito: CreditCard, cuenta: Landmark, efectivo: Banknote, sinpe: Smartphone };
 export const TIPO_CUENTA: Record<TipoCuenta, string> = { credito: 'Tarjeta de crédito', debito: 'Tarjeta de débito', cuenta: 'Cuenta bancaria', efectivo: 'Efectivo', sinpe: 'SINPE Móvil' };
+
+export const esTarjeta = (tipo: string): boolean => tipo === 'credito' || tipo === 'debito';
+export const detalleCuenta = (c: Cuenta): string => [c.institucion || TIPO_CUENTA[c.tipo], c.ultimos4 && `•• ${c.ultimos4}`].filter(Boolean).join(' ');
+/** Lo que vale hoy en colones algo que tiene en otra moneda. */
+export const enColones = (monto: number, m: Moneda, tasas: Tasa[] | undefined): number => Math.round(monto * (m === 'CRC' ? 1 : tasas?.find((t) => t.moneda === m)?.compra ?? 0));
 
 export function Dinero({ v, m = 'CRC', signo, tono }: { v: number; m?: Moneda; signo?: boolean; tono?: 'auto' | 'positivo' | 'negativo' }) {
   const clase = tono === 'auto' ? (v < 0 ? 'negativo' : v > 0 ? 'positivo' : '') : tono ?? '';
@@ -94,16 +98,30 @@ export function CampoMonto({ valor, cambiar, id, moneda = 'CRC', grande, requeri
 
 /* Formulario a partir de una descripción de campos: todas las ventanas de la aplicación se ven y validan igual. */
 export type Valores = Record<string, unknown>;
-export type Opciones = [string | number, string][];
+/** El tercer dato, si viene, es el grupo en que se muestra la opción. */
+export type Opciones = [string | number, string, string?][];
+export const ListaOpciones = ({ op }: { op: Opciones }) => <>{[...Map.groupBy(op, ([, , g]) => g ?? '')].map(([g, l]) => { const o = l.map(([k, t]) => <option key={k} value={k}>{t}</option>); return g ? <optgroup key={g} label={g}>{o}</optgroup> : o; })}</>;
 export interface Campo {
   n: string; e: string;
   t: 'texto' | 'monto' | 'numero' | 'fecha' | 'mes' | 'dia' | 'lista' | 'segmento' | 'si' | 'nota' | 'color' | 'icono' | 'correo' | 'clave' | 'hora' | 'propio';
-  op?: Opciones | ((v: Valores) => Opciones); ayuda?: ReactNode; opcional?: boolean; si?: (v: Valores) => boolean; media?: boolean; grande?: boolean; max?: number; paso?: number; auto?: string;
+  op?: Opciones | ((v: Valores) => Opciones); ayuda?: ReactNode | ((v: Valores) => ReactNode); opcional?: boolean; si?: (v: Valores) => boolean; media?: boolean; grande?: boolean; max?: number; paso?: number; auto?: string;
   /** Debe repetir lo escrito en este otro campo. */ igualA?: string;
+  /** Para `t: 'texto'`: lo que ya usó antes. */ sugerencias?: string[];
+  /** Para `t: 'monto'` en una moneda distinta a la del formulario. */ moneda?: (v: Valores) => Moneda;
   /** Va dentro de «Más detalles». */ mas?: boolean;
   /** Control a la medida, para `t: 'propio'`. */ ver?: (v: Valores, poner: Poner, id: string) => ReactNode;
 }
 type Poner = (n: string, x: unknown) => void;
+/** Contraseña con botón para verla. Con `igual` dice, mientras se escribe, si coincide con la otra. */
+function CampoClave({ id, valor, igual, cambiar, ...resto }: { id: string; valor: string; igual?: string; cambiar: (v: string) => void; autoComplete: string; minLength?: number; maxLength: number; required: boolean; 'aria-describedby'?: string }) {
+  const [ver, setVer] = useState(false);
+  const distinta = igual !== undefined && valor !== igual;
+  return <>
+    <span className="clave"><input {...resto} id={id} type={ver ? 'text' : 'password'} value={valor} ref={(el) => el?.setCustomValidity(valor && distinta ? 'Las contraseñas no coinciden.' : '')} aria-invalid={valor && distinta ? true : undefined} autoCapitalize="none" spellCheck={false} onChange={(e) => cambiar(e.target.value)} />
+      <button type="button" className="icono" onClick={() => setVer(!ver)} aria-label={ver ? 'Ocultar la contraseña' : 'Ver la contraseña'} aria-pressed={ver}>{ver ? <EyeOff size={17} /> : <Eye size={17} />}</button></span>
+    {igual !== undefined && valor && <small role="status" className={distinta ? 'negativo' : 'positivo'}>{distinta ? 'Las contraseñas no coinciden' : 'Las contraseñas coinciden'}</small>}
+  </>;
+}
 export function Formulario({ campos, inicial, guardar, boton, ocupado, cerrar, extra, borrar, alCambiar, cabeza }: {
   campos: Campo[]; inicial: Valores; guardar: (v: Valores) => void; boton: string | ((v: Valores) => string); ocupado?: boolean; cerrar?: () => void; extra?: (v: Valores) => ReactNode; borrar?: () => void;
   alCambiar?: (v: Valores, n: string) => Valores; cabeza?: (v: Valores, poner: Poner, id: string) => ReactNode;
@@ -116,27 +134,29 @@ export function Formulario({ campos, inicial, guardar, boton, ocupado, cerrar, e
           if (c.t === 'propio') return <div key={c.n}>{c.ver?.(v, poner, id)}</div>;
           const x = v[c.n];
           const op = typeof c.op === 'function' ? c.op(v) : c.op ?? [];
-          const comun = { id, required: !c.opcional, 'aria-describedby': c.ayuda ? `${id}-a` : undefined };
+          const ayuda = typeof c.ayuda === 'function' ? c.ayuda(v) : c.ayuda;
+          const comun = { id, required: !c.opcional, 'aria-describedby': ayuda ? `${id}-a` : undefined };
           const grupo = c.t === 'segmento' || c.t === 'color' || c.t === 'icono';
           const control = (() => {
             switch (c.t) {
-              case 'monto': return <CampoMonto id={id} valor={x as number} cambiar={(m) => poner(c.n, m)} moneda={(v.moneda as Moneda) ?? 'CRC'} grande={c.grande} requerido={!c.opcional} />;
+              case 'monto': return <CampoMonto id={id} valor={x as number} cambiar={(m) => poner(c.n, m)} moneda={c.moneda?.(v) ?? (v.moneda as Moneda) ?? 'CRC'} grande={c.grande} requerido={!c.opcional} />;
               case 'numero': return <input {...comun} type="number" inputMode="decimal" step={c.paso ?? 'any'} min={0} max={c.max} value={x as number} onChange={(e) => poner(c.n, e.target.value === '' ? '' : Number(e.target.value))} />;
               case 'dia': return <input {...comun} type="number" inputMode="numeric" min={c.opcional ? 0 : 1} max={31} value={x ? x as number : ''} onChange={(e) => poner(c.n, Number(e.target.value))} />;
               case 'fecha': case 'mes': case 'hora': return <input {...comun} type={{ fecha: 'date', mes: 'month', hora: 'time' }[c.t]} value={(x as string) ?? ''} onChange={(e) => poner(c.n, e.target.value)} />;
               case 'nota': return <textarea {...comun} rows={2} maxLength={500} value={x as string} onChange={(e) => poner(c.n, e.target.value)} />;
-              case 'lista': return <select {...comun} value={String(x ?? '')} onChange={(e) => { const o = op.find(([k]) => String(k) === e.target.value); poner(c.n, o && o[0] !== '' ? o[0] : null); }}>{op.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>;
+              case 'lista': return <select {...comun} value={String(x ?? '')} onChange={(e) => { const o = op.find(([k]) => String(k) === e.target.value); poner(c.n, o && o[0] !== '' ? o[0] : null); }}><ListaOpciones op={op} /></select>;
               case 'segmento': return <div className="pestanas llena">{op.map(([k, t]) => <button key={k} type="button" aria-pressed={x === k} onClick={() => poner(c.n, k)}>{t}</button>)}</div>;
               case 'color': return <div className="colores">{[1, 2, 3, 4, 5, 6, 7, 0].map((k) => <button key={k} type="button" className="ficha" data-color={k} aria-pressed={x === k} aria-label={['Gris', 'Azul', 'Naranja', 'Verde', 'Amarillo', 'Rojo', 'Celeste', 'Morado'][k]} onClick={() => poner(c.n, k)} />)}</div>;
               case 'icono': return <div className="colores">{Object.entries(ICONOS).map(([k, I]) => <button key={k} type="button" className="ficha" data-color={x === k ? v.color as number : 'no'} aria-pressed={x === k} aria-label={k} onClick={() => poner(c.n, k)}><I size={17} /></button>)}</div>;
-              default: return <input {...comun} ref={c.igualA ? (el) => el?.setCustomValidity(x && x !== v[c.igualA!] ? 'Las contraseñas no coinciden.' : '') : undefined} type={{ texto: 'text', correo: 'email', clave: 'password' }[c.t as 'texto']} maxLength={c.max ?? 120} minLength={c.t === 'clave' && c.auto === 'new-password' ? 10 : undefined} autoComplete={c.auto ?? 'off'} value={x as string} onChange={(e) => poner(c.n, e.target.value)} />;
+              case 'clave': return <CampoClave {...comun} valor={x as string} igual={c.igualA ? v[c.igualA] as string : undefined} autoComplete={c.auto ?? 'off'} minLength={c.auto === 'new-password' ? 10 : undefined} maxLength={c.max ?? 120} cambiar={(t) => poner(c.n, t)} />;
+              default: return <><input {...comun} list={c.sugerencias?.length ? `${id}-l` : undefined} type={c.t === 'correo' ? 'email' : 'text'} maxLength={c.max ?? 120} autoComplete={c.auto ?? 'off'} value={x as string} onChange={(e) => poner(c.n, e.target.value)} />{c.sugerencias?.length ? <datalist id={`${id}-l`}>{c.sugerencias.map((s) => <option key={s} value={s} />)}</datalist> : null}</>;
             }
           })();
-          if (c.t === 'si') return <label key={c.n} className="interruptor"><input type="checkbox" checked={Boolean(x)} onChange={(e) => poner(c.n, e.target.checked)} /><span><b>{c.e}</b>{c.ayuda && <small>{c.ayuda}</small>}</span></label>;
+          if (c.t === 'si') return <label key={c.n} className="interruptor"><input type="checkbox" checked={Boolean(x)} onChange={(e) => poner(c.n, e.target.checked)} /><span><b>{c.e}</b>{ayuda && <small>{ayuda}</small>}</span></label>;
           return (
             <div key={c.n} className="campo" data-media={c.media || undefined} role={grupo ? 'group' : undefined} aria-labelledby={grupo ? `${id}-e` : undefined}>
               {grupo ? <span className="rotulo" id={`${id}-e`}>{c.e}</span> : <label htmlFor={id}>{c.e}{c.opcional && c.t !== 'lista' && <i> (opcional)</i>}</label>}
-              {control}{c.ayuda && <small id={`${id}-a`}>{c.ayuda}</small>}
+              {control}{ayuda && <small id={`${id}-a`}>{ayuda}</small>}
             </div>
           );
   };
@@ -148,7 +168,7 @@ export function Formulario({ campos, inicial, guardar, boton, ocupado, cerrar, e
       <div className="cuerpo campos">
         {visibles.filter((c) => !c.mas).map(dibujar)}
         {extra?.(v)}
-        {mas.length > 0 && <details className="mas-detalles" open={mas.some((c) => inicial[c.n] && c.n !== 'comercio')}><summary>Más detalles</summary><div className="campos">{mas.map(dibujar)}</div></details>}
+        {mas.length > 0 && <details className="mas-detalles" open={mas.some((c) => inicial[c.n] && !['comercio', 'moneda'].includes(c.n))}><summary>Más detalles</summary><div className="campos">{mas.map(dibujar)}</div></details>}
       </div>
       <footer>
         {borrar && <button type="button" className="boton texto-peligro" onClick={borrar}>Borrar</button>}
@@ -160,14 +180,14 @@ export function Formulario({ campos, inicial, guardar, boton, ocupado, cerrar, e
 }
 export const opcionesCategoria = (lista: Categoria[] | undefined, actual?: number | null, vacia = 'Sin categoría'): [string | number, string][] =>
   [['', vacia], ...(lista ?? []).filter((c) => c.activo || c.id === actual).map((c): [number, string] => [c.id, c.nombre])];
-/** Formas de pago para una lista: efectivo primero, luego tarjetas y cuentas. */
-export const formasDePago = (cuentas: Cuenta[] | undefined, actual?: number | null, vacia = 'Sin indicar'): [string | number, string][] => {
+/** Formas de pago para una lista: efectivo primero, luego las tarjetas y aparte las cuentas. */
+export const formasDePago = (cuentas: Cuenta[] | undefined, actual?: number | null, vacia = 'Sin indicar'): Opciones => {
   const orden: TipoCuenta[] = ['efectivo', 'credito', 'debito', 'cuenta', 'sinpe'];
-  return [['', vacia], ...(cuentas ?? []).filter((c) => c.activo || c.id === actual).sort((a, b) => orden.indexOf(a.tipo) - orden.indexOf(b.tipo)).map((c): [number, string] => [c.id, c.nombre])];
+  return [['', vacia], ...(cuentas ?? []).filter((c) => c.activo || c.id === actual).sort((a, b) => orden.indexOf(a.tipo) - orden.indexOf(b.tipo)).map((c): [number, string, string?] => [c.id, c.ultimos4 && !c.nombre.includes(c.ultimos4) ? `${c.nombre} •• ${c.ultimos4}` : c.nombre, c.tipo === 'efectivo' ? undefined : esTarjeta(c.tipo) ? 'Tarjetas' : 'Cuentas'])];
 };
-/** Colones más las monedas que la persona configuró. */
-export const opcionesMoneda = (tasas: Tasa[] | undefined, actual?: Moneda): [string, string][] =>
-  [...new Set<Moneda>(['CRC', ...(tasas ?? []).map((t) => t.moneda), ...(actual ? [actual] : [])])].map((m) => [m, MONEDAS[m][0]]);
+/** La principal primero, luego colones y las monedas que la persona configuró. */
+export const opcionesMoneda = (tasas: Tasa[] | undefined, principal: Moneda, actual?: Moneda): [string, string][] =>
+  [...new Set<Moneda>([principal, 'CRC', ...(tasas ?? []).map((t) => t.moneda), ...(actual ? [actual] : [])])].map((m) => [m, MONEDAS[m][0]]);
 export const efectivoDe = (cuentas: Cuenta[] | undefined): number | null => cuentas?.find((c) => c.tipo === 'efectivo')?.id ?? null;
 export const QUINCENAS: [number, string][] = [[1, 'I quincena'], [2, 'II quincena']];
 /** La quincena se ajusta sola al escribir el día. */

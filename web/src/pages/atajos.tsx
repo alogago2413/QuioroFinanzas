@@ -84,7 +84,7 @@ export default function Atajos() {
           <p className="suave">Apple puede cambiar alguna palabra según el idioma del teléfono. Guíese por el orden de los pasos.</p>
         </section>
         <div className="pila">
-          <section className="panel"><h2>Qué pasa con cada compra</h2><ul className="hallazgos"><li>Va a la tarjeta con el mismo nombre que en Wallet. Si no existe, se crea.</li><li>Queda en <b>Wallet</b>, en el menú. No cuenta en nada hasta que usted la apruebe.</li><li>Al aprobarla escoge el presupuesto y la línea, si es un gasto extra o si no va en ninguno.</li><li>Si ya conoce el comercio, al escoger un presupuesto le propone la línea.</li><li>Dos compras iguales en menos de dos minutos se toman como repetidas.</li></ul></section>
+          <section className="panel"><h2>Qué pasa con cada compra</h2><ul className="hallazgos"><li>Caudal busca la tarjeta por el nombre que manda Wallet o por sus últimos 4 dígitos. Si no la reconoce, la compra igual llega y usted dice cuál es.</li><li>Queda en <b>Wallet</b>, en el menú. No cuenta en nada hasta que usted la apruebe.</li><li>Al aprobarla escoge el presupuesto y la línea, si es un gasto extra o si no va en ninguno.</li><li>Si ya conoce el comercio, al escoger un presupuesto le propone la línea.</li><li>Dos compras iguales en menos de dos minutos se toman como repetidas.</li></ul></section>
         </div>
       </div>
       {anotar && <EditorMovimiento inicial={{ comercio: anotar.comercio, nota: anotar.monto && `Wallet envió: ${anotar.monto}`, fecha: hoy(new Date(anotar.creado)) }} cerrar={() => setAnotar(null)} />}

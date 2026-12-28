@@ -8,7 +8,7 @@ import { correoListo } from '../correo.ts';
 import { actualizar, insertar, obtener, verificarRefs } from '../crud.ts';
 import { db, transaccion, type Consultas } from '../db.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
-import { guardarPrestamista, leerPrestamista, prestamosDe, type Abono, type Deudor, type Prestamo } from '../prestamos.ts';
+import { leerPrestamista, prestamosDe, type Abono, type Deudor, type Prestamo } from '../prestamos.ts';
 import { limitar, type Entorno } from '../seguridad.ts';
 
 export const prestamos = new Hono<Entorno>();
@@ -21,10 +21,6 @@ prestamos.get('/', async (c) => {
   ]);
   return c.json({ deudores, prestamos: lista, correos, prestamista, correo_listo: correoListo() });
 });
-const esquemaPrestamista = z.object({
-  cedula: f.opcional(30), telefono: f.opcional(30), direccion: f.opcional(200), estado_civil: f.opcional(40), ocupacion: f.opcional(80), lugar: f.opcional(80), como_pagar: f.opcional(300),
-});
-prestamos.put('/prestamista', async (c) => { await guardarPrestamista(c.get('usuario').id, await leerCuerpo(c, esquemaPrestamista)); return c.json({ ok: true }); });
 
 const esquemaDeudor = z.object({
   nombre: f.texto(), cedula: f.opcional(30), correo: z.union([z.literal(''), f.correo]).default(''), telefono: f.opcional(30), direccion: f.opcional(200),

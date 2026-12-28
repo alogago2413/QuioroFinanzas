@@ -1,9 +1,13 @@
+import type { InValue } from '@libsql/client';
 import { z } from 'zod';
+import type { Moneda } from '../../shared/dinero.ts';
 import * as f from '../campos.ts';
 import { normalizar } from '../comercios.ts';
 import { Hono } from 'hono';
 import { hoy } from '../../shared/fechas.ts';
 import { actualizar, crud, obtener } from '../crud.ts';
+import { esTarjeta, ligarPendientes, porCuenta, SALDO, type TipoCuenta } from '../cuentas.ts';
+import { tasasDe } from '../tasas.ts';
 import { db, transaccion } from '../db.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import type { Entorno } from '../seguridad.ts';
@@ -19,36 +23,65 @@ export const categorias = crud('categorias', z.object({
 
 categorias.post('/sugeridas', async (c) => c.json({ cantidad: await transaccion((t) => sugerirCategorias(t, c.get('usuario').id)) }, 201));
 
-/** Saldo de la cuenta: NULL si la persona no lo ha declarado. En una tarjeta de crédito, negativo es lo que debe. */
-const SALDO = `saldo_ref
-  + COALESCE((SELECT SUM(CASE WHEN m.tipo = 'ingreso' THEN m.monto_crc ELSE -m.monto_crc END) FROM movimientos m
-      WHERE m.cuenta_id = cuentas.id AND m.id > saldo_mov AND m.fecha >= saldo_fecha), 0)
-  + COALESCE((SELECT SUM(m.monto_crc) FROM movimientos m
-      WHERE m.cuenta_destino_id = cuentas.id AND m.id > saldo_mov AND m.fecha >= saldo_fecha), 0) saldo`;
+const SALDO_DECLARADO = z.number().int().min(-1e13).max(1e13).nullable();
+/** Punto de partida de un saldo: lo ya registrado se da por incluido. */
+async function desdeHoy(uid: number) {
+  return { saldo_fecha: hoy(), saldo_mov: (await db.uno<{ id: number | null }>('SELECT MAX(id) id FROM movimientos WHERE user_id = ?', [uid]))?.id ?? 0 };
+}
 
-/** Tarjetas y cuentas. El efectivo existe siempre: no se crea, no se edita y no lleva saldo. */
+/** Cuentas de banco y tarjetas. El efectivo existe siempre: no se crea, no se edita y no lleva saldo. */
 export const cuentas = new Hono<Entorno>();
 cuentas.on(['PUT', 'DELETE'], ['/:id', '/:id/saldo'], async (c, next) => {
   const { tipo } = await obtener<{ tipo: string }>(db, 'cuentas', c.get('usuario').id, idDe(c));
   if (tipo === 'efectivo') throw new ErrorApi(409, 'El efectivo es una forma de pago fija. No se edita ni se borra.');
   await next();
 });
+const nombreCorto = (max: number) => z.string().trim().max(max).refine(f.sinNumeroCompleto, f.MENSAJE_NUMERO);
+interface FilaCuenta { id: number; tipo: TipoCuenta; moneda: Moneda; banco_id: number | null }
+async function prepararCuenta(d: Record<string, InValue>, uid: number, id?: number): Promise<Record<string, InValue>> {
+  const { saldo, ...datos } = d;
+  const tarjeta = esTarjeta(String(d.tipo));
+  let banco: FilaCuenta | null = null;
+  if (d.banco_id != null && d.tipo !== 'cuenta') {
+    banco = await db.uno<FilaCuenta>("SELECT * FROM cuentas WHERE id = ? AND user_id = ? AND tipo = 'cuenta'", [d.banco_id, uid]);
+    if (!banco || banco.id === id) throw new ErrorApi(422, 'Escoja una cuenta de banco para ligarla.');
+  }
+  // Lo que se paga con débito o SINPE sale de la cuenta ligada: usa su moneda y su saldo.
+  const usaBanco = Boolean(banco) && d.tipo !== 'credito';
+  const moneda = usaBanco ? banco!.moneda : d.moneda as Moneda;
+  if (moneda !== 'CRC' && !(await tasasDe(uid)).some((t) => t.moneda === moneda)) throw new ErrorApi(422, 'Agregue primero esa moneda en Monedas.');
+  if (id) {
+    const previa = await obtener<FilaCuenta>(db, 'cuentas', uid, id);
+    if (previa.moneda !== moneda) {
+      const [donde, args] = porCuenta(uid, id);
+      if (await db.uno(`SELECT 1 x FROM movimientos WHERE user_id = ? AND ${donde} LIMIT 1`, [uid, ...args])) throw new ErrorApi(409, 'Ya tiene movimientos en otra moneda. Cree una aparte para esta moneda.');
+      await db.correr("UPDATE cuentas SET moneda = ? WHERE banco_id = ? AND user_id = ? AND tipo <> 'credito'", [moneda, id, uid]);
+    }
+    if (d.tipo !== 'cuenta') await db.correr('UPDATE cuentas SET banco_id = NULL WHERE banco_id = ? AND user_id = ?', [id, uid]);
+  }
+  return {
+    ...datos, moneda, banco_id: banco?.id ?? null, ultimos4: tarjeta ? d.ultimos4! : '', alias_wallet: tarjeta ? d.alias_wallet! : '',
+    alias_norm: tarjeta ? normalizar(String(d.alias_wallet || d.nombre)) : '',
+    ...(usaBanco ? { saldo_ref: null } : !id && saldo != null ? { saldo_ref: saldo, ...await desdeHoy(uid) } : {}),
+  };
+}
 cuentas.route('/', crud('cuentas', z.object({
-  nombre: f.texto(60), tipo: z.enum(['credito', 'debito', 'cuenta', 'sinpe']), institucion: f.opcional(60),
-  ultimos4: z.string().regex(/^(\d{4})?$/, 'deben ser 4 dígitos').default(''), alias_wallet: f.opcional(80),
-  color: f.color, limite: f.monto.default(0), dia_corte: f.dia0, dia_pago: f.dia0, activo: f.si,
+  nombre: nombreCorto(60).pipe(f.texto(60)), tipo: z.enum(['credito', 'debito', 'cuenta', 'sinpe']), institucion: nombreCorto(60).default(''),
+  ultimos4: z.string().regex(/^(\d{4})?$/, 'deben ser solo los últimos 4 dígitos').default(''), alias_wallet: nombreCorto(80).default(''), banco_id: f.ref, moneda: f.moneda,
+  color: f.color, limite: f.monto.default(0), dia_corte: f.dia0, dia_pago: f.dia0, activo: f.si, saldo: SALDO_DECLARADO.default(null),
 }), {
-  orden: 'activo DESC, tipo, nombre COLLATE NOCASE', calculada: SALDO, enUso: [['movimientos', 'cuenta_id'], ['movimientos', 'cuenta_destino_id']],
-  mensajeEnUso: 'Tiene movimientos registrados. Desactívela para ocultarla sin perder el historial.',
-  preparar: (d) => ({ ...d, alias_norm: normalizar(String(d.alias_wallet || d.nombre)) }),
+  orden: 'activo DESC, tipo, nombre COLLATE NOCASE', calculada: SALDO, enUso: [['movimientos', 'cuenta_id'], ['movimientos', 'cuenta_destino_id'], ['cuentas', 'banco_id']],
+  mensajeEnUso: 'Tiene movimientos o tarjetas ligadas. Desactívela para ocultarla sin perder el historial.',
+  preparar: prepararCuenta, despues: (uid) => ligarPendientes(db, uid),
 }));
 
 /** Declarar el saldo de hoy (o dejar de llevarlo). Lo ya registrado se da por incluido. */
 cuentas.put('/:id/saldo', async (c) => {
   const uid = c.get('usuario').id;
-  const { saldo } = await leerCuerpo(c, z.object({ saldo: z.number().int().min(-1e13).max(1e13).nullable() }));
-  const ultimo = await db.uno<{ id: number | null }>('SELECT MAX(id) id FROM movimientos WHERE user_id = ?', [uid]);
-  await actualizar(db, 'cuentas', uid, idDe(c), { saldo_ref: saldo, saldo_fecha: hoy(), saldo_mov: ultimo?.id ?? 0 });
+  const { saldo } = await leerCuerpo(c, z.object({ saldo: SALDO_DECLARADO }));
+  const x = await obtener<FilaCuenta>(db, 'cuentas', uid, idDe(c));
+  if (saldo != null && x.banco_id && x.tipo !== 'credito') throw new ErrorApi(409, 'Usa el saldo de la cuenta a la que está ligada. Defínalo en esa cuenta.');
+  await actualizar(db, 'cuentas', uid, idDe(c), { saldo_ref: saldo, ...await desdeHoy(uid) });
   return c.json({ ok: true });
 });
 

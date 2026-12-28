@@ -4,6 +4,7 @@ import { diaDe, hoy, mesDe } from '../../shared/fechas.ts';
 import * as f from '../campos.ts';
 import { actualizar, insertar, obtener, verificarRefs } from '../crud.ts';
 import { db, transaccion, type Consultas } from '../db.ts';
+import { montosDe } from '../cuentas.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import { cargarMes, listarAhorros, traerCatalogo, type FilaPartida } from '../mes.ts';
 import type { Entorno } from '../seguridad.ts';
@@ -154,6 +155,7 @@ partidas.post('/:id/registro', async (c) => {
   await exigirAbierto(db, uid, p.mes);
   const d = await leerCuerpo(c, z.object({ fecha: f.fecha, monto: f.montoPositivo, cuenta_id: f.ref, completo: f.si, nota: f.opcional() }));
   await verificarRefs(db, uid, [['cuentas', d.cuenta_id]]);
+  const montos = await montosDe(uid, { tipo: p.tipo === 'ingreso' ? 'ingreso' : 'gasto', monto: d.monto, moneda: 'CRC', cuenta_id: d.cuenta_id });
   await transaccion(async (t) => {
     if (p.tipo === 'ahorro') {
       if (mesDe(d.fecha) !== p.mes) throw new ErrorApi(422, 'El depósito debe tener fecha de ese mes.');
@@ -170,7 +172,7 @@ partidas.post('/:id/registro', async (c) => {
       if (resto > 0) await insertar(t, 'ahorro_movimientos', uid, { ahorro_id: ahorro.id, fecha: d.fecha, monto: resto, partida_id: p.id, nota: d.nota });
     } else {
       const movimiento = await insertar(t, 'movimientos', uid, {
-        tipo: p.tipo === 'ingreso' ? 'ingreso' : 'gasto', fecha: d.fecha, mes: p.mes, monto: d.monto, monto_crc: d.monto, cuenta_id: d.cuenta_id,
+        tipo: p.tipo === 'ingreso' ? 'ingreso' : 'gasto', fecha: d.fecha, mes: p.mes, monto: d.monto, ...montos, cuenta_id: d.cuenta_id,
         categoria_id: p.categoria_id, comercio: p.nombre, nota: d.nota, origen: 'presupuesto', partida_id: p.id, creado: new Date().toISOString(),
       });
       if (p.tipo === 'deuda' && p.ref_id) await pagarDeuda(t, uid, p.ref_id, { fecha: d.fecha, monto: d.monto, movimiento_id: movimiento, nota: d.nota });

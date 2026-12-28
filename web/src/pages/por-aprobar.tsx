@@ -1,29 +1,51 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Check, Smartphone, Undo2, X } from 'lucide-react';
+import { Check, Plus, Smartphone, Undo2, X } from 'lucide-react';
 import { fechaLarga, hoy } from '../../../shared/fechas.ts';
-import type { Moneda } from '../../../shared/dinero.ts';
+import { MONEDAS, type Moneda } from '../../../shared/dinero.ts';
 import { usar, usarAccion } from '../api.ts';
+import { campoCobrado, cuerpoCobro, monedaCuenta, olvidarCobrado, usarMoneda } from '../cobro.ts';
 import { SIN_ASIGNAR, camposDestino, cambioDestino, cuerpoDestino, usarDestinos, type Destino } from '../destino.ts';
-import type { Categoria, CompraWallet, Cuenta } from '../tipos.ts';
-import { Carga, Dinero, Encabezado, formasDePago, Formulario, IconoCategoria, Pestanas, Vacio, Ventana } from '../ui/base.tsx';
+import type { Categoria, CompraWallet, Cuenta, Tasa } from '../tipos.ts';
+import { Carga, Dinero, Encabezado, esTarjeta, formasDePago, Formulario, IconoCategoria, opcionesMoneda, Pestanas, Vacio, Ventana } from '../ui/base.tsx';
+import { EditorCuenta } from './editor-cuenta.tsx';
+
+/** Prepara el registro de una tarjeta con lo que mandó Wallet: su nombre y, si venían, los últimos 4 dígitos. */
+function tarjetaDe(texto: string): Partial<Cuenta> {
+  const ultimos4 = /(?:^|\D)(\d{4})\D*$/.exec(texto)?.[1] ?? '';
+  return { nombre: texto.replace(ultimos4, '').replace(/[\s•·*.()-]+$/, '').trim().slice(0, 60) || texto.slice(0, 60), ultimos4, alias_wallet: texto };
+}
 
 function Aprobar({ w, destinos, cerrar }: { w: CompraWallet; destinos: Destino[]; cerrar: () => void }) {
   const categorias = usar<Categoria[]>('/categorias');
   const cuentas = usar<Cuenta[]>('/cuentas');
+  const tasas = usar<Tasa[]>('/tasas');
+  const principal = usarMoneda();
   const accion = usarAccion();
+  const [registrar, setRegistrar] = useState(false);
   const titulo = w.tipo === 'gasto' ? 'Aprobar compra' : 'Aprobar devolución';
-  if (!categorias.data || !cuentas.data) return <Ventana titulo={titulo} cerrar={cerrar}><Carga error={categorias.error ?? cuentas.error} /></Ventana>;
+  if (!categorias.data || !cuentas.data || !tasas.data) return <Ventana titulo={titulo} cerrar={cerrar}><Carga error={categorias.error ?? cuentas.error ?? tasas.error} /></Ventana>;
+  if (registrar) return <EditorCuenta clase="tarjeta" inicial={tarjetaDe(w.tarjeta)} cerrar={() => setRegistrar(false)} />;
+  const lista = cuentas.data;
+  const reconocida = lista.find((c) => c.id === w.cuenta_id);
+  const monedas = opcionesMoneda(tasas.data, principal, w.moneda);
+  const porCambiar = !w.moneda_indicada || w.moneda !== monedaCuenta(lista, w.cuenta_id);
   return (
     <Ventana titulo={titulo} cerrar={cerrar}>
-      <Formulario boton="Aprobar" cerrar={cerrar} ocupado={accion.isPending} alCambiar={cambioDestino(destinos, w.categoria_id)}
-        cabeza={() => <div className="cabeza" data-tono={w.tipo === 'gasto' ? 'sale' : 'entra'}><p className="cifra"><Dinero v={w.monto} m={w.moneda} /></p><b>{w.comercio}</b><small>{fechaLarga(w.fecha)}{w.hora && `, ${w.hora}`}</small></div>}
-        inicial={{ tipo: w.tipo, comercio: w.comercio, cuenta_id: w.cuenta_id, nota: '', recordar: true, ...SIN_ASIGNAR }}
-        campos={[...camposDestino(destinos, categorias.data),
-          { n: 'cuenta_id', e: 'Pagado con', t: 'lista', opcional: true, op: formasDePago(cuentas.data, w.cuenta_id) },
+      <Formulario boton="Aprobar" cerrar={cerrar} ocupado={accion.isPending} alCambiar={(v, n) => cambioDestino(destinos, w.categoria_id)(olvidarCobrado(v, n), n)}
+        cabeza={(v) => <><div className="cabeza" data-tono={w.tipo === 'gasto' ? 'sale' : 'entra'}><p className="cifra"><Dinero v={w.monto} m={v.moneda as Moneda} /></p><b>{w.comercio}</b><small>{fechaLarga(w.fecha)}{w.hora && `, ${w.hora}`}</small></div>
+          <dl className="llego"><div><dt>Llegó de</dt><dd>{w.tarjeta || 'No la indicó'}</dd></div><div><dt>Llegó por</dt><dd>{w.monto_texto || 'Sin dato'}</dd></div><div><dt>Moneda</dt><dd>{w.moneda_indicada ? MONEDAS[w.moneda][0] : `No la indicó. Se tomó ${MONEDAS[w.moneda][0].toLowerCase()}`}</dd></div></dl>
+          {w.tarjeta && !reconocida && <div className="llego-nueva"><span>No reconozco esa tarjeta. Escoja abajo cuál es, o regístrela.</span><button type="button" className="boton chico" onClick={() => setRegistrar(true)}><Plus size={14} aria-hidden />Registrar tarjeta</button></div>}</>}
+        inicial={{ tipo: w.tipo, comercio: w.comercio, monto: w.monto, moneda: w.moneda, cobrado: 0, cuenta_id: w.cuenta_id, recordar_tarjeta: true, nota: '', recordar: true, ...SIN_ASIGNAR }}
+        campos={[
+          { n: 'cuenta_id', e: w.tipo === 'gasto' ? 'Pagado con' : 'Volvió a', t: 'lista', opcional: true, op: formasDePago(lista, w.cuenta_id) },
+          { n: 'recordar_tarjeta', e: 'Es la misma tarjeta siempre', t: 'si', ayuda: `Lo que llegue como “${w.tarjeta}” se reconocerá solo.`, si: (v) => Boolean(w.tarjeta) && v.cuenta_id !== w.cuenta_id && esTarjeta(lista.find((c) => c.id === v.cuenta_id)?.tipo ?? '') },
+          { n: 'moneda', e: 'Moneda de la compra', t: 'lista', op: monedas, mas: !porCambiar, si: () => monedas.length > 1, ayuda: 'Corríjala si no coincide con lo que pagó.' },
+          campoCobrado(lista, tasas.data),
+          ...camposDestino(destinos, categorias.data),
           { n: 'recordar', e: 'Recordar este comercio', t: 'si', ayuda: 'La próxima vez, al escoger un presupuesto se propone la línea de esta categoría.', si: (v) => w.tipo === 'gasto' && (v.presupuesto !== 'no' || Boolean(v.categoria_id)) },
           { n: 'comercio', e: 'Cambiar el nombre del comercio', t: 'texto', mas: true }, { n: 'nota', e: 'Nota', t: 'nota', opcional: true, mas: true }]}
-        guardar={(v) => accion.mutate({ ruta: `/wallet/${w.id}/aprobar`, listo: 'Compra aprobada', cuerpo: { comercio: v.comercio, cuenta_id: v.cuenta_id, nota: v.nota, recordar: Boolean(v.recordar), ...cuerpoDestino(v) } }, { onSuccess: cerrar })} />
+        guardar={(v) => accion.mutate({ ruta: `/wallet/${w.id}/aprobar`, listo: 'Compra aprobada', cuerpo: { comercio: v.comercio, cuenta_id: v.cuenta_id, moneda: v.moneda, cobrado: cuerpoCobro(v, lista).cobrado, nota: v.nota, recordar: Boolean(v.recordar), recordar_tarjeta: Boolean(v.recordar_tarjeta) && v.cuenta_id !== w.cuenta_id && esTarjeta(lista.find((c) => c.id === v.cuenta_id)?.tipo ?? ''), ...cuerpoDestino(v) } }, { onSuccess: cerrar })} />
     </Ventana>
   );
 }
@@ -31,7 +53,7 @@ function Aprobar({ w, destinos, cerrar }: { w: CompraWallet; destinos: Destino[]
 /** Lo que mandó Apple Wallet y espera una decisión, en su propia página. */
 export default function ComprasWallet() {
   const [estado, setEstado] = useState<'pendiente' | 'rechazada'>('pendiente');
-  const [abrir, setAbrir] = useState<CompraWallet | null>(null);
+  const [abrir, setAbrir] = useState<number | null>(null);
   const pendientes = usar<CompraWallet[]>('/wallet?estado=pendiente');
   const rechazadas = usar<CompraWallet[]>('/wallet?estado=rechazada', estado === 'rechazada');
   const destinos = usarDestinos();
@@ -40,6 +62,7 @@ export default function ComprasWallet() {
   const accion = usarAccion();
   const { data, error } = estado === 'pendiente' ? pendientes : rechazadas;
   const totales = [...Map.groupBy(pendientes.data ?? [], (w) => w.moneda)].map(([m, l]): [Moneda, number] => [m, l.reduce((t, w) => t + (w.tipo === 'gasto' ? w.monto : -w.monto), 0)]);
+  const abierta = pendientes.data?.find((w) => w.id === abrir);
   const cuantas = pendientes.data?.length ?? 0;
   return (
     <>
@@ -53,15 +76,15 @@ export default function ComprasWallet() {
             <section key={fecha}><div className="mov-dia"><h3>{fecha === hoy() ? 'Hoy' : fechaLarga(fecha)}</h3></div>
               <ul className="compras">{lista.map((w) => (
                 <li key={w.id}><IconoCategoria c={categorias.data?.find((c) => c.id === w.categoria_id)} />
-                  <span className="crece"><b>{w.comercio}</b><small>{[w.tipo === 'ingreso' && 'Devolución', w.hora, cuentas.data?.find((c) => c.id === w.cuenta_id)?.nombre].filter(Boolean).join(', ')}</small></span>
+                  <span className="crece"><b>{w.comercio}</b><small>{[w.tipo === 'ingreso' && 'Devolución', w.hora, cuentas.data?.find((c) => c.id === w.cuenta_id)?.nombre ?? w.tarjeta].filter(Boolean).join(', ')}</small>{estado === 'pendiente' && (w.tarjeta && !w.cuenta_id || !w.moneda_indicada) && <small className="revisar">{[w.tarjeta && !w.cuenta_id && 'Tarjeta sin reconocer', !w.moneda_indicada && 'Revise la moneda'].filter(Boolean).join('. ')}</small>}</span>
                   <b><Dinero v={w.tipo === 'gasto' ? -w.monto : w.monto} m={w.moneda} signo tono={w.tipo === 'ingreso' ? 'positivo' : undefined} /></b>
                   <span className="acciones">{estado === 'rechazada'
                     ? <button type="button" className="boton chico" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/wallet/${w.id}/recuperar`, listo: 'Vuelve a estar por aprobar' })}><Undo2 size={15} aria-hidden />Recuperar</button>
-                    : <><button type="button" className="boton chico" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/wallet/${w.id}/rechazar`, listo: 'Compra rechazada' })}><X size={15} aria-hidden />Rechazar</button><button type="button" className="boton primario chico" onClick={() => setAbrir(w)}><Check size={15} aria-hidden />Aprobar</button></>}</span></li>
+                    : <><button type="button" className="boton chico" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/wallet/${w.id}/rechazar`, listo: 'Compra rechazada' })}><X size={15} aria-hidden />Rechazar</button><button type="button" className="boton primario chico" onClick={() => setAbrir(w.id)}><Check size={15} aria-hidden />Aprobar</button></>}</span></li>
               ))}</ul></section>))}
         </section>
       )}
-      {abrir && destinos.data && <Aprobar w={abrir} destinos={destinos.data} cerrar={() => setAbrir(null)} />}
+      {abierta && destinos.data && <Aprobar w={abierta} destinos={destinos.data} cerrar={() => setAbrir(null)} />}
     </>
   );
 }

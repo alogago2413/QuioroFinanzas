@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { CODIGOS, formatoDinero, leerMonto, type Moneda } from '../../shared/dinero.ts';
 import { esFecha, hoy, horaLocal } from '../../shared/fechas.ts';
 import { texto } from '../campos.ts';
-import { categoriaAprendida, normalizar } from '../comercios.ts';
+import { categoriaAprendida } from '../comercios.ts';
+import { monedaPrincipal, reconocerTarjeta } from '../cuentas.ts';
 import { insertar } from '../crud.ts';
 import { db, transaccion } from '../db.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
@@ -47,9 +48,10 @@ v1.use('*', async (c, next) => {
   await next();
 });
 
+const sinNumero = (t: string) => t.replace(/(?:\d[\s-]*){9,}/g, (n) => n.replace(/\D/g, '').slice(-4));
 async function anotarRecepcion(uid: number, ok: boolean, detalle: string, d: { comercio?: unknown; tarjeta?: unknown; monto?: unknown } = {}): Promise<void> {
   const corto = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, 120) : '');
-  await insertar(db, 'recepciones', uid, { creado: new Date().toISOString(), ok: ok ? 1 : 0, detalle: detalle.slice(0, 200), comercio: corto(d.comercio), tarjeta: corto(d.tarjeta), monto: corto(d.monto) });
+  await insertar(db, 'recepciones', uid, { creado: new Date().toISOString(), ok: ok ? 1 : 0, detalle: detalle.slice(0, 200), comercio: corto(d.comercio), tarjeta: sinNumero(corto(d.tarjeta)), monto: corto(d.monto) });
   await db.correr('DELETE FROM recepciones WHERE user_id = ? AND id NOT IN (SELECT id FROM recepciones WHERE user_id = ? ORDER BY id DESC LIMIT 50)', [uid, uid]);
 }
 
@@ -88,7 +90,10 @@ async function registrarCompra(c: Context<EntornoV1>) {
   if (!leido || leido.centimos === 0) throw new ErrorApi(422, `No se pudo leer el monto "${String(d.monto)}".`);
   const pedida = d.moneda ? leerMonto(`1 ${d.moneda}`)?.moneda : null;
   if (d.moneda && !pedida) throw new ErrorApi(422, `La moneda debe ser un código como ${CODIGOS.slice(0, 5).join(', ')}.`);
-  const moneda: Moneda = pedida ?? leido.moneda ?? 'CRC';
+  const indicada = pedida ?? leido.moneda;
+  const moneda: Moneda = indicada ?? await monedaPrincipal(uid);
+  // Por si alguna vez llega un número completo: solo se guardan los últimos 4 dígitos.
+  const tarjeta = sinNumero(d.tarjeta).slice(0, 80);
   const monto = Math.abs(leido.centimos);
   const tipo = leido.centimos < 0 ? 'ingreso' : 'gasto'; // un monto negativo es una devolución
   const comercio = (d.comercio || d.nombre || 'Compra con tarjeta').slice(0, 120);
@@ -108,27 +113,16 @@ async function registrarCompra(c: Context<EntornoV1>) {
   const resultado = await transaccion(async (t) => {
     // Repetidos: por id si viene; si no, misma tarjeta, comercio y monto en menos de dos minutos.
     if (d.id && await t.uno('SELECT 1 x FROM compras_wallet WHERE user_id = ? AND id_externo = ?', [uid, d.id])) return { repetido: true, cuenta: '', categoria: null };
-    const alias = normalizar(d.tarjeta);
-    let cuenta: { id: number; nombre: string } | null = null;
-    if (alias) {
-      const cuentas = await t.todos<{ id: number; nombre: string; alias_norm: string; ultimos4: string }>('SELECT id, nombre, alias_norm, ultimos4 FROM cuentas WHERE user_id = ? ORDER BY activo DESC, id', [uid]);
-      cuenta = cuentas.find((x) => x.alias_norm === alias) ?? cuentas.find((x) => normalizar(x.nombre) === alias)
-        ?? cuentas.find((x) => x.ultimos4 && alias.split(' ').includes(x.ultimos4)) ?? null;
-      if (!cuenta) {
-        const nombre = d.tarjeta.slice(0, 60);
-        const ultimos4 = /(?:^|\D)(\d{4})$/.exec(d.tarjeta)?.[1] ?? '';
-        const color = cuentas.length % 7 + 1;
-        cuenta = { nombre, id: await insertar(t, 'cuentas', uid, { nombre, tipo: 'credito', ultimos4, alias_wallet: d.tarjeta.slice(0, 80), alias_norm: alias, color }) };
-      }
-    }
+    // Si la tarjeta no está registrada, la compra igual llega: la persona dice cuál es al revisarla.
+    const cuenta = await reconocerTarjeta(t, uid, tarjeta);
     if (!d.id && await t.uno(
-      `SELECT 1 x FROM compras_wallet WHERE user_id = ? AND monto = ? AND moneda = ? AND tipo = ? AND comercio = ? AND cuenta_id IS ? AND fecha = ? AND creado > ?`,
-      [uid, monto, moneda, tipo, comercio, cuenta?.id ?? null, fecha, new Date(Date.now() - 120_000).toISOString()])) return { repetido: true, cuenta: cuenta?.nombre ?? '', categoria: null };
+      `SELECT 1 x FROM compras_wallet WHERE user_id = ? AND monto = ? AND moneda = ? AND tipo = ? AND comercio = ? AND tarjeta = ? AND fecha = ? AND creado > ?`,
+      [uid, monto, moneda, tipo, comercio, tarjeta, fecha, new Date(Date.now() - 120_000).toISOString()])) return { repetido: true, cuenta: cuenta?.nombre ?? '', categoria: null };
     const categoriaId = await categoriaAprendida(t, uid, comercio);
     const categoria = categoriaId ? (await t.uno<{ nombre: string }>('SELECT nombre FROM categorias WHERE id = ?', [categoriaId]))?.nombre ?? null : null;
     // Queda por aprobar: no cuenta en ningún presupuesto hasta que la persona lo decida. La categoría es solo una sugerencia.
     await insertar(t, 'compras_wallet', uid, {
-      tipo, fecha, hora, monto, moneda, cuenta_id: cuenta?.id ?? null, categoria_id: categoriaId, comercio, id_externo: d.id || null, creado: new Date().toISOString(),
+      tipo, fecha, hora, monto, moneda, cuenta_id: cuenta?.id ?? null, categoria_id: categoriaId, comercio, tarjeta, monto_texto: String(d.monto).trim().slice(0, 60), moneda_indicada: indicada ? 1 : 0, id_externo: d.id || null, creado: new Date().toISOString(),
     });
     await t.correr('UPDATE tokens_api SET ultimo_uso = ?, usos = usos + 1 WHERE id = ?', [new Date().toISOString(), c.get('tokenId')]);
     return { repetido: false, cuenta: cuenta?.nombre ?? '', categoria };

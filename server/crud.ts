@@ -39,25 +39,32 @@ interface Opciones {
   /** Tablas y columnas que impiden borrar. */
   enUso?: [tabla: string, columna: string][];
   mensajeEnUso?: string;
-  preparar?: (datos: Record<string, InValue>) => Record<string, InValue>;
+  /** `id` viene solo al editar. */
+  preparar?: (datos: Record<string, InValue>, userId: number, id?: number) => Record<string, InValue> | Promise<Record<string, InValue>>;
+  /** Lo que depende del cambio ya guardado. */
+  despues?: (userId: number) => Promise<void>;
 }
 
 /** Mantenimiento estándar: listar, crear, editar y borrar, siempre limitado a la persona de la sesión.
  *  Tabla y columnas salen del código (esquema zod), nunca de la solicitud. */
 export function crud(tabla: string, esquema: z.ZodType<Record<string, InValue>>, op: Opciones) {
   const r = new Hono<Entorno>();
-  const preparar = async (userId: number, datos: Record<string, InValue>) => {
+  const preparar = async (userId: number, datos: Record<string, InValue>, id?: number) => {
     await verificarRefs(db, userId, Object.entries(op.refs ?? {}).map(([campo, t]) => [t, datos[campo] as number | null]));
-    return op.preparar ? op.preparar(datos) : datos;
+    return op.preparar ? op.preparar(datos, userId, id) : datos;
   };
   r.get('/', async (c) => c.json(await db.todos(`SELECT *${op.calculada ? `, ${op.calculada}` : ''} FROM ${tabla} WHERE user_id = ? ORDER BY ${op.orden}`, [c.get('usuario').id])));
   r.post('/', async (c) => {
     const uid = c.get('usuario').id;
-    return c.json({ id: await insertar(db, tabla, uid, await preparar(uid, await leerCuerpo(c, esquema))) }, 201);
+    const id = await insertar(db, tabla, uid, await preparar(uid, await leerCuerpo(c, esquema)));
+    await op.despues?.(uid);
+    return c.json({ id }, 201);
   });
   r.put('/:id', async (c) => {
     const uid = c.get('usuario').id;
-    await actualizar(db, tabla, uid, idDe(c), await preparar(uid, await leerCuerpo(c, esquema)));
+    const id = idDe(c);
+    await actualizar(db, tabla, uid, id, await preparar(uid, await leerCuerpo(c, esquema), id));
+    await op.despues?.(uid);
     return c.json({ ok: true });
   });
   r.delete('/:id', async (c) => {

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { ChevronLeft, Pencil, Plus, Trash2 } from 'lucide-react';
 import { fechaLarga, hoy } from '../../../shared/fechas.ts';
 import { usar, usarAccion } from '../api.ts';
+import { usarMoneda } from '../cobro.ts';
 import type { Categoria, Fondo, Tasa } from '../tipos.ts';
 import { Barra, Carga, Confirmar, Dinero, Encabezado, Formulario, opcionesCategoria, Vacio, Ventana, opcionesMoneda } from '../ui/base.tsx';
 
@@ -11,6 +12,7 @@ export default function Fondos() {
   const tasas = usar<Tasa[]>('/tasas');
   const categorias = usar<Categoria[]>('/categorias');
   const accion = usarAccion();
+  const principal = usarMoneda();
   const [editar, setEditar] = useState<Fondo | 'nuevo' | null>(null);
   const [mover, setMover] = useState<Fondo | null>(null);
   const { id } = useParams();
@@ -47,9 +49,9 @@ export default function Fondos() {
       {editar && (
         <Ventana titulo={editar === 'nuevo' ? 'Nuevo fondo' : 'Editar fondo'} cerrar={() => setEditar(null)}>
           <Formulario boton="Guardar" cerrar={() => setEditar(null)} ocupado={accion.isPending} borrar={editar === 'nuevo' ? undefined : () => { setBorrar(editar); setEditar(null); }}
-            inicial={editar === 'nuevo' ? { nombre: '', lugar: '', moneda: 'CRC', inicial: 0, color: 4, activo: true, nota: '' } : { ...editar, activo: Boolean(editar.activo) }}
+            inicial={editar === 'nuevo' ? { nombre: '', lugar: '', moneda: principal, inicial: 0, color: 4, activo: true, nota: '' } : { ...editar, activo: Boolean(editar.activo) }}
             campos={[
-              { n: 'nombre', e: 'Nombre', t: 'texto' }, { n: 'lugar', e: 'Dónde está', t: 'texto', opcional: true, media: true, max: 80 }, { n: 'moneda', e: 'Moneda', t: 'lista', media: true, op: opcionesMoneda(tasas.data) },
+              { n: 'nombre', e: 'Nombre', t: 'texto' }, { n: 'lugar', e: 'Dónde está', t: 'texto', opcional: true, media: true, max: 80 }, { n: 'moneda', e: 'Moneda', t: 'lista', media: true, op: opcionesMoneda(tasas.data, principal) },
               { n: 'inicial', e: 'Cuánto hay hoy', t: 'monto', opcional: true, si: () => editar === 'nuevo' }, { n: 'color', e: 'Color', t: 'color' }, { n: 'activo', e: 'Activo', t: 'si' }, { n: 'nota', e: 'Nota', t: 'nota', opcional: true },
             ]}
             guardar={(v) => { const cuerpo = { nombre: v.nombre, lugar: v.lugar, moneda: v.moneda, color: v.color, activo: v.activo, nota: v.nota, ...(editar === 'nuevo' ? { inicial: v.inicial, fecha: hoy() } : {}) }; accion.mutate({ ruta: editar === 'nuevo' ? '/fondos' : `/fondos/${editar.id}`, metodo: editar === 'nuevo' ? 'POST' : 'PUT', cuerpo, listo: 'Fondo guardado' }, { onSuccess: () => setEditar(null) }); }} />

@@ -4,10 +4,10 @@ import { ArrowRight, Inbox } from 'lucide-react';
 import { fechaCorta, hoy, nombreMes } from '../../../shared/fechas.ts';
 import type { Partida } from '../../../shared/presupuesto.ts';
 import { usar } from '../api.ts';
-import type { Categoria, Cuenta, Movimiento } from '../tipos.ts';
+import type { Categoria, Cuenta, Movimiento, Tasa } from '../tipos.ts';
 import type { DatosMes } from './plan.tsx';
 import { EditorInicial, NuevoPresupuesto, RegistrarPartida } from './plan.tsx';
-import { Barra, Carga, Dinero, Encabezado, IconoCategoria, Vacio } from '../ui/base.tsx';
+import { Barra, Carga, Dinero, Encabezado, enColones, IconoCategoria, Vacio } from '../ui/base.tsx';
 import { Cauce } from '../ui/graficos.tsx';
 
 interface Datos { mes: DatosMes; por_aprobar: number; ahorrado: number; guardado: number; debe: number; le_deben: number }
@@ -18,14 +18,15 @@ export function Inicio({ nombre }: { nombre: string }) {
   const [registrar, setRegistrar] = useState<Partida | null>(null);
   const [inicial, setInicial] = useState(false);
   const cuentas = usar<Cuenta[]>('/cuentas');
+  const tasas = usar<Tasa[]>('/tasas');
   const categorias = usar<Categoria[]>('/categorias');
   const recientes = usar<{ filas: Movimiento[] }>('/movimientos');
   if (!data) return <Carga error={error} />;
   const { mes, resumen: r, partidas, existe } = data.mes;
   const cierre = r.al_cierre;
   const dinero = (cuentas.data ?? []).filter((c) => c.activo && c.saldo != null);
-  const enCuentas = dinero.filter((c) => c.tipo !== 'credito').reduce((t, c) => t + c.saldo!, 0);
-  const enTarjetas = -dinero.filter((c) => c.tipo === 'credito').reduce((t, c) => t + c.saldo!, 0);
+  const enCuentas = dinero.filter((c) => c.tipo !== 'credito').reduce((t, c) => t + enColones(c.saldo!, c.moneda, tasas.data), 0);
+  const enTarjetas = -dinero.filter((c) => c.tipo === 'credito').reduce((t, c) => t + enColones(c.saldo!, c.moneda, tasas.data), 0);
   return (
     <>
       <Encabezado titulo={`Hola, ${nombre.split(' ')[0]}`} bajada={`Resumen de ${nombreMes(mes)}`}><Link className="boton" to={`/plan/${mes}`}>Ver presupuesto</Link></Encabezado>
@@ -34,7 +35,7 @@ export function Inicio({ nombre }: { nombre: string }) {
       )}
       <div className="kpis" data-impar>
         <div data-tono="heroe"><span className="rot">{cierre >= 0 ? 'Le quedarán al cierre del mes' : 'Le faltarán al cierre del mes'}</span><span className="valor"><Dinero v={Math.abs(cierre)} tono={cierre < 0 ? 'negativo' : undefined} /></span>{existe && <small>Empezó con <button type="button" className="enlace" onClick={() => setInicial(true)} aria-label="Cambiar el saldo inicial"><Dinero v={r.inicial} /></button></small>}</div>
-        {dinero.length > 0 ? <Link to="/tarjetas" data-tono="info"><span className="rot">En sus cuentas</span><span className="valor"><Dinero v={enCuentas} tono={enCuentas < 0 ? 'negativo' : undefined} /></span><small>{enTarjetas > 0 ? <>Debe <Dinero v={enTarjetas} /> en tarjetas</> : 'Sin deuda en tarjetas'}</small></Link>
+        {dinero.length > 0 ? <Link to="/cuentas" data-tono="info"><span className="rot">En sus cuentas</span><span className="valor"><Dinero v={enCuentas} tono={enCuentas < 0 ? 'negativo' : undefined} /></span><small>{enTarjetas > 0 ? <>Debe <Dinero v={enTarjetas} /> en tarjetas</> : 'Sin deuda en tarjetas'}</small></Link>
           : <div data-tono="info"><span className="rot">En mano hoy</span><span className="valor"><Dinero v={r.en_mano} tono={r.en_mano < 0 ? 'negativo' : undefined} /></span><small>Lo que entró menos lo que salió</small></div>}
         <div data-tono="entra"><span className="rot">Por recibir</span><span className="valor"><Dinero v={r.por_recibir} /></span><small>Entró <Dinero v={r.real.ingresos} /></small></div>
         <div data-tono="sale"><span className="rot">Por pagar y ahorrar</span><span className="valor"><Dinero v={r.por_pagar} /></span><small>Salió <Dinero v={r.real.gastos + r.real.ahorros} /></small></div>

@@ -9,6 +9,7 @@ import { auditar, type Entorno } from '../seguridad.ts';
 import { z } from 'zod';
 import { type Moneda } from '../../shared/dinero.ts';
 import { insertar } from '../crud.ts';
+import { monedaPrincipal } from '../cuentas.ts';
 import { actualizarTasas, actualizarTasasDespues, completarPendientes, listarTasas, tasasDe, type Lado } from '../tasas.ts';
 import { saldosPrestados } from '../prestamos.ts';
 
@@ -42,7 +43,11 @@ analisis.put('/tasas/:moneda', async (c) => {
   return c.json({ ok: true });
 });
 analisis.delete('/tasas/:moneda', async (c) => {
-  await db.correr('DELETE FROM tasas_usuario WHERE user_id = ? AND moneda = ?', [c.get('usuario').id, monedaParam(c.req.param('moneda'))]);
+  const uid = c.get('usuario').id;
+  const moneda = monedaParam(c.req.param('moneda'));
+  if (await monedaPrincipal(uid) === moneda) throw new ErrorApi(409, 'Es su moneda principal. Escoja otra en Mi perfil antes de quitarla.');
+  if (await db.uno('SELECT 1 x FROM cuentas WHERE user_id = ? AND moneda = ? LIMIT 1', [uid, moneda])) throw new ErrorApi(409, 'Tiene cuentas o tarjetas en esa moneda.');
+  await db.correr('DELETE FROM tasas_usuario WHERE user_id = ? AND moneda = ?', [uid, moneda]);
   return c.json({ ok: true });
 });
 

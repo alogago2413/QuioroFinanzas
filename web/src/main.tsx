@@ -24,6 +24,7 @@ const Movimientos = lazy(() => import('./pages/movimientos.tsx'));
 const ComprasWallet = lazy(() => import('./pages/por-aprobar.tsx'));
 const Movimiento = lazy(() => import('./pages/movimiento.tsx'));
 const Tarjetas = lazy(() => import('./pages/tarjetas.tsx'));
+const Cuentas = lazy(() => import('./pages/cuentas.tsx'));
 const Listas = lazy(() => import('./pages/listas.tsx'));
 const Catalogos = lazy(() => import('./pages/catalogos.tsx'));
 const Salarios = lazy(() => import('./pages/salarios.tsx'));
@@ -59,12 +60,14 @@ function App() {
           <Route path="/por-aprobar" element={<ComprasWallet />} />
           <Route path="/movimientos/:id" element={<Movimiento />} />
           <Route path="/tarjetas/:id?" element={<Tarjetas />} />
+          <Route path="/cuentas/:id?" element={<Cuentas />} />
           <Route path="/listas/:id?" element={<Listas />} />
           <Route path="/catalogos/:cual?" element={<Catalogos />} />
           <Route path="/salarios/:vista?/:id?" element={<Salarios />} />
           <Route path="/ahorros/:id?" element={<Ahorros />} />
           <Route path="/guardado/:id?" element={<Fondos />} />
           <Route path="/prestado/:que?/:id?" element={<Prestado />} />
+          <Route path="/deudas/lugar/:lugar" element={<Deudas />} />
           <Route path="/deudas/:id?" element={<Deudas />} />
           <Route path="/reportes" element={<Reportes />} />
           <Route path="/iphone" element={<Atajos />} />
