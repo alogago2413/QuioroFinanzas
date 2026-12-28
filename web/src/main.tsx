@@ -46,7 +46,7 @@ function App() {
   if (data.usuario.rol === 'superadmin') return (
     <Marco usuario={data.usuario}><Suspense fallback={<Carga />}><Routes>
       <Route path="/admin" element={<Admin yo={data.usuario.id} />} />
-      <Route path="/cuenta" element={<Cuenta usuario={data.usuario} />} />
+      <Route path="/cuenta/:seccion?" element={<Cuenta usuario={data.usuario} />} />
       <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes></Suspense></Marco>
   );
@@ -71,7 +71,7 @@ function App() {
           <Route path="/deudas/:id?" element={<Deudas />} />
           <Route path="/reportes" element={<Reportes />} />
           <Route path="/iphone" element={<Atajos />} />
-          <Route path="/cuenta" element={<Cuenta usuario={data.usuario} />} />
+          <Route path="/cuenta/:seccion?" element={<Cuenta usuario={data.usuario} />} />
           <Route path="/monedas" element={<Monedas />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

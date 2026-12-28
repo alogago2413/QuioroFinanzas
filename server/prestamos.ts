@@ -18,8 +18,8 @@ export async function prestamosDe(uid: number, al = hoy()): Promise<PrestamoConE
   ]);
   return prestamos.map((p) => { const suyos = abonos.filter((a) => a.prestamo_id === p.id); return { ...p, abonos: suyos, estado: estadoPrestamo(p, suyos, al) }; });
 }
-export const saldosPrestados = async (uid: number): Promise<{ moneda: Moneda; saldo: number }[]> =>
-  (await prestamosDe(uid)).filter((p) => p.activo).map((p) => ({ moneda: p.moneda, saldo: p.estado.total }));
+export const saldosPrestados = (prestamos: PrestamoConEstado[]): { moneda: Moneda; saldo: number }[] =>
+  prestamos.filter((p) => p.activo).map((p) => ({ moneda: p.moneda, saldo: p.estado.total }));
 
 /** Datos de quien presta: salen en los documentos y en los correos. */
 export interface Prestamista { cedula: string; telefono: string; direccion: string; estado_civil: string; ocupacion: string; trabajo: string; lugar: string; como_pagar: string }

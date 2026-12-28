@@ -12,8 +12,8 @@ import { tasasDe } from '../tasas.ts';
 export const perfil = new Hono<Entorno>();
 perfil.get('/', async (c) => {
   const uid = c.get('usuario').id;
-  const [datos, moneda] = await Promise.all([leerPrestamista(uid), monedaPrincipal(uid)]);
-  return c.json({ ...datos, moneda });
+  const [datos, moneda, colones] = await Promise.all([leerPrestamista(uid), monedaPrincipal(uid), db.uno("SELECT 1 x FROM ajustes_usuario WHERE user_id = ? AND clave = 'colones'", [uid])]);
+  return c.json({ ...datos, moneda, colones: moneda === 'CRC' || Boolean(colones) });
 });
 const esquema = z.object({
   cedula: f.opcional(30), telefono: f.opcional(30), direccion: f.opcional(200), estado_civil: f.opcional(40), ocupacion: f.opcional(80), trabajo: f.opcional(120), lugar: f.opcional(80), como_pagar: f.opcional(300),
@@ -23,6 +23,19 @@ perfil.put('/', async (c) => {
   const { nombre, ...datos } = await leerCuerpo(c, esquema.extend({ nombre: f.nombrePersona }));
   await db.correr('UPDATE usuarios SET nombre = ? WHERE id = ?', [nombre, uid]);
   await guardarPrestamista(uid, datos);
+  return c.json({ ok: true });
+});
+/** El recorrido de bienvenida se muestra una sola vez; en Mi perfil se puede ver de nuevo. */
+perfil.put('/recorrido', async (c) => {
+  await db.correr("INSERT INTO ajustes_usuario (user_id, clave, valor) VALUES (?, 'recorrido', ?) ON CONFLICT(user_id, clave) DO UPDATE SET valor = excluded.valor", [c.get('usuario').id, JSON.stringify(new Date().toISOString())]);
+  return c.json({ ok: true });
+});
+/** Quien tiene otra moneda principal decide si también quiere que se le ofrezcan los colones al anotar. */
+perfil.put('/colones', async (c) => {
+  const uid = c.get('usuario').id;
+  const { usar } = await leerCuerpo(c, z.object({ usar: z.boolean() }));
+  if (usar) await db.correr("INSERT INTO ajustes_usuario (user_id, clave, valor) VALUES (?, 'colones', '1') ON CONFLICT DO NOTHING", [uid]);
+  else await db.correr("DELETE FROM ajustes_usuario WHERE user_id = ? AND clave = 'colones'", [uid]);
   return c.json({ ok: true });
 });
 /** La moneda con la que empieza cada movimiento y la que se supone si Wallet no la indica. */

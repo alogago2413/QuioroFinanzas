@@ -3,9 +3,10 @@ import { NavLink, useLocation } from 'react-router';
 import {
   CalendarRange, ChartNoAxesColumn, CircleUserRound, Coins, CreditCard, HandCoins, Handshake, House, Inbox, Landmark, CalendarCheck, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PiggyBank, Plus, ReceiptText, Scale, ShoppingBasket, ShieldCheck, Smartphone, Tags, Vault, Wallet, X, type LucideIcon,
 } from 'lucide-react';
-import { pedir, usar } from './api.ts';
+import { pedir, usar, usarAccion } from './api.ts';
 import { EditorMovimiento } from './pages/movimiento-editor.tsx';
 import type { Usuario } from './tipos.ts';
+import { Recorrido } from './ui/recorrido.tsx';
 
 const GRUPOS: [string, [string, string, LucideIcon][]][] = [
   ['', [['/', 'Resumen', House], ['/movimientos', 'Movimientos', ReceiptText], ['/por-aprobar', 'Wallet', Inbox], ['/cuentas', 'Cuentas', Landmark], ['/tarjetas', 'Tarjetas', CreditCard], ['/plan', 'Presupuesto', CalendarRange], ['/listas', 'Listas de compras', ShoppingBasket]]],
@@ -24,7 +25,11 @@ export function Marco({ usuario, children }: { usuario: Usuario; children: React
   const [angosto, setAngosto] = useState(() => localStorage.getItem('caudal-menu') === 'angosto');
   const cambiarAncho = () => { localStorage.setItem('caudal-menu', angosto ? 'ancho' : 'angosto'); setAngosto(!angosto); };
   const admin = usuario.rol === 'superadmin'; // administra cuentas; no lleva finanzas propias
-  const porAprobar = usar<{ por_aprobar: number }>('/pendientes', !admin, 60_000).data?.por_aprobar ?? 0;
+  const pendientes = usar<{ por_aprobar: number; recorrido: boolean }>('/pendientes', !admin, 60_000).data;
+  const porAprobar = pendientes?.por_aprobar ?? 0;
+  const [visto, setVisto] = useState(false);
+  const accion = usarAccion();
+  const cerrarRecorrido = () => { setVisto(true); accion.mutate({ ruta: '/perfil/recorrido', metodo: 'PUT' }); };
   const { pathname } = useLocation();
   useEffect(() => { setMenu(false); window.scrollTo(0, 0); }, [pathname]);
   const enlace = ([a, t, I]: [string, string, LucideIcon]) => <NavLink key={a} to={a} end={a === '/'} title={angosto ? t : undefined}><I size={18} aria-hidden /><span>{t}</span>{a === '/por-aprobar' && porAprobar > 0 && <em className="contador" title="Por aprobar">{porAprobar}</em>}</NavLink>;
@@ -51,6 +56,7 @@ export function Marco({ usuario, children }: { usuario: Usuario; children: React
           {enlace(['/listas', 'Listas', ShoppingBasket])}
           <button type="button" onClick={() => setMenu(true)} aria-expanded={menu}><Menu size={19} aria-hidden /><span>Más</span>{porAprobar > 0 && <em className="contador" title="Compras por aprobar">{porAprobar}</em>}</button></>}
       </nav>
+      {pendientes?.recorrido && !visto && <Recorrido cerrar={cerrarRecorrido} />}
       {nuevo && <EditorMovimiento cerrar={() => setNuevo(false)} />}
     </div>
   );

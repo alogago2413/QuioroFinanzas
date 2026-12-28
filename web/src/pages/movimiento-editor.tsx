@@ -3,8 +3,8 @@ import { formatoDinero, type Moneda } from '../../../shared/dinero.ts';
 import { hoy } from '../../../shared/fechas.ts';
 import { usar, usarAccion } from '../api.ts';
 import { SIN_ASIGNAR, camposDestino, cambioDestino, cuerpoDestino, destinoInicial, usarDestinos } from '../destino.ts';
-import type { Categoria, Cuenta, Movimiento, Tasa } from '../tipos.ts';
-import { campoCobrado, campoRecibido, cuerpoCobro, monedaCuenta, olvidarCobrado, usarMoneda } from '../cobro.ts';
+import type { Categoria, Cuenta, Movimiento, Perfil, Tasa } from '../tipos.ts';
+import { campoCobrado, campoRecibido, cuerpoCobro, monedaCuenta, olvidarCobrado } from '../cobro.ts';
 import { CampoMonto, Carga, efectivoDe, formasDePago, Formulario, ListaOpciones, opcionesMoneda, Ventana, type Valores } from '../ui/base.tsx';
 
 const TIPOS = [['gasto', 'Gasto', ArrowUpRight], ['ingreso', 'Ingreso', ArrowDownLeft], ['transferencia', 'Transferencia', ArrowLeftRight]] as const;
@@ -44,13 +44,15 @@ export function FormularioMovimiento({ mov, cerrar, inicial }: { mov?: Movimient
   const destinos = usarDestinos(mov?.en_presupuesto ? mov.mes : null);
   const tasas = usar<Tasa[]>('/tasas');
   const accion = usarAccion();
-  const principal = usarMoneda();
-  if (!categorias.data || !cuentas.data || !destinos.data || !tasas.data) return <Carga error={categorias.error ?? cuentas.error ?? destinos.error ?? tasas.error} />;
+  // Se espera al perfil: el formulario toma su moneda al abrirse y ya no la cambia.
+  const perfil = usar<Perfil>('/perfil');
+  if (!categorias.data || !cuentas.data || !destinos.data || !tasas.data || !perfil.data) return <Carga error={categorias.error ?? cuentas.error ?? destinos.error ?? tasas.error ?? perfil.error} />;
+  const principal = perfil.data.moneda;
   const d = destinos.data;
   const delPlan = mov?.origen === 'presupuesto'; // nació al pagar una línea: su lugar no se cambia aquí
   const efectivo = efectivoDe(cuentas.data);
   const base = mov ?? { tipo: 'gasto' as const, fecha: hoy(), hora: '', monto: 0, moneda: principal, monto_cuenta: null, monto_destino: null, monto_crc: 0, cuenta_id: inicial?.tipo === 'transferencia' ? null : efectivo, cuenta_destino_id: null, categoria_id: null, partida_id: null, comercio: '', nota: '', en_presupuesto: 1, ...inicial };
-  const monedas = opcionesMoneda(tasas.data, principal, base.moneda);
+  const monedas = opcionesMoneda(tasas.data, principal, base.moneda, perfil.data.colones);
   const formas = formasDePago(cuentas.data, base.cuenta_id);
   const comun = (v: Valores) => v.tipo !== 'transferencia';
   /** Lo que pasó por esa cuenta, en su moneda. */

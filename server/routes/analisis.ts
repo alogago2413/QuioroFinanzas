@@ -11,7 +11,8 @@ import { type Moneda } from '../../shared/dinero.ts';
 import { insertar } from '../crud.ts';
 import { monedaPrincipal } from '../cuentas.ts';
 import { actualizarTasas, actualizarTasasDespues, completarPendientes, listarTasas, tasasDe, type Lado } from '../tasas.ts';
-import { saldosPrestados } from '../prestamos.ts';
+import { prestamosDe, saldosPrestados } from '../prestamos.ts';
+import { avisosDe } from '../avisos.ts';
 
 export const analisis = new Hono<Entorno>();
 
@@ -68,25 +69,33 @@ analisis.get('/tarjetas', async (c) => {
   return c.json({ mes, meses: mesesEntre(desde, mes), filas, comercios, categorias });
 });
 
-/** Compras de Wallet por aprobar, para el aviso del menú. */
-analisis.get('/pendientes', async (c) => c.json(await db.uno("SELECT COUNT(*) por_aprobar FROM compras_wallet WHERE user_id = ? AND estado = 'pendiente'", [c.get('usuario').id])));
+/** Para el menú: compras de Wallet por aprobar y si falta mostrar el recorrido de bienvenida. */
+analisis.get('/pendientes', async (c) => {
+  const uid = c.get('usuario').id;
+  const [compras, visto] = await Promise.all([
+    db.uno<{ n: number }>("SELECT COUNT(*) n FROM compras_wallet WHERE user_id = ? AND estado = 'pendiente'", [uid]),
+    db.uno("SELECT 1 x FROM ajustes_usuario WHERE user_id = ? AND clave = 'recorrido'", [uid]),
+  ]);
+  return c.json({ por_aprobar: compras?.n ?? 0, recorrido: !visto });
+});
 
 analisis.get('/inicio', async (c) => {
   const uid = c.get('usuario').id;
   const mes = hoy().slice(0, 7);
-  const [datos, ahorros, fondos, deudas, revisar, tasas, prestado] = await Promise.all([
+  const [datos, ahorros, fondos, deudas, revisar, tasas, prestamos] = await Promise.all([
     cargarMes(uid, mes), listarAhorros(db, uid),
     db.todos<{ moneda: Moneda; saldo: number }>(
       'SELECT x.moneda, SUM(m.monto) saldo FROM fondos x JOIN fondo_movimientos m ON m.fondo_id = x.id WHERE x.user_id = ? AND x.activo = 1 GROUP BY x.moneda', [uid]),
     db.todos<{ moneda: Moneda; saldo: number }>('SELECT moneda, SUM(saldo) saldo FROM deudas WHERE user_id = ? AND activo = 1 GROUP BY moneda', [uid]),
-    db.uno<{ n: number }>("SELECT COUNT(*) n FROM compras_wallet WHERE user_id = ? AND estado = 'pendiente'", [uid]), tasasDe(uid), saldosPrestados(uid),
+    db.uno<{ n: number }>("SELECT COUNT(*) n FROM compras_wallet WHERE user_id = ? AND estado = 'pendiente'", [uid]), tasasDe(uid), prestamosDe(uid),
   ]);
   actualizarTasasDespues();
   const enColones = (filas: { moneda: string; saldo: number }[], lado: Lado) => filas.reduce((t, x) => t + Math.round(x.saldo * (x.moneda === 'CRC' ? 1 : tasas.find((y) => y.moneda === x.moneda)?.[lado] ?? 0)), 0);
   return c.json({
     mes: datos, por_aprobar: revisar?.n ?? 0,
     ahorrado: ahorros.filter((a) => a.activo).reduce((t, a) => t + a.saldo, 0),
-    guardado: enColones(fondos, 'compra'), debe: enColones(deudas, 'venta'), le_deben: enColones(prestado, 'compra'),
+    guardado: enColones(fondos, 'compra'), debe: enColones(deudas, 'venta'), le_deben: enColones(saldosPrestados(prestamos), 'compra'),
+    avisos: await avisosDe(uid, datos, ahorros, prestamos),
   });
 });
 

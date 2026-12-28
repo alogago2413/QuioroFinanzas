@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { Download, LogOut, Mail } from 'lucide-react';
-import { Link } from 'react-router';
+import { useState, type ReactNode } from 'react';
+import { Bell, Download, IdCard, KeyRound, LogOut, Mail, Settings, type LucideIcon } from 'lucide-react';
+import { Link, NavLink, useParams } from 'react-router';
 import { fechaLarga, hoy } from '../../../shared/fechas.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Perfil, Tasa, Usuario } from '../tipos.ts';
 import { avisar } from '../ui/avisos.ts';
 import { salir } from '../marco.tsx';
+import { Recorrido } from '../ui/recorrido.tsx';
 import { CONFIRMAR } from './acceso.tsx';
 import { Carga, Dinero, Encabezado, Formulario, opcionesMoneda, Pestanas } from '../ui/base.tsx';
 
@@ -58,30 +59,60 @@ function MonedaPrincipal() {
 }
 
 type Tema = 'auto' | 'claro' | 'oscuro';
-export default function CuentaPagina({ usuario }: { usuario: Usuario }) {
-  const accion = usarAccion();
-  const personal = usuario.rol === 'usuario';
-  const [n, setN] = useState(0);
+function Apariencia() {
   const [tema, setTema] = useState<Tema>((localStorage.getItem('caudal-tema') as Tema | null) ?? 'auto');
-  const cambiarTema = (t: Tema) => {
+  const cambiar = (t: Tema) => {
     setTema(t);
     if (t === 'auto') { localStorage.removeItem('caudal-tema'); delete document.documentElement.dataset.tema; } else { localStorage.setItem('caudal-tema', t); document.documentElement.dataset.tema = t; }
   };
+  return <section className="panel"><h2>Apariencia</h2><p className="suave">Automático sigue los colores de su equipo.</p><Pestanas etiqueta="Tema" valor={tema} cambiar={cambiar} opciones={[['auto', 'Automático'], ['claro', 'Claro'], ['oscuro', 'Oscuro']]} /></section>;
+}
+function Correo({ usuario, personal }: { usuario: Usuario; personal: boolean }) {
+  const accion = usarAccion();
+  return (
+    <section className="panel"><h2>{personal ? 'Correo para entrar' : 'Datos'}</h2>
+      <Formulario key={usuario.correo} boton="Guardar" ocupado={accion.isPending} inicial={{ nombre: usuario.nombre, correo: usuario.correo, actual: '' }}
+        campos={[{ n: 'nombre', e: 'Nombre', t: 'texto', max: 80, si: () => !personal }, { n: 'correo', e: 'Correo', t: 'correo', max: 200 },
+          { n: 'actual', e: 'Contraseña actual', t: 'clave', auto: 'current-password', max: 200, ayuda: 'Se pide para cambiar el correo. El nuevo se confirma con un enlace.', si: (v) => v.correo !== usuario.correo }]}
+        guardar={(v) => accion.mutate({ ruta: '/acceso/perfil', metodo: 'PUT', cuerpo: { ...v, nombre: personal ? usuario.nombre : v.nombre } }, { onSuccess: (r) => avisar((r.mensaje as string | undefined) ?? 'Datos actualizados') })} />
+    </section>
+  );
+}
+function Contrasena() {
+  const accion = usarAccion();
+  const [n, setN] = useState(0); // al cambiarla, el formulario vuelve a quedar vacío
+  return (
+    <section className="panel"><h2>Cambiar contraseña</h2>
+      <Formulario key={n} boton="Cambiar contraseña" ocupado={accion.isPending} inicial={{ actual: '', clave: '', confirmar: '' }}
+        campos={[{ n: 'actual', e: 'Contraseña actual', t: 'clave', auto: 'current-password' }, { n: 'clave', e: 'Contraseña nueva', t: 'clave', auto: 'new-password', ayuda: 'Al menos 10 caracteres. Se cerrarán sus otras sesiones y le llegará un aviso por correo.' }, CONFIRMAR]}
+        guardar={(v) => accion.mutate({ ruta: '/acceso/clave', metodo: 'PUT', cuerpo: v, listo: 'Contraseña cambiada' }, { onSuccess: () => setN(n + 1) })} />
+    </section>
+  );
+}
+function Ayuda() {
+  const [ver, setVer] = useState(false);
+  return <section className="panel"><h2>Recorrido del sistema</h2><p className="suave">Qué hace cada parte de Caudal y por dónde empezar.</p><div className="acciones"><button type="button" className="boton" onClick={() => setVer(true)}>Ver el recorrido</button></div>{ver && <Recorrido cerrar={() => setVer(false)} />}</section>;
+}
+
+/** Una pestaña por tema, cada una con su dirección para poder enlazarla. */
+export default function CuentaPagina({ usuario }: { usuario: Usuario }) {
+  const personal = usuario.rol === 'usuario';
+  const conAvisos = usar<Avisos>('/recordatorios', personal).data?.configurado;
+  const secciones: [string, string, LucideIcon, ReactNode][] = [
+    ['', 'Datos personales', IdCard, personal ? <DatosPersonales key={usuario.nombre} usuario={usuario} /> : <Correo usuario={usuario} personal={false} />],
+    ['acceso', personal ? 'Correo y contraseña' : 'Contraseña', KeyRound, <>{personal && <Correo usuario={usuario} personal />}<Contrasena /></>],
+    ['configuracion', 'Configuración', Settings, <>{personal && <MonedaPrincipal />}<Apariencia />{personal && <Ayuda />}</>],
+    ...(conAvisos ? [['recordatorios', 'Recordatorios', Bell, <Recordatorios />] as [string, string, LucideIcon, ReactNode]] : []),
+    ...(personal ? [['informacion', 'Mi información', Download, <section className="panel"><h2>Llevarse su información</h2><p className="suave">Puede descargar todo cuando quiera.</p><div className="acciones"><a className="boton" href="/api/exportar"><Download size={16} aria-hidden />Todo (JSON)</a><a className="boton" href="/api/exportar/movimientos.csv"><Download size={16} aria-hidden />Movimientos (CSV)</a></div></section>] as [string, string, LucideIcon, ReactNode]] : []),
+  ];
+  const { seccion = '' } = useParams();
+  const actual = secciones.find(([k]) => k === seccion) ?? secciones[0]!;
   return (
     <>
       <Encabezado titulo="Mi perfil" bajada={usuario.correo}><button type="button" className="boton texto-peligro" onClick={salir}><LogOut size={16} aria-hidden />Salir</button></Encabezado>
-      <div className="dos">
-        <div className="pila">
-          {personal && <DatosPersonales key={usuario.nombre} usuario={usuario} />}
-          {personal && <MonedaPrincipal />}
-          {personal && <Recordatorios />}
-        </div>
-        <div className="pila">
-          <section className="panel"><h2>{personal ? 'Correo para entrar' : 'Datos'}</h2><Formulario key={usuario.correo} campos={[{ n: 'nombre', e: 'Nombre', t: 'texto', max: 80, si: () => !personal }, { n: 'correo', e: 'Correo', t: 'correo', max: 200 }, { n: 'actual', e: 'Contraseña actual', t: 'clave', auto: 'current-password', max: 200, ayuda: 'Se pide para cambiar el correo. El nuevo se confirma con un enlace.', si: (v) => v.correo !== usuario.correo }]} inicial={{ nombre: usuario.nombre, correo: usuario.correo, actual: '' }} boton="Guardar" ocupado={accion.isPending} guardar={(v) => accion.mutate({ ruta: '/acceso/perfil', metodo: 'PUT', cuerpo: { ...v, nombre: personal ? usuario.nombre : v.nombre } }, { onSuccess: (r) => avisar((r.mensaje as string | undefined) ?? 'Datos actualizados') })} /></section>
-          <section className="panel"><h2>Contraseña</h2><Formulario key={n} campos={[{ n: 'actual', e: 'Contraseña actual', t: 'clave', auto: 'current-password' }, { n: 'clave', e: 'Contraseña nueva', t: 'clave', auto: 'new-password', ayuda: 'Al menos 10 caracteres. Se cerrarán sus otras sesiones y le llegará un aviso por correo.' }, CONFIRMAR]} inicial={{ actual: '', clave: '', confirmar: '' }} boton="Cambiar contraseña" ocupado={accion.isPending} guardar={(v) => accion.mutate({ ruta: '/acceso/clave', metodo: 'PUT', cuerpo: v, listo: 'Contraseña cambiada' }, { onSuccess: () => setN(n + 1) })} /></section>
-          <section className="panel"><h2>Apariencia</h2><Pestanas etiqueta="Tema" valor={tema} cambiar={cambiarTema} opciones={[['auto', 'Automático'], ['claro', 'Claro'], ['oscuro', 'Oscuro']]} /></section>
-          {personal && <section className="panel"><h2>Llevarse su información</h2><p className="suave">Puede descargar todo cuando quiera.</p><div className="acciones"><a className="boton" href="/api/exportar"><Download size={16} aria-hidden />Todo (JSON)</a><a className="boton" href="/api/exportar/movimientos.csv"><Download size={16} aria-hidden />Movimientos (CSV)</a></div></section>}
-        </div>
+      <div className="perfil">
+        <nav aria-label="Secciones del perfil">{secciones.map(([k, t, I]) => <NavLink key={k} end to={k ? `/cuenta/${k}` : '/cuenta'}><I size={17} aria-hidden />{t}</NavLink>)}</nav>
+        <div className="pila" key={actual[0]}>{actual[3]}</div>
       </div>
     </>
   );

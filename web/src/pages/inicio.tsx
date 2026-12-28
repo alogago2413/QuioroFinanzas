@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, Inbox } from 'lucide-react';
+import { ArrowRight, CalendarClock, ChevronRight, HandCoins, Handshake, Inbox, PiggyBank, ReceiptText, Scale, type LucideIcon } from 'lucide-react';
 import { fechaCorta, hoy, nombreMes } from '../../../shared/fechas.ts';
+import type { Moneda } from '../../../shared/dinero.ts';
 import type { Partida } from '../../../shared/presupuesto.ts';
 import { usar } from '../api.ts';
 import type { Categoria, Cuenta, Movimiento, Tasa } from '../tipos.ts';
@@ -10,7 +11,21 @@ import { EditorInicial, NuevoPresupuesto, RegistrarPartida } from './plan.tsx';
 import { Barra, Carga, Dinero, Encabezado, enColones, IconoCategoria, Vacio } from '../ui/base.tsx';
 import { Cauce } from '../ui/graficos.tsx';
 
-interface Datos { mes: DatosMes; por_aprobar: number; ahorrado: number; guardado: number; debe: number; le_deben: number }
+interface Aviso { clave: string; tema: 'pago' | 'ahorro' | 'cobro' | 'gasto' | 'deuda' | 'salario'; grave: boolean; titulo: string; detalle: string; monto: number | null; moneda: Moneda; ruta: string }
+const ICONO_AVISO: Record<Aviso['tema'], LucideIcon> = { pago: CalendarClock, ahorro: PiggyBank, cobro: Handshake, gasto: ReceiptText, deuda: Scale, salario: HandCoins };
+const A_LA_VISTA = 5;
+function Atencion({ avisos }: { avisos: Aviso[] }) {
+  const [todos, setTodos] = useState(false);
+  if (avisos.length === 0) return null;
+  return (
+    <section className="panel atencion"><div className="panel-alto"><h2>Necesita su atención</h2><span className="estado" data-estado={avisos.some((a) => a.grave) ? 'atrasado' : undefined}>{avisos.length}</span></div>
+      <ul className="lista">{avisos.slice(0, todos ? undefined : A_LA_VISTA).map((a) => { const I = ICONO_AVISO[a.tema]; return (
+        <li key={a.clave}><Link className="sin-estilo" to={a.ruta}><span className="aviso-ficha" data-grave={a.grave || undefined} aria-hidden><I size={18} /></span><span className="crece"><b>{a.titulo}</b><small>{a.detalle}</small></span>{a.monto != null && <Dinero v={a.monto} m={a.moneda} />}<ChevronRight size={17} aria-hidden /></Link></li>); })}</ul>
+      {avisos.length > A_LA_VISTA && <button type="button" className="boton chico" aria-expanded={todos} onClick={() => setTodos(!todos)}>{todos ? 'Ver menos' : `Ver ${avisos.length - A_LA_VISTA} más`}</button>}
+    </section>
+  );
+}
+interface Datos { avisos: Aviso[]; mes: DatosMes; por_aprobar: number; ahorrado: number; guardado: number; debe: number; le_deben: number }
 
 export function Inicio({ nombre }: { nombre: string }) {
   const { data, error } = usar<Datos>('/inicio');
@@ -40,6 +55,7 @@ export function Inicio({ nombre }: { nombre: string }) {
         <div data-tono="entra"><span className="rot">Por recibir</span><span className="valor"><Dinero v={r.por_recibir} /></span><small>Entró <Dinero v={r.real.ingresos} /></small></div>
         <div data-tono="sale"><span className="rot">Por pagar y ahorrar</span><span className="valor"><Dinero v={r.por_pagar} /></span><small>Salió <Dinero v={r.real.gastos + r.real.ahorros} /></small></div>
       </div>
+      <Atencion avisos={data.avisos} />
       {!existe ? (
         <section className="panel"><Vacio titulo={`Falta el presupuesto de ${nombreMes(mes)}`} accion={<button type="button" className="boton primario" onClick={() => setCrear(true)}>Crear presupuesto</button>}>Se arma solo con sus ingresos, gastos fijos, ahorros y deudas.</Vacio></section>
       ) : (
