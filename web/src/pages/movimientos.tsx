@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
-import { ArrowLeftRight, ChevronRight, Inbox, Plus, Search, Smartphone } from 'lucide-react';
+import { ArrowLeftRight, ChevronRight, Inbox, Plus, Search, Smartphone, Trash2 } from 'lucide-react';
 import { fechaLarga, hoy, nombreMes } from '../../../shared/fechas.ts';
-import { usar, usarAccion } from '../api.ts';
+import { pedir, usar, usarAccion } from '../api.ts';
+import { avisar } from '../ui/avisos.ts';
 import type { Categoria, Cuenta, Movimiento } from '../tipos.ts';
-import { Acciones, Carga, Dinero, Encabezado, IconoCategoria, MesNav, opcionesCategoria, Pestanas, Vacio, formasDePago, ListaOpciones } from '../ui/base.tsx';
+import { Acciones, Carga, Confirmar, Dinero, Encabezado, IconoCategoria, MesNav, opcionesCategoria, Pestanas, Vacio, formasDePago, ListaOpciones } from '../ui/base.tsx';
 import { GastoDiario } from '../ui/graficos.tsx';
 import { EditorMovimiento } from './movimiento-editor.tsx';
 import { BorrarMovimiento, EditarMovimiento } from './plan-lineas.tsx';
@@ -64,6 +65,9 @@ export default function Movimientos() {
   const [buscar, setBuscar] = useState(q.get('buscar') ?? '');
   const [nuevo, setNuevo] = useState(false);
   const [marcados, setMarcados] = useState<Set<number>>(new Set());
+  const [eligiendo, setEligiendo] = useState(false); // en el celular las casillas salen solo al pedirlas
+  const [trayendo, setTrayendo] = useState(false);
+  const [borrar, setBorrar] = useState(false);
   // Desde una cuenta, una tarjeta o una categoría se llega a la lista completa; por sí sola, muestra lo que no está en un presupuesto.
   const todo = Boolean(q.get('todo'));
   const porAprobar = usar<{ por_aprobar: number }>('/pendientes').data?.por_aprobar ?? 0;
@@ -81,7 +85,16 @@ export default function Movimientos() {
   const cuentas = usar<Cuenta[]>('/cuentas');
   const accion = usarAccion();
   const marcar = (id: number) => setMarcados((a) => { const n = new Set(a); if (!n.delete(id)) n.add(id); return n; });
-  const clasificar = (categoria_id: number) => accion.mutate({ ruta: '/movimientos/clasificar', cuerpo: { ids: [...marcados], categoria_id }, listo: `${marcados.size} clasificados` }, { onSuccess: () => setMarcados(new Set()) });
+  const soltar = () => { setMarcados(new Set()); setEligiendo(false); };
+  const ids = [...marcados];
+  const cuantos = `${ids.length} ${ids.length === 1 ? 'movimiento' : 'movimientos'}`;
+  const clasificar = (categoria_id: number) => categoria_id && accion.mutate({ ruta: '/movimientos/clasificar', cuerpo: { ids, categoria_id }, listo: `Categoría cambiada en ${cuantos}` }, { onSuccess: soltar });
+  const pagarCon = (cuenta_id: number) => cuenta_id && accion.mutate({ ruta: '/movimientos/cuenta', cuerpo: { ids, cuenta_id } }, { onSuccess: (r) => { avisar(`Forma de pago cambiada en ${r.cambiados}${Number(r.cambiados) < ids.length ? '. Las transferencias quedaron igual' : ''}`); soltar(); } });
+  const pagina = data?.filas.map((f) => f.id) ?? [];
+  const todos = pagina.length > 0 && pagina.every((id) => marcados.has(id));
+  // En la lista puede haber más páginas: se piden solo los números de todos los que cumplen los filtros.
+  const marcarLista = async () => { setTrayendo(true); try { setMarcados(new Set(await pedir<number[]>(`/movimientos/ids?${consulta}`))); } catch (e) { avisar((e as Error).message, 'error'); } finally { setTrayendo(false); } };
+  const elegidos = data?.filas.filter((f) => marcados.has(f.id)) ?? [];
   const vista = (q.get('tipo') ?? '') as Vista;
   const hayFiltro = ['buscar', 'cuenta', 'categoria', 'tipo', 'origen', 'tarjetas', 'todo'].some((k) => q.get(k));
   if (q.get('aprobar')) return <Navigate to="/por-aprobar" replace />; // enlaces guardados de antes
@@ -110,15 +123,23 @@ export default function Movimientos() {
           <select aria-label="Pagado con" value={q.get('cuenta') ?? ''} onChange={(e) => poner({ cuenta: e.target.value })}><option value="">Todas las formas de pago</option><ListaOpciones op={formasDePago(cuentas.data).slice(1)} /></select>
           <select aria-label="Categoría" value={q.get('categoria') ?? ''} onChange={(e) => poner({ categoria: e.target.value })}><option value="">Todas las categorías</option><option value="sin">Sin categoría</option>{categorias.data?.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
         </div>
-      {marcados.size > 0 && <div className="tira fija"><b>{marcados.size} {marcados.size === 1 ? 'marcado' : 'marcados'}</b><select aria-label="Clasificar como" value="" onChange={(e) => clasificar(Number(e.target.value))}>{opcionesCategoria(categorias.data, null, 'Clasificar como…').map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>}
+      {marcados.size > 0 && <div className="tira fija varios"><b>{ids.length} {ids.length === 1 ? 'seleccionado' : 'seleccionados'}</b>
+        <select aria-label="Cambiar la categoría" value="" disabled={accion.isPending} onChange={(e) => clasificar(Number(e.target.value))}>{opcionesCategoria(categorias.data, null, 'Cambiar categoría…').map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
+        <select aria-label="Cambiar la forma de pago" value="" disabled={accion.isPending} onChange={(e) => pagarCon(Number(e.target.value))}><option value="">Cambiar forma de pago…</option><ListaOpciones op={formasDePago(cuentas.data).slice(1)} /></select>
+        <button type="button" className="boton chico texto-peligro" disabled={accion.isPending} onClick={() => setBorrar(true)}><Trash2 size={15} aria-hidden />Borrar</button><button type="button" className="boton chico" onClick={soltar}>Cancelar</button></div>}
       {!data ? <Carga error={error} /> : (
-        <section className="panel tablero">
+        <section className="panel tablero" data-eligiendo={eligiendo || marcados.size > 0 || undefined}>
+          {data.filas.length > 0 && <div className="elegir"><label><input type="checkbox" checked={todos} ref={(el) => { if (el) el.indeterminate = marcados.size > 0 && !todos; }} onChange={() => (todos ? soltar() : setMarcados(new Set([...marcados, ...pagina])))} />Seleccionar todos</label>
+            {todos && data.paginas > 1 && marcados.size < Math.min(data.cantidad, 500) && <button type="button" className="enlace" disabled={trayendo} onClick={marcarLista}>{data.cantidad > 500 ? 'Seleccionar los 500 más recientes' : `Seleccionar los ${data.cantidad} de todas las páginas`}</button>}
+            {!eligiendo && marcados.size === 0 && <button type="button" className="enlace solo-movil" onClick={() => setEligiendo(true)}>Escoger algunos</button>}</div>}
           <TablaMovimientos filas={data.filas} marcados={marcados} marcar={marcar} aparte={!todo} vacio={todo || hayFiltro ? undefined : 'No tiene movimientos aparte en este periodo'} />
           {!todo && data.cantidad === 0 && <p className="suave pie-vacio">Lo que cargó a un presupuesto se ve en <Link to={mes === 'todos' ? '/plan' : `/plan/${mes}`}>Presupuesto</Link>.{q.get('buscar') && <> <button type="button" className="enlace" onClick={() => poner({ todo: '1' })}>Buscar ahí también</button></>}</p>}
           {data.paginas > 1 && <div className="paginas"><button type="button" className="boton chico" disabled={data.pagina === 0} onClick={() => poner({ pagina: String(data.pagina - 1) })}>Más recientes</button><span className="suave">Página {data.pagina + 1} de {data.paginas}</span><button type="button" className="boton chico" disabled={data.pagina + 1 >= data.paginas} onClick={() => poner({ pagina: String(data.pagina + 1) })}>Más antiguos</button></div>}
         </section>
       )}
       {nuevo && <EditorMovimiento cerrar={() => setNuevo(false)} />}
+      {borrar && <Confirmar titulo={`Borrar ${cuantos}`} boton={`Borrar ${ids.length}`} cerrar={() => setBorrar(false)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: '/movimientos/borrar', cuerpo: { ids }, listo: ids.length === 1 ? 'Movimiento borrado' : `${cuantos} borrados` }, { onSuccess: soltar, onSettled: () => setBorrar(false) })}>
+        <p>Se {ids.length === 1 ? 'borrará' : 'borrarán'} <b>{cuantos}</b>{elegidos.length === ids.length && elegidos.length <= 3 ? `: ${elegidos.map((f) => f.comercio || 'Sin descripción').join(', ')}` : ''}. Si alguno pagó una línea del presupuesto o una deuda, vuelve a quedar pendiente. No se puede deshacer.</p></Confirmar>}
     </>
   );
 }

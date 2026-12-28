@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import type { Moneda } from '../../shared/dinero.ts';
 import { sumarMeses } from '../../shared/fechas.ts';
 import * as f from '../campos.ts';
 import { aprender } from '../comercios.ts';
 import { actualizar, insertar, obtener, verificarRefs } from '../crud.ts';
-import { db, transaccion, type Args } from '../db.ts';
+import { db, transaccion, type Args, type Consultas } from '../db.ts';
 import { camposDestino, resolverDestino, type Destino } from '../destino.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import type { Entorno } from '../seguridad.ts';
@@ -13,10 +14,10 @@ import { quitarPagosDeMovimientos } from './deudas.ts';
 
 export const movimientos = new Hono<Entorno>();
 const POR_PAGINA = 50;
+const MAX_VARIOS = 500;
 
-movimientos.get('/', async (c) => {
-  const uid = c.get('usuario').id;
-  const q = c.req.query();
+/** Los mismos filtros sirven para la lista y para seleccionar todo lo que muestra. */
+async function filtrar(uid: number, q: Record<string, string | undefined>): Promise<{ sql: string; args: Args }> {
   const donde = ['user_id = ?'];
   const args: Args = [uid];
   const filtro = (sql: string, ...valores: Args) => { donde.push(sql); args.push(...valores); };
@@ -41,8 +42,13 @@ movimientos.get('/', async (c) => {
     const patron = `%${q.buscar.slice(0, 80).replace(/[\\%_]/g, '\\$&')}%`;
     filtro("(comercio LIKE ? ESCAPE '\\' OR nota LIKE ? ESCAPE '\\')", patron, patron);
   }
+  return { sql: donde.join(' AND '), args };
+}
+movimientos.get('/', async (c) => {
+  const uid = c.get('usuario').id;
+  const q = c.req.query();
+  const { sql, args } = await filtrar(uid, q);
   const pagina = Math.max(0, Math.trunc(Number(q.pagina) || 0));
-  const sql = donde.join(' AND ');
   // Los totales suman lo que cuenta en el presupuesto; al ver una cuenta o lo que va aparte, todo lo de la lista.
   const cuenta = q.cuenta || q.tarjetas || q.aparte ? '1 = 1' : 'en_presupuesto = 1';
   const [filas, total, porDia] = await Promise.all([
@@ -59,6 +65,12 @@ movimientos.get('/', async (c) => {
     FROM movimientos m, cuentas WHERE cuentas.id = ? AND cuentas.user_id = ? AND m.id IN (SELECT id FROM movimientos WHERE ${sql})`,
     [uid, Number(q.cuenta) || 0, Number(q.cuenta) || 0, Number(q.cuenta) || 0, uid, ...args]) : null;
   return c.json({ filas, ...total, ...paso, por_dia: porDia, pagina, paginas: Math.ceil((total?.cantidad ?? 0) / POR_PAGINA) });
+});
+
+/** Todos los de la lista, también los de otras páginas, para trabajar con ellos de una vez. */
+movimientos.get('/ids', async (c) => {
+  const { sql, args } = await filtrar(c.get('usuario').id, c.req.query());
+  return c.json((await db.todos<{ id: number }>(`SELECT id FROM movimientos WHERE ${sql} ORDER BY fecha DESC, hora DESC, id DESC LIMIT ?`, [...args, MAX_VARIOS])).map((m) => m.id));
 });
 
 /** Un movimiento con lo que lo rodea: su línea del presupuesto, su lista y otras veces en el mismo comercio. */
@@ -116,29 +128,64 @@ movimientos.put('/:id', async (c) => {
   return c.json({ ok: true });
 });
 
+const ids = z.array(z.number().int().positive()).min(1).max(MAX_VARIOS).transform((l) => [...new Set(l)]);
+interface Varios { id: number; tipo: string; comercio: string; monto: number; moneda: Moneda; monto_crc: number; partida_id: number | null; origen: string }
+/** Los movimientos pedidos, solo si todos son de la persona. */
+async function suyos(q: Consultas, uid: number, lista: number[]): Promise<Varios[]> {
+  const filas = await q.todos<Varios>(`SELECT id, tipo, comercio, monto, moneda, monto_crc, partida_id, origen FROM movimientos WHERE user_id = ? AND id IN (${marcas(lista)})`, [uid, ...lista]);
+  if (filas.length !== lista.length) throw new ErrorApi(404, 'Uno de los movimientos ya no existe. Actualice la lista.');
+  return filas;
+}
+const marcas = (l: unknown[]) => l.map(() => '?').join(', ');
+
 /** Cambiar la categoría de varios a la vez. */
 movimientos.post('/clasificar', async (c) => {
   const uid = c.get('usuario').id;
-  const d = await leerCuerpo(c, z.object({ ids: z.array(z.number().int().positive()).min(1).max(200), categoria_id: f.ref, recordar: z.boolean().default(true) }));
+  const d = await leerCuerpo(c, z.object({ ids, categoria_id: f.ref, recordar: z.boolean().default(true) }));
   await verificarRefs(db, uid, [['categorias', d.categoria_id]]);
   await transaccion(async (t) => {
-    for (const id of d.ids) {
-      const m = await obtener<{ comercio: string }>(t, 'movimientos', uid, id);
-      await t.correr('UPDATE movimientos SET categoria_id = COALESCE(?, categoria_id) WHERE id = ? AND user_id = ?', [d.categoria_id, id, uid]);
-      if (d.recordar && d.categoria_id) await aprender(t, uid, m.comercio, d.categoria_id);
-    }
+    const lista = await suyos(t, uid, d.ids);
+    if (!d.categoria_id) return;
+    await t.correr(`UPDATE movimientos SET categoria_id = ? WHERE user_id = ? AND id IN (${marcas(d.ids)})`, [d.categoria_id, uid, ...d.ids]);
+    if (d.recordar) for (const comercio of new Set(lista.map((m) => m.comercio))) await aprender(t, uid, comercio, d.categoria_id);
   });
   return c.json({ ok: true });
 });
-
-movimientos.delete('/:id', async (c) => {
+/** Cambiar con qué se pagaron. Una transferencia tiene dos cuentas, así que se deja igual. */
+movimientos.post('/cuenta', async (c) => {
   const uid = c.get('usuario').id;
-  const id = idDe(c);
+  const d = await leerCuerpo(c, z.object({ ids, cuenta_id: z.number().int().positive() }));
+  await verificarRefs(db, uid, [['cuentas', d.cuenta_id]]);
+  const lista = (await suyos(db, uid, d.ids)).filter((m) => m.tipo !== 'transferencia');
+  if (!lista.length) throw new ErrorApi(422, 'Las transferencias se cambian una por una, porque tienen dos cuentas.');
+  const cuenta = await obtener<{ moneda: string }>(db, 'cuentas', uid, d.cuenta_id);
+  const simples = lista.filter((m) => m.moneda === cuenta.moneda || cuenta.moneda === 'CRC').map((m) => m.id);
+  // Solo si la cuenta es de otra moneda hay que calcular cuánto salió de ella. Consulta la red, por eso va antes de la transacción.
+  const otras: { id: number; monto_cuenta: number | null }[] = [];
+  for (const m of lista.filter((x) => !simples.includes(x.id))) otras.push({ id: m.id, monto_cuenta: (await montosDe(uid, { ...m, cuenta_id: d.cuenta_id })).monto_cuenta });
   await transaccion(async (t) => {
-    const m = await obtener<{ partida_id: number | null; origen: string }>(t, 'movimientos', uid, id);
-    await quitarPagosDeMovimientos(t, uid, [id]);
-    await t.correr('DELETE FROM movimientos WHERE id = ? AND user_id = ?', [id, uid]);
-    if (m.partida_id && m.origen === 'presupuesto') await t.correr('UPDATE partidas SET hecho = 0 WHERE id = ? AND user_id = ?', [m.partida_id, uid]);
+    if (simples.length) await t.correr(`UPDATE movimientos SET cuenta_id = ?, monto_cuenta = NULL WHERE user_id = ? AND id IN (${marcas(simples)})`, [d.cuenta_id, uid, ...simples]);
+    for (const m of otras) await t.correr('UPDATE movimientos SET cuenta_id = ?, monto_cuenta = ? WHERE id = ? AND user_id = ?', [d.cuenta_id, m.monto_cuenta, m.id, uid]);
   });
+  return c.json({ cambiados: lista.length });
+});
+
+/** Al borrar, los pagos de deudas se devuelven y las líneas pagadas del presupuesto quedan pendientes. */
+async function borrarVarios(uid: number, lista: number[]): Promise<void> {
+  await transaccion(async (t) => {
+    const filas = await suyos(t, uid, lista);
+    await quitarPagosDeMovimientos(t, uid, lista);
+    await t.correr(`DELETE FROM movimientos WHERE user_id = ? AND id IN (${marcas(lista)})`, [uid, ...lista]);
+    const lineas = [...new Set(filas.flatMap((m) => (m.origen === 'presupuesto' && m.partida_id ? [m.partida_id] : [])))];
+    if (lineas.length) await t.correr(`UPDATE partidas SET hecho = 0 WHERE user_id = ? AND id IN (${marcas(lineas)})`, [uid, ...lineas]);
+  });
+}
+movimientos.post('/borrar', async (c) => {
+  const d = await leerCuerpo(c, z.object({ ids }));
+  await borrarVarios(c.get('usuario').id, d.ids);
+  return c.json({ borrados: d.ids.length });
+});
+movimientos.delete('/:id', async (c) => {
+  await borrarVarios(c.get('usuario').id, [idDe(c)]);
   return c.json({ ok: true });
 });
