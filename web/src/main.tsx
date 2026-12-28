@@ -21,6 +21,7 @@ window.addEventListener('vite:preloadError', (e) => {
 });
 
 const Movimientos = lazy(() => import('./pages/movimientos.tsx'));
+const ComprasWallet = lazy(() => import('./pages/por-aprobar.tsx'));
 const Movimiento = lazy(() => import('./pages/movimiento.tsx'));
 const Tarjetas = lazy(() => import('./pages/tarjetas.tsx'));
 const Listas = lazy(() => import('./pages/listas.tsx'));
@@ -54,6 +55,7 @@ function App() {
           <Route path="/" element={<Inicio nombre={data.usuario.nombre} />} />
           <Route path="/plan/:mes?/:linea?" element={<Plan />} />
           <Route path="/movimientos" element={<Movimientos />} />
+          <Route path="/por-aprobar" element={<ComprasWallet />} />
           <Route path="/movimientos/:id" element={<Movimiento />} />
           <Route path="/tarjetas/:id?" element={<Tarjetas />} />
           <Route path="/listas/:id?" element={<Listas />} />

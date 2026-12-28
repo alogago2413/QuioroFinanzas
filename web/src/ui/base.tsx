@@ -67,11 +67,13 @@ export function Confirmar({ titulo, children, boton, cerrar, aceptar, ocupado }:
 }
 
 const aTexto = (c: number | null) => (c == null || c === 0 ? '' : formatoDinero(c).replace(/[₡]/, '').replace('−', '-'));
-export function CampoMonto({ valor, cambiar, id, moneda = 'CRC', grande, requerido }: { valor: number; cambiar: (v: number) => void; id?: string; moneda?: Moneda; grande?: boolean; requerido?: boolean }) {
+export function CampoMonto({ valor, cambiar, id, moneda = 'CRC', grande, requerido, enfocar }: { valor: number; cambiar: (v: number) => void; id?: string; moneda?: Moneda; grande?: boolean; requerido?: boolean; enfocar?: boolean }) {
   const [texto, setTexto] = useState(aTexto(valor));
   const enfocado = useRef(false);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!enfocado.current) setTexto(aTexto(valor)); }, [valor]);
+  // Espera a que la ventana abra: al abrirse, el navegador enfoca su primer botón.
+  useEffect(() => { if (!enfocar) return; const t = setTimeout(() => ref.current?.focus(), 30); return () => clearTimeout(t); }, [enfocar]);
   const escribir = (t: string) => {
     setTexto(t);
     const leido = t.trim() ? leerMonto(t) : { centimos: 0 };
@@ -92,21 +94,22 @@ export type Valores = Record<string, unknown>;
 export type Opciones = [string | number, string][];
 export interface Campo {
   n: string; e: string;
-  t: 'texto' | 'monto' | 'numero' | 'fecha' | 'mes' | 'dia' | 'lista' | 'segmento' | 'si' | 'nota' | 'color' | 'icono' | 'correo' | 'clave' | 'hora';
+  t: 'texto' | 'monto' | 'numero' | 'fecha' | 'mes' | 'dia' | 'lista' | 'segmento' | 'si' | 'nota' | 'color' | 'icono' | 'correo' | 'clave' | 'hora' | 'propio';
   op?: Opciones | ((v: Valores) => Opciones); ayuda?: ReactNode; opcional?: boolean; si?: (v: Valores) => boolean; media?: boolean; grande?: boolean; max?: number; paso?: number; auto?: string;
+  /** Va dentro de «Más detalles». */ mas?: boolean;
+  /** Control a la medida, para `t: 'propio'`. */ ver?: (v: Valores, poner: Poner, id: string) => ReactNode;
 }
-export function Formulario({ campos, inicial, guardar, boton, ocupado, cerrar, extra, borrar, alCambiar }: {
-  campos: Campo[]; inicial: Valores; guardar: (v: Valores) => void; boton: string; ocupado?: boolean; cerrar?: () => void; extra?: (v: Valores) => ReactNode; borrar?: () => void;
-  alCambiar?: (v: Valores, n: string) => Valores;
+type Poner = (n: string, x: unknown) => void;
+export function Formulario({ campos, inicial, guardar, boton, ocupado, cerrar, extra, borrar, alCambiar, cabeza }: {
+  campos: Campo[]; inicial: Valores; guardar: (v: Valores) => void; boton: string | ((v: Valores) => string); ocupado?: boolean; cerrar?: () => void; extra?: (v: Valores) => ReactNode; borrar?: () => void;
+  alCambiar?: (v: Valores, n: string) => Valores; cabeza?: (v: Valores, poner: Poner, id: string) => ReactNode;
 }) {
   const [v, setV] = useState(inicial);
   const base = useId();
   const poner = (n: string, x: unknown) => setV((a) => { const nuevo = { ...a, [n]: x }; return alCambiar ? alCambiar(nuevo, n) : nuevo; });
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); guardar(v); }}>
-      <div className="cuerpo campos">
-        {campos.filter((c) => !c.si || c.si(v)).map((c) => {
+  const dibujar = (c: Campo) => {
           const id = `${base}-${c.n}`;
+          if (c.t === 'propio') return <div key={c.n}>{c.ver?.(v, poner, id)}</div>;
           const x = v[c.n];
           const op = typeof c.op === 'function' ? c.op(v) : c.op ?? [];
           const comun = { id, required: !c.opcional, 'aria-describedby': c.ayuda ? `${id}-a` : undefined };
@@ -132,13 +135,21 @@ export function Formulario({ campos, inicial, guardar, boton, ocupado, cerrar, e
               {control}{c.ayuda && <small id={`${id}-a`}>{c.ayuda}</small>}
             </div>
           );
-        })}
+  };
+  const visibles = campos.filter((c) => !c.si || c.si(v));
+  const mas = visibles.filter((c) => c.mas);
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); guardar(v); }}>
+      {cabeza?.(v, poner, base)}
+      <div className="cuerpo campos">
+        {visibles.filter((c) => !c.mas).map(dibujar)}
         {extra?.(v)}
+        {mas.length > 0 && <details className="mas-detalles" open={mas.some((c) => inicial[c.n] && c.n !== 'comercio')}><summary>Más detalles</summary><div className="campos">{mas.map(dibujar)}</div></details>}
       </div>
       <footer>
         {borrar && <button type="button" className="boton texto-peligro" onClick={borrar}>Borrar</button>}
         {cerrar && <button type="button" className="boton" onClick={cerrar}>Cancelar</button>}
-        <button type="submit" className="boton primario" disabled={ocupado}>{ocupado ? 'Guardando…' : boton}</button>
+        <button type="submit" className="boton primario" disabled={ocupado}>{ocupado ? 'Guardando…' : typeof boton === 'function' ? boton(v) : boton}</button>
       </footer>
     </form>
   );

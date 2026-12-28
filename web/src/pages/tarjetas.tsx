@@ -121,8 +121,8 @@ export default function Tarjetas() {
       {abrir === 'nueva' && <EditorCuenta cerrar={cerrar} />}
       {abrir === 'editar' && c && <EditorCuenta c={c} cerrar={cerrar} />}
       {abrir === 'saldo' && c && <AjustarSaldo c={c} cerrar={cerrar} />}
-      {abrir === 'transferir' && <EditorMovimiento inicial={transferencia} cerrar={cerrar} />}
-      {abrir === 'anotar' && c && <EditorMovimiento inicial={{ cuenta_id: c.id }} cerrar={cerrar} />}
+      {abrir === 'transferir' && <EditorMovimiento titulo={credito ? `Pagar ${c.nombre}` : 'Transferir'} inicial={transferencia} cerrar={cerrar} />}
+      {abrir === 'anotar' && c && <EditorMovimiento titulo="Anotar pago en efectivo" inicial={{ tipo: 'gasto', cuenta_id: c.id }} cerrar={cerrar} />}
     </>
   );
 }

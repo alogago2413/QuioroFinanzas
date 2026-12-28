@@ -39,7 +39,7 @@ export default function Atajos() {
   };
   return (
     <>
-      <Encabezado titulo="Apple Wallet" bajada="Al pagar con el iPhone, la compra llega sola y usted la aprueba o la rechaza." />
+      <Encabezado titulo="Conectar iPhone" bajada="Al pagar con el iPhone, la compra llega sola y usted la aprueba o la rechaza." />
       <section className="panel"><div className="panel-alto"><h2>Últimas compras recibidas</h2>{ultima ? <span className="estado" data-estado="hecho"><Check size={13} aria-hidden />Conectado</span> : <span className="estado">Sin conectar</span>}</div>
         {!recepciones.data?.length ? <Vacio titulo="Todavía no ha llegado nada">Cree una llave y siga los pasos. Aquí verá cada compra al momento de pagar, y también las que fallen.</Vacio> : (
           <ul className="lista alta">{recepciones.data.map((x) => (
@@ -72,7 +72,7 @@ export default function Atajos() {
               {ios === '27' ? <>En el valor de cada uno toque <b>Seleccionar variable</b> y después la burbuja azul <b>Transacción</b>, la que sale bajo el primer bloque. Toque otra vez la burbuja y escoja el dato de la tabla.</> : <>En el valor de cada uno escoja la variable <b>Entrada del atajo</b>. Toque la burbuja y escoja el dato de la tabla.</>}</li>
             {ios === '27' && <li><b>Que no pregunte.</b> En el primer bloque encienda <b>Automatización</b> y apague <b>Confirmar antes de ejecutar</b>. Después toque el botón de información <b>ⓘ</b>, <b>Privacidad</b>, y permita que se ejecute con el iPhone bloqueado.</li>}
             <li><b>Compruebe la conexión.</b> Toque <b>▶</b> para ejecutarlo una vez y, si pide permiso para conectarse, escoja <b>Permitir siempre</b>. Arriba, en Últimas compras recibidas, sale “Prueba del atajo”.</li>
-            <li><b>Haga una compra.</b> Pague en una tienda acercando el iPhone. La compra aparece en Movimientos, en Por aprobar.</li>
+            <li><b>Haga una compra.</b> Pague en una tienda acercando el iPhone. La compra aparece en <b>Wallet</b>, en el menú.</li>
           </ol>
           <h3>Si no funciona</h3>
           <ul className="hallazgos">
@@ -84,7 +84,7 @@ export default function Atajos() {
           <p className="suave">Apple puede cambiar alguna palabra según el idioma del teléfono. Guíese por el orden de los pasos.</p>
         </section>
         <div className="pila">
-          <section className="panel"><h2>Qué pasa con cada compra</h2><ul className="hallazgos"><li>Va a la tarjeta con el mismo nombre que en Wallet. Si no existe, se crea.</li><li>Queda en Movimientos, en <b>Por aprobar</b>. No cuenta en nada hasta que usted la apruebe.</li><li>Al aprobarla escoge el presupuesto y la línea, si es un gasto extra o si no va en ninguno.</li><li>Si ya conoce el comercio, al escoger un presupuesto le propone la línea.</li><li>Dos compras iguales en menos de dos minutos se toman como repetidas.</li></ul></section>
+          <section className="panel"><h2>Qué pasa con cada compra</h2><ul className="hallazgos"><li>Va a la tarjeta con el mismo nombre que en Wallet. Si no existe, se crea.</li><li>Queda en <b>Wallet</b>, en el menú. No cuenta en nada hasta que usted la apruebe.</li><li>Al aprobarla escoge el presupuesto y la línea, si es un gasto extra o si no va en ninguno.</li><li>Si ya conoce el comercio, al escoger un presupuesto le propone la línea.</li><li>Dos compras iguales en menos de dos minutos se toman como repetidas.</li></ul></section>
         </div>
       </div>
       {anotar && <EditorMovimiento inicial={{ comercio: anotar.comercio, nota: anotar.monto && `Wallet envió: ${anotar.monto}`, fecha: hoy(new Date(anotar.creado)) }} cerrar={() => setAnotar(null)} />}

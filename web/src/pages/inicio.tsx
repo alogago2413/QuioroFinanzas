@@ -30,7 +30,7 @@ export function Inicio({ nombre }: { nombre: string }) {
     <>
       <Encabezado titulo={`Hola, ${nombre.split(' ')[0]}`} bajada={`Resumen de ${nombreMes(mes)}`}><Link className="boton" to={`/plan/${mes}`}>Ver presupuesto</Link></Encabezado>
       {data.por_aprobar > 0 && (
-        <Link to="/movimientos?aprobar=1" className="tira"><Inbox size={18} aria-hidden /><span><b>{data.por_aprobar} {data.por_aprobar === 1 ? 'compra' : 'compras'} por aprobar.</b> Llegaron desde Apple Wallet.</span><ArrowRight size={17} aria-hidden /></Link>
+        <Link to="/por-aprobar" className="tira"><Inbox size={18} aria-hidden /><span><b>{data.por_aprobar} {data.por_aprobar === 1 ? 'compra' : 'compras'} por aprobar.</b> Llegaron desde Apple Wallet.</span><ArrowRight size={17} aria-hidden /></Link>
       )}
       <div className="kpis" data-impar>
         <div data-tono="heroe"><span className="rot">{cierre >= 0 ? 'Le quedarán al cierre del mes' : 'Le faltarán al cierre del mes'}</span><span className="valor"><Dinero v={Math.abs(cierre)} tono={cierre < 0 ? 'negativo' : undefined} /></span>{existe && <small>Empezó con <button type="button" className="enlace" onClick={() => setInicial(true)} aria-label="Cambiar el saldo inicial"><Dinero v={r.inicial} /></button></small>}</div>

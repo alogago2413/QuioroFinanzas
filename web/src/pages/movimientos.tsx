@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
-import { ArrowLeftRight, Plus, Search, Smartphone } from 'lucide-react';
+import { Link, Navigate, useSearchParams } from 'react-router';
+import { ArrowLeftRight, Inbox, Plus, Search, Smartphone } from 'lucide-react';
 import { fechaLarga, hoy, nombreMes } from '../../../shared/fechas.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Categoria, Cuenta, Movimiento } from '../tipos.ts';
 import { Carga, Dinero, Encabezado, IconoCategoria, MesNav, opcionesCategoria, Pestanas, Vacio } from '../ui/base.tsx';
 import { GastoDiario } from '../ui/graficos.tsx';
 import { EditorMovimiento } from './movimiento-editor.tsx';
-import { PorAprobar } from './por-aprobar.tsx';
 
 export interface Pagina { filas: Movimiento[]; cantidad: number; gasto: number; ingreso: number; aparte: number; por_dia: { fecha: string; gasto: number }[]; pagina: number; paginas: number }
-type Vista = '' | 'gasto' | 'ingreso' | 'transferencia' | 'aprobar';
+type Vista = '' | 'gasto' | 'ingreso' | 'transferencia';
 
 /** Lista de movimientos agrupada por día. La usan esta página, el resumen y el detalle de cada cuenta. */
 export function TablaMovimientos({ filas, marcados, marcar, vacio = 'No hay movimientos con esos filtros' }: { filas: Movimiento[]; marcados?: Set<number>; marcar?: (id: number) => void; vacio?: string }) {
@@ -59,7 +58,6 @@ export default function Movimientos() {
   const [buscar, setBuscar] = useState(q.get('buscar') ?? '');
   const [nuevo, setNuevo] = useState(false);
   const [marcados, setMarcados] = useState<Set<number>>(new Set());
-  const aprobar = q.get('aprobar') === '1';
   const plan = q.get('plan') ?? '';
   const porAprobar = usar<{ por_aprobar: number }>('/pendientes').data?.por_aprobar ?? 0;
   const actual = hoy().slice(0, 7);
@@ -69,42 +67,42 @@ export default function Movimientos() {
   useEffect(() => setMarcados(new Set()), [q]);
   const consulta = new URLSearchParams(q);
   if (mes === 'todos') consulta.delete('mes'); else consulta.set('mes', mes);
-  const { data, error } = usar<Pagina>(`/movimientos?${consulta}`, !aprobar);
+  const { data, error } = usar<Pagina>(`/movimientos?${consulta}`);
   const categorias = usar<Categoria[]>('/categorias');
   const cuentas = usar<Cuenta[]>('/cuentas');
   const accion = usarAccion();
   const marcar = (id: number) => setMarcados((a) => { const n = new Set(a); if (!n.delete(id)) n.add(id); return n; });
   const clasificar = (categoria_id: number) => accion.mutate({ ruta: '/movimientos/clasificar', cuerpo: { ids: [...marcados], categoria_id }, listo: `${marcados.size} clasificados` }, { onSuccess: () => setMarcados(new Set()) });
-  const vista: Vista = aprobar ? 'aprobar' : (q.get('tipo') ?? '') as Vista;
+  const vista = (q.get('tipo') ?? '') as Vista;
   const hayFiltro = ['buscar', 'cuenta', 'categoria', 'tipo', 'origen', 'plan'].some((k) => q.get(k));
+  if (q.get('aprobar')) return <Navigate to="/por-aprobar" replace />; // enlaces guardados de antes
   return (
     <>
       <Encabezado titulo="Movimientos" bajada={plan ? `Lo que se tomó en cuenta en el presupuesto de ${nombreMes(plan)}` : undefined}>
-        {aprobar ? null : mes === 'todos' ? <button type="button" className="boton" onClick={() => poner({ mes: actual, plan: '' })}>Ver por mes</button> : <><MesNav mes={mes} ir={(m) => poner({ mes: m })} hasta={actual} /><button type="button" className="boton" onClick={() => poner({ mes: 'todos' })}>Todos los meses</button></>}
+        {mes === 'todos' ? <button type="button" className="boton" onClick={() => poner({ mes: actual, plan: '' })}>Ver por mes</button> : <><MesNav mes={mes} ir={(m) => poner({ mes: m })} hasta={actual} /><button type="button" className="boton" onClick={() => poner({ mes: 'todos' })}>Todos los meses</button></>}
         <button type="button" className="boton primario solo-escritorio" onClick={() => setNuevo(true)}><Plus size={17} aria-hidden />Anotar</button>
       </Encabezado>
-      {!aprobar && data && (
+      {porAprobar > 0 && <Link to="/por-aprobar" className="tira"><Inbox size={18} aria-hidden /><span><b>{porAprobar} {porAprobar === 1 ? 'compra' : 'compras'} de Wallet por aprobar.</b> Todavía no {porAprobar === 1 ? 'aparece' : 'aparecen'} aquí.</span></Link>}
+      {data && (
         <div className="kpis">
           <div data-tono="entra"><span className="rot">Entró</span><span className="valor"><Dinero v={data.ingreso} /></span><small>{plan ? nombreMes(plan) : mes === 'todos' ? 'En todos los meses' : nombreMes(mes)}</small></div>
           <div data-tono="sale"><span className="rot">Salió</span><span className="valor"><Dinero v={data.gasto} /></span><small>{data.aparte > 0 ? <>Más <Dinero v={data.aparte} /> que no suman en el presupuesto</> : ''}</small></div>
           <div data-tono="info"><span className="rot">Diferencia</span><span className="valor"><Dinero v={data.ingreso - data.gasto} signo tono={data.ingreso < data.gasto ? 'negativo' : undefined} /></span><small>{data.cantidad.toLocaleString('es-CR')} movimientos</small></div>
         </div>
       )}
-      {!aprobar && data && data.por_dia.length > 0 && <section className="panel solo-escritorio"><h2>Gasto por día</h2><GastoDiario mes={mes} datos={data.por_dia} /></section>}
+      {data && data.por_dia.length > 0 && <section className="panel solo-escritorio"><h2>Gasto por día</h2><GastoDiario mes={mes} datos={data.por_dia} /></section>}
       <div className="barra-filtros">
-        <Pestanas<Vista> etiqueta="Mostrar" valor={vista} cambiar={(v) => (v === 'aprobar' ? setQ({ aprobar: '1' }) : poner({ tipo: v, aprobar: '' }))} opciones={[['aprobar', porAprobar ? `Por aprobar (${porAprobar})` : 'Por aprobar'], ['', 'Todos'], ['gasto', 'Gastos'], ['ingreso', 'Ingresos'], ['transferencia', 'Transferencias']]} />
-        {hayFiltro && !aprobar && <button type="button" className="enlace" onClick={() => { setBuscar(''); poner({ buscar: '', cuenta: '', categoria: '', tipo: '', origen: '', plan: '' }); }}>Quitar filtros</button>}
+        <Pestanas<Vista> etiqueta="Mostrar" valor={vista} cambiar={(v) => poner({ tipo: v })} opciones={[['', 'Todos'], ['gasto', 'Gastos'], ['ingreso', 'Ingresos'], ['transferencia', 'Transferencias']]} />
+        {hayFiltro && <button type="button" className="enlace" onClick={() => { setBuscar(''); poner({ buscar: '', cuenta: '', categoria: '', tipo: '', origen: '', plan: '' }); }}>Quitar filtros</button>}
       </div>
-      {!aprobar && (
         <div className="filtros">
           <label className="buscar"><Search size={16} aria-hidden /><input type="search" placeholder="Buscar comercio o nota" aria-label="Buscar comercio o nota" value={buscar} onChange={(e) => setBuscar(e.target.value)} /></label>
           <select aria-label="Origen" value={q.get('origen') ?? ''} onChange={(e) => poner({ origen: e.target.value })}><option value="">De Wallet y manuales</option><option value="atajo">Solo de Apple Wallet</option><option value="manual">Solo manuales</option><option value="presupuesto">Pagados desde el presupuesto</option></select>
           <select aria-label="Pagado con" value={q.get('cuenta') ?? ''} onChange={(e) => poner({ cuenta: e.target.value })}><option value="">Todas las formas de pago</option>{cuentas.data?.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
           <select aria-label="Categoría" value={q.get('categoria') ?? ''} onChange={(e) => poner({ categoria: e.target.value })}><option value="">Todas las categorías</option><option value="sin">Sin categoría</option>{categorias.data?.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
         </div>
-      )}
-      {!aprobar && marcados.size > 0 && <div className="tira fija"><b>{marcados.size} {marcados.size === 1 ? 'marcado' : 'marcados'}</b><select aria-label="Clasificar como" value="" onChange={(e) => clasificar(Number(e.target.value))}>{opcionesCategoria(categorias.data, null, 'Clasificar como…').map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>}
-      {aprobar ? <PorAprobar /> : !data ? <Carga error={error} /> : (
+      {marcados.size > 0 && <div className="tira fija"><b>{marcados.size} {marcados.size === 1 ? 'marcado' : 'marcados'}</b><select aria-label="Clasificar como" value="" onChange={(e) => clasificar(Number(e.target.value))}>{opcionesCategoria(categorias.data, null, 'Clasificar como…').map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>}
+      {!data ? <Carga error={error} /> : (
         <section className="panel tablero">
           <TablaMovimientos filas={data.filas} marcados={marcados} marcar={marcar} />
           {data.paginas > 1 && <div className="paginas"><button type="button" className="boton chico" disabled={data.pagina === 0} onClick={() => poner({ pagina: String(data.pagina - 1) })}>Más recientes</button><span className="suave">Página {data.pagina + 1} de {data.paginas}</span><button type="button" className="boton chico" disabled={data.pagina + 1 >= data.paginas} onClick={() => poner({ pagina: String(data.pagina + 1) })}>Más antiguos</button></div>}
