@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Bell, Download, IdCard, KeyRound, LogOut, Mail, Settings, type LucideIcon } from 'lucide-react';
 import { Link, NavLink, useParams } from 'react-router';
-import { fechaLarga, hoy } from '../../../shared/fechas.ts';
+import { fechaLarga, hoy, mesDe, nombreMes } from '../../../shared/fechas.ts';
+import { FORMAS, periodosDe, porSemanas, type FormaPago } from '../../../shared/periodos.ts';
 import { TRABAJOS } from '../../../shared/trabajo.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Perfil, Tasa, Usuario } from '../tipos.ts';
@@ -28,11 +29,27 @@ function Recordatorios() {
   );
 }
 
+/** De aquí sale en cuántas partes se divide cada mes: el presupuesto, sus filtros y sus totales. */
+function ComoLePagan() {
+  const { data: d, error } = usar<Perfil>('/perfil');
+  const accion = usarAccion();
+  if (!d) return <section className="panel"><Carga error={error} /></section>;
+  const mes = mesDe(hoy());
+  return (
+    <section className="panel" id="pago"><h2>¿Cada cuánto le pagan?</h2><p className="suave">Así se divide su presupuesto, con lo que entra, lo que sale y lo que le queda en cada parte del mes.</p>
+      <Formulario key={`${d.pago.forma}${d.pago.fecha}`} boton="Guardar" ocupado={accion.isPending} inicial={{ forma: d.pago.forma, fecha: d.pago.fecha || hoy() }}
+        campos={[{ n: 'forma', e: 'Forma de pago', t: 'segmento', op: FORMAS }, { n: 'fecha', e: 'Fecha de un pago', t: 'fecha', si: (v) => porSemanas(v.forma as FormaPago), ayuda: 'El último que recibió o el próximo. Los demás se calculan a partir de ese.' }]}
+        extra={(v) => { const forma = v.forma as FormaPago; const l = periodosDe(mes, { forma, fecha: String(v.fecha) }); return <div className="nota-ok">{l.length === 1 ? 'El presupuesto se verá por mes completo, sin dividirlo.' : <><b>Así queda {nombreMes(mes, false)}:</b> {l.map((p) => `${p.nombre}, del ${p.desde} al ${p.hasta}`).join('; ')}.</>}</div>; }}
+        guardar={(v) => accion.mutate({ ruta: '/perfil/pago', metodo: 'PUT', cuerpo: { forma: v.forma, fecha: porSemanas(v.forma as FormaPago) ? v.fecha : '' }, listo: 'Forma de pago guardada' })} />
+      <p className="suave">Si la cambia, revise también sus <Link to="/catalogos/ingresos">ingresos fijos</Link>. Los presupuestos que ya creó se dividen de la forma nueva, sin cambiar sus líneas.</p>
+    </section>
+  );
+}
 function DatosPersonales({ usuario }: { usuario: Usuario }) {
   const { data: d, error } = usar<Perfil>('/perfil');
   const accion = usarAccion();
   if (!d) return <section className="panel"><Carga error={error} /></section>;
-  const { moneda: _, ...datos } = d;
+  const { moneda: _, pago: __, ...datos } = d;
   return (
     <section className="panel" id="datos"><h2>Datos personales</h2><p className="suave">Solo el nombre es obligatorio. Los demás se usan al hacer documentos de Dinero prestado.</p>
       <Formulario boton="Guardar datos" ocupado={accion.isPending} inicial={{ nombre: usuario.nombre, ...datos }}
@@ -100,7 +117,7 @@ export default function CuentaPagina({ usuario }: { usuario: Usuario }) {
   const personal = usuario.rol === 'usuario';
   const conAvisos = usar<Avisos>('/recordatorios', personal).data?.configurado;
   const secciones: [string, string, LucideIcon, ReactNode][] = [
-    ['', 'Datos personales', IdCard, personal ? <DatosPersonales key={usuario.nombre} usuario={usuario} /> : <Correo usuario={usuario} personal={false} />],
+    ['', 'Datos personales', IdCard, personal ? <><ComoLePagan /><DatosPersonales key={usuario.nombre} usuario={usuario} /></> : <Correo usuario={usuario} personal={false} />],
     ['acceso', personal ? 'Correo y contraseña' : 'Contraseña', KeyRound, <>{personal && <Correo usuario={usuario} personal />}<Contrasena /></>],
     ['configuracion', 'Configuración', Settings, <>{personal && <MonedaPrincipal />}<Apariencia />{personal && <Ayuda />}</>],
     ...(conAvisos ? [['recordatorios', 'Recordatorios', Bell, <Recordatorios />] as [string, string, LucideIcon, ReactNode]] : []),

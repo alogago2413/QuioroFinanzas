@@ -7,6 +7,8 @@ import { calcularSalario, type AjustesPlanilla, type Componente, type DeudaPlani
 import { usar, usarAccion } from '../api.ts';
 import type { Estado, Perfil } from '../tipos.ts';
 import { avisar } from '../ui/avisos.ts';
+import { pagosDeSalario, porSemanas } from '../../../shared/periodos.ts';
+import { PAGO_ES, usarPago } from '../dividir.ts';
 import { Borrar } from '../ui/borrar.tsx';
 import { Acciones, CampoMonto, Carga, Dinero, Encabezado, Formulario, Pestanas, Vacio, Ventana, type Valores } from '../ui/base.tsx';
 import { CampoFecha } from '../ui/fecha.tsx';
@@ -43,26 +45,29 @@ function Colilla({ s, editar }: { s: Salario; editar: () => void }) {
   const accion = usarAccion();
   const navegar = useNavigate();
   const [borrar, setBorrar] = useState(false);
+  const pago = usarPago();
+  const pagos = pagosDeSalario(s, mesIso(s), pago);
   const grupo = (t: string, f: (c: Componente) => boolean) => { const l = s.componentes.filter(f); return l.length > 0 && <tbody><tr className="sub"><th colSpan={2}>{t}</th></tr>{l.map((c, i) => <tr key={i}><td>{c.deuda_id ? <Link to={`/deudas/${c.deuda_id}`}>{c.nombre}</Link> : c.nombre}{c.tasa > 0 && <small> {c.tasa.toLocaleString('es-CR')} %</small>}</td><td className="num"><C v={c.monto} /></td></tr>)}</tbody>; };
   return (
     <>
       <Link to={`/salarios?anio=${s.anio}`} className="volver no-imprimir"><ChevronLeft size={16} aria-hidden />Salarios</Link>
       <Encabezado titulo={`Salario de ${nombreMes(mesIso(s))}`} bajada={<>Pago del {fechaLarga(s.fecha_pago)}{s.nota && `. ${s.nota}`}</>}><div className="acciones no-imprimir"><button type="button" className="boton texto-peligro" onClick={() => setBorrar(true)}><Trash2 size={15} aria-hidden />Borrar</button><VerPdf s={s} /><button type="button" className="boton" onClick={editar}><Pencil size={16} aria-hidden />{s.entrada ? 'Editar' : 'Recalcular'}</button>
-        <button type="button" className="boton primario" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/salarios/${s.id}/al-plan`, listo: 'Las dos quincenas están en el presupuesto' })}>Llevar al presupuesto</button></div></Encabezado>
+        <button type="button" className="boton primario" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/salarios/${s.id}/al-plan`, listo: 'El salario está en el presupuesto' })}>Llevar al presupuesto</button></div></Encabezado>
       <div className="kpis">
         <div data-tono="heroe"><span className="rot">Neto</span><span className="valor"><Dinero v={s.neto} /></span><small>Lo que recibe</small></div>
         <div data-tono="entra"><span className="rot">Bruto</span><span className="valor"><Dinero v={s.bruto} /></span></div>
         <div data-tono="sale"><span className="rot">Deducciones</span><span className="valor"><Dinero v={s.de_ley + s.voluntarias} /></span><small>{s.bruto > 0 && `${((s.de_ley + s.voluntarias) / s.bruto * 100).toLocaleString('es-CR', { maximumFractionDigits: 1 })} % del bruto`}</small></div>
-        <div data-tono="info"><span className="rot">Por quincena</span><span className="valor"><Dinero v={s.primera} /></span><small>y <Dinero v={s.segunda} /> en la segunda</small></div>
+        {pagos.length > 1 && <div data-tono="info"><span className="rot">Cada {PAGO_ES[pago.forma]}</span><span className="valor"><Dinero v={pagos[0]!.monto} /></span><small>{porSemanas(pago.forma) ? `en ${pagos.length} pagos` : <>y <Dinero v={s.segunda} /> en la segunda</>}</small></div>}
       </div>
       <section className="panel"><table>{grupo('Ingresos', (c) => c.clase === 'ingreso')}{grupo('Deducciones de ley', (c) => c.clase === 'deduccion' && c.de_ley)}{grupo('Otras deducciones', (c) => c.clase === 'deduccion' && !c.de_ley)}
-        <tfoot><tr><td>Salario bruto</td><td className="num"><Dinero v={s.bruto} /></td></tr><tr><td>Total de deducciones</td><td className="num"><Dinero v={-(s.de_ley + s.voluntarias)} /></td></tr><tr className="total"><td>Salario neto</td><td className="num"><Dinero v={s.neto} /></td></tr><tr><td>I quincena</td><td className="num"><Dinero v={s.primera} /></td></tr><tr><td>II quincena</td><td className="num"><Dinero v={s.segunda} /></td></tr></tfoot></table></section>
+        <tfoot><tr><td>Salario bruto</td><td className="num"><Dinero v={s.bruto} /></td></tr><tr><td>Total de deducciones</td><td className="num"><Dinero v={-(s.de_ley + s.voluntarias)} /></td></tr><tr className="total"><td>Salario neto</td><td className="num"><Dinero v={s.neto} /></td></tr>{pagos.length > 1 && pagos.map((p) => <tr key={p.nombre}><td>{p.nombre}</td><td className="num"><Dinero v={p.monto} /></td></tr>)}</tfoot></table></section>
       {borrar && <BorrarSalario s={s} cerrar={() => setBorrar(false)} despues={() => navegar('/salarios')} />}
     </>
   );
 }
 
 function EditorSalario({ d, s, cerrar }: { d: Datos; s?: Salario; cerrar: () => void }) {
+  const { forma } = usarPago();
   const accion = usarAccion();
   const base = d.rubros.find((r) => r.es_base);
   const lista = d.rubros.filter((r) => r.activo && !r.es_base);
@@ -117,13 +122,13 @@ function EditorSalario({ d, s, cerrar }: { d: Datos; s?: Salario; cerrar: () => 
               </div>))}<p className="suave">Al guardar el salario, estos pagos se anotan solos en cada deuda.</p></>}
             <div className="campos">
               <div className="campo" data-media><label htmlFor="s-ded">Otras deducciones</label><CampoMonto id="s-ded" valor={aCentimos(e.otras_deducciones)} cambiar={(m) => setE((a) => ({ ...a, otras_deducciones: m / 100 }))} /></div>
-              <div className="campo" data-media><label htmlFor="s-pri">Adelanto, I quincena</label><CampoMonto id="s-pri" valor={aCentimos(e.primera ?? 0)} cambiar={(m) => setE((a) => ({ ...a, primera: m ? m / 100 : null }))} /><small>Vacío: {d.ajustes.adelanto} % del neto.</small></div>
+              {forma === 'quincenal' && <div className="campo" data-media><label htmlFor="s-pri">Adelanto, I quincena</label><CampoMonto id="s-pri" valor={aCentimos(e.primera ?? 0)} cambiar={(m) => setE((a) => ({ ...a, primera: m ? m / 100 : null }))} /><small>Vacío: {d.ajustes.adelanto} % del neto.</small></div>}
               <div className="campo"><label htmlFor="s-nota">Nota <i>(opcional)</i></label><input id="s-nota" maxLength={500} value={nota} onChange={(x) => setNota(x.target.value)} /></div>
               <details><summary>Pagos retroactivos</summary>{d.rubros.filter((x) => x.activo).map((x) => <div key={x.id} className="rubro"><label htmlFor={`rt-${x.id}`}>{x.nombre}</label><CampoMonto id={`rt-${x.id}`} valor={aCentimos(e.rubros[x.id]!.retroactivo)} cambiar={(m) => rubro(x.id, { retroactivo: m / 100 })} /></div>)}</details>
             </div>
           </div>
           <aside className="resultado" aria-live="polite"><small>Salario neto</small><p className="cifra media"><C v={r.neto} /></p>
-            <dl className="cuenta"><div><dt>Bruto</dt><dd><C v={r.bruto} /></dd></div><div><dt>De ley</dt><dd><C v={-(r.de_ley - r.renta)} /></dd></div><div><dt>Renta</dt><dd><C v={-r.renta} /></dd></div><div><dt>Otras</dt><dd><C v={-r.voluntarias} /></dd></div><div><dt>I quincena</dt><dd><C v={r.primera} /></dd></div><div><dt>II quincena</dt><dd><C v={r.segunda} /></dd></div></dl></aside>
+            <dl className="cuenta"><div><dt>Bruto</dt><dd><C v={r.bruto} /></dd></div><div><dt>De ley</dt><dd><C v={-(r.de_ley - r.renta)} /></dd></div><div><dt>Renta</dt><dd><C v={-r.renta} /></dd></div><div><dt>Otras</dt><dd><C v={-r.voluntarias} /></dd></div>{forma === 'quincenal' && <><div><dt>I quincena</dt><dd><C v={r.primera} /></dd></div><div><dt>II quincena</dt><dd><C v={r.segunda} /></dd></div></>}</dl></aside>
         </div>
         <footer><button type="button" className="boton" onClick={cerrar}>Cancelar</button><button type="submit" className="boton primario" disabled={accion.isPending}>Guardar salario</button></footer>
       </form>
@@ -154,6 +159,7 @@ function EditorIncentivo({ d, inc, cerrar }: { d: Datos; inc?: Incentivo; cerrar
 }
 
 function Ajustes({ d }: { d: Datos }) {
+  const { forma } = usarPago();
   const accion = usarAccion();
   const [rubro, setRubro] = useState<Rubro | 'nuevo' | null>(null);
   const [quitar, setQuitar] = useState<Rubro | null>(null);
@@ -168,7 +174,7 @@ function Ajustes({ d }: { d: Datos }) {
         <p className="suave">Un préstamo que le rebajan se agrega en <Link to="/deudas">Deudas</Link>, escogiendo “Me la rebajan del salario”.</p></section>
       <section className="panel"><h2>Renta y adelanto</h2>
         <form className="campos" onSubmit={(e) => { e.preventDefault(); accion.mutate({ ruta: '/salarios/ajustes', metodo: 'PUT', cuerpo: { ...general, tramos }, listo: 'Ajustes guardados' }); }}>
-          <div className="campo"><label htmlFor="a-ad">Adelanto de la I quincena (% del neto)</label><input id="a-ad" type="number" min={0} max={100} step="any" value={general.adelanto} onChange={(e) => setGeneral({ ...general, adelanto: Number(e.target.value) })} /></div>
+          {forma === 'quincenal' && <div className="campo"><label htmlFor="a-ad">Adelanto de la I quincena (% del neto)</label><input id="a-ad" type="number" min={0} max={100} step="any" value={general.adelanto} onChange={(e) => setGeneral({ ...general, adelanto: Number(e.target.value) })} /></div>}
           <label className="interruptor"><input type="checkbox" checked={general.aplicar_renta} onChange={(e) => setGeneral({ ...general, aplicar_renta: e.target.checked })} /><span><b>Calcular impuesto sobre la renta</b></span></label>
           {general.aplicar_renta && <>
             <div className="campo"><label htmlFor="a-br">La renta se calcula sobre</label><select id="a-br" value={general.base_renta} onChange={(e) => setGeneral({ ...general, base_renta: e.target.value as AjustesPlanilla['base_renta'] })}><option value="bruto">El salario bruto</option><option value="deducciones_ley">El bruto menos deducciones de ley</option><option value="tasa_ccss">El bruto menos un porcentaje</option></select></div>
@@ -198,6 +204,7 @@ export default function Salarios() {
   const [q, setQ] = useSearchParams();
   const anio = q.get('anio') ?? hoy().slice(0, 4);
   const { data: d, error } = usar<Datos>(`/salarios?anio=${anio}`);
+  const { forma } = usarPago();
   const [editar, setEditar] = useState<Salario | 'nuevo' | null>(null);
   const [inc, setInc] = useState<Incentivo | 'nuevo' | null>(null);
   const [borrar, setBorrar] = useState<Salario | null>(null);
@@ -213,7 +220,7 @@ export default function Salarios() {
         {vista !== 'ajustes' && <select aria-label="Año" value={anio} onChange={(e) => setQ({ anio: e.target.value })}>{anios.map((a) => <option key={a}>{a}</option>)}</select>}</div>
       {vista === 'salarios' && (lista.length === 0 ? <section className="panel"><Vacio titulo={`Sin salarios en ${anio}`} accion={<button type="button" className="boton primario" onClick={() => setEditar('nuevo')}>Registrar un salario</button>}>Caudal calcula las deducciones, la renta y las dos quincenas.</Vacio></section> : <>
         <section className="panel tres cifras"><div><small>Bruto del año</small><Dinero v={lista.reduce((t, s) => t + s.bruto, 0)} /></div><div><small>Deducciones</small><Dinero v={lista.reduce((t, s) => t + s.de_ley + s.voluntarias, 0)} /></div><div><small>Neto recibido</small><Dinero v={lista.reduce((t, s) => t + s.neto, 0)} /></div></section>
-        <section className="panel"><ul className="lista">{lista.map((s) => <li key={s.id}><Link className="crece sin-estilo" to={`/salarios/ver/${s.id}?anio=${anio}`}><b>{nombreMes(mesIso(s), false)}</b><small>Bruto <Dinero v={s.bruto} />{d.en_plan.includes(mesIso(s)) && ', en el presupuesto'}</small></Link><span className="derecha"><Dinero v={s.neto} /><small><Dinero v={s.primera} /> + <Dinero v={s.segunda} /></small></span><Acciones nombre={`salario de ${nombreMes(mesIso(s))}`} editar={() => setEditar(s)} borrar={() => setBorrar(s)}><Link className="boton chico" to={`/salarios/ver/${s.id}?anio=${anio}`}>Ver colilla</Link></Acciones></li>)}</ul></section></>)}
+        <section className="panel"><ul className="lista">{lista.map((s) => <li key={s.id}><Link className="crece sin-estilo" to={`/salarios/ver/${s.id}?anio=${anio}`}><b>{nombreMes(mesIso(s), false)}</b><small>Bruto <Dinero v={s.bruto} />{d.en_plan.includes(mesIso(s)) && ', en el presupuesto'}</small></Link><span className="derecha"><Dinero v={s.neto} />{forma === 'quincenal' && <small><Dinero v={s.primera} /> + <Dinero v={s.segunda} /></small>}</span><Acciones nombre={`salario de ${nombreMes(mesIso(s))}`} editar={() => setEditar(s)} borrar={() => setBorrar(s)}><Link className="boton chico" to={`/salarios/ver/${s.id}?anio=${anio}`}>Ver colilla</Link></Acciones></li>)}</ul></section></>)}
       {vista === 'incentivos' && <div className="rejilla">{d.incentivos.map((i) => (
         <article key={i.id} className="panel" data-inactivo={!i.activo || undefined}><div className="panel-alto"><h2>{i.nombre}</h2><Acciones nombre={i.nombre} editar={() => setInc(d.ajustes.incentivos.find((x) => x.id === i.id)!)} /></div>
           <p className="cifra media"><C v={i.neto} /></p><p className="suave">{!i.activo ? 'Inactivo' : <>Lleva {i.meses_con_salario} de {i.meses_total} meses con salario{i.meses_con_salario < i.meses_total && '; subirá al registrar los que faltan'}.</>}</p>

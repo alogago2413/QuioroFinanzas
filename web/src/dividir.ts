@@ -1,9 +1,46 @@
+import { hoy, mesDe } from '../../shared/fechas.ts';
+import { PAGO_USUAL, periodosDe, porSemanas, type Pago } from '../../shared/periodos.ts';
+import { usar } from './api.ts';
+import type { GastoFijo, Ingreso, Perfil } from './tipos.ts';
 import { diaMandaQuincena, QUINCENAS, type Campo, type Valores } from './ui/base.tsx';
+
+export const usarPago = (): Pago => usar<Perfil>('/perfil').data?.pago ?? PAGO_USUAL;
+export const PAGO_ES = { semanal: 'semana', bisemanal: 'dos semanas', quincenal: 'quincena', mensual: 'mes' } as const;
+/** Cuántas veces le pagan este mes. */
+export const pagosAlMes = (pago: Pago): number => (pago.forma === 'mensual' ? 1 : periodosDe(mesDe(hoy()), pago).length);
 
 /** Un gasto se paga en la I quincena, en la II o la mitad en cada una. */
 export const LAS_DOS = 3;
 const dos = (v: Valores) => !v.sobre && v.quincena === LAS_DOS;
 const una = (v: Valores) => !v.sobre && v.quincena !== LAS_DOS;
+
+/** Cuándo se paga o se recibe, según cómo le pagan a la persona. `puede`: si admite repartirse en varias fechas. */
+export function camposCuando({ forma }: Pago, que: 'ingreso' | 'gasto', puede = true): Campo[] {
+  const e = que === 'gasto' ? '¿Cuándo lo paga?' : '¿Cuándo lo recibe?';
+  if (forma === 'quincenal' && que === 'gasto') return camposDividir(puede);
+  if (forma === 'quincenal') return [
+    { n: 'quincena', e, t: 'segmento', op: puede ? [...QUINCENAS, [LAS_DOS, 'En las dos']] : QUINCENAS, ayuda: (v) => (dos(v) ? 'Este monto le llega el 15 y otra vez el último día del mes.' : undefined) },
+    { n: 'dia', e: 'Día en que llega', t: 'dia', si: una }];
+  const enCadaPago = (v: Valores) => puede && porSemanas(forma) && Boolean(v.cada_pago);
+  return [
+    ...(puede && porSemanas(forma) ? [{ n: 'cada_pago', e, t: 'segmento', op: [[0, 'Una vez al mes'], [1, forma === 'semanal' ? 'Cada semana' : 'Cada dos semanas']], si: (v) => !v.sobre, ayuda: (v) => (v.cada_pago ? `El monto es por cada vez. En el presupuesto sale una línea por cada día ${que === 'gasto' ? 'en que le pagan' : 'de pago'}.` : undefined) } satisfies Campo] : []),
+    { n: 'dia', e: que === 'gasto' ? 'Día de pago' : 'Día en que llega', t: 'dia', si: (v) => !v.sobre && !enCadaPago(v) }];
+}
+/** Un ingreso o gasto guardado, como se muestra en el formulario. */
+export function alAbrir(x: Ingreso | GastoFijo, { forma }: Pago): Valores {
+  const g = 'monto2' in x ? x : null;
+  if (g?.monto2) {
+    const total = { monto: g.monto + g.monto2 };
+    return forma === 'quincenal' ? { ...total, quincena: LAS_DOS, primera: g.monto, segunda: g.monto2, dia2: g.dia2 || 30 } : total;
+  }
+  if (forma !== 'quincenal' || !x.cada_pago || g?.sobre) return {};
+  return g ? { quincena: LAS_DOS, monto: g.monto * 2, primera: g.monto, segunda: g.monto, dia: 15, dia2: 31, cada_pago: 0 } : { quincena: LAS_DOS };
+}
+/** La fecha de un ingreso fijo, como se guarda. */
+export const fechaIngreso = (v: Valores, { forma }: Pago) => {
+  const cada = forma === 'quincenal' ? v.quincena === LAS_DOS : Boolean(v.cada_pago);
+  return { cada_pago: cada, quincena: Number(v.dia) <= 15 && v.quincena !== 2 || v.quincena === LAS_DOS ? 1 : 2, dia: Number(v.dia) || 15 };
+};
 
 export const camposDividir = (puede = true): Campo[] => [
   { n: 'quincena', e: '¿Cuándo lo paga?', t: 'segmento', op: puede ? [...QUINCENAS, [LAS_DOS, 'En las dos']] : QUINCENAS, si: (v) => !v.sobre, ayuda: (v) => (dos(v) ? 'Se divide a la mitad. Si no paga lo mismo en cada una, cambie el monto aquí abajo.' : undefined) },

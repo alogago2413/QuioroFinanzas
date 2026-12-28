@@ -8,13 +8,13 @@ const PASOS: Paso[] = [
   { titulo: 'Le damos la bienvenida a Caudal', que: 'Aquí ve cuánto entra, cuánto sale y cuánto le queda. En un minuto le mostramos qué hace cada parte.', puntos: [], iconos: [Sparkles], color: 6 },
   { titulo: 'Resumen', que: 'La primera pantalla le dice cómo va el mes.', puntos: ['Avisa lo que no ha pagado, los ahorros atrasados y quién le debe.', 'Muestra lo que sigue por pagar y por recibir.'], iconos: [House], color: 1 },
   { titulo: 'Movimientos', que: 'Los gastos, ingresos y transferencias que quiere llevar aparte del presupuesto.', puntos: ['Se anotan con “Anotar movimiento”. Si los carga a un presupuesto, se ven allá.', 'Desde un iPhone, las compras con Apple Pay pueden llegar solas y usted las aprueba.'], iconos: [ReceiptText, Smartphone], color: 2 },
-  { titulo: 'Presupuesto del mes', que: 'Es el plan: lo que espera recibir, pagar y ahorrar.', puntos: ['Se arma con sus ingresos fijos, gastos fijos, ahorros y deudas.', 'Conforme paga, ve cuánto le queda en cada cosa.'], iconos: [CalendarRange], color: 3 },
-  { titulo: 'Cuentas, tarjetas y salarios', que: 'Para saber dónde está el dinero y de dónde viene.', puntos: ['Registre sus cuentas y tarjetas solo con los últimos cuatro dígitos.', 'En Salarios se calculan las deducciones, las quincenas y el aguinaldo.'], iconos: [Landmark, HandCoins], color: 6 },
+  { titulo: 'Presupuesto del mes', que: 'Es el plan: lo que espera recibir, pagar y ahorrar.', puntos: ['Se arma con sus ingresos fijos, gastos fijos, ahorros y deudas.', 'Conforme paga, ve cuánto le queda en cada cosa y en cada quincena, semana o como le paguen.'], iconos: [CalendarRange], color: 3 },
+  { titulo: 'Cuentas, tarjetas y salarios', que: 'Para saber dónde está el dinero y de dónde viene.', puntos: ['Registre sus cuentas y tarjetas solo con los últimos cuatro dígitos.', 'En Salarios se calculan las deducciones, lo que recibe en cada pago y el aguinaldo.'], iconos: [Landmark, HandCoins], color: 6 },
   { titulo: 'Ahorros, deudas y dinero prestado', que: 'Lo que guarda, lo que debe y lo que le deben.', puntos: ['Las deudas se agrupan por lugar. Si se las rebajan del salario, el pago se anota solo.', 'A quien le debe le puede enviar comprobantes y recordatorios.'], iconos: [PiggyBank, Scale, Handshake], color: 7 },
   { titulo: 'Listas de compras', que: 'Ármela en casa y márquela en la tienda.', puntos: ['Anote cuánto costó y dónde compró cada cosa.', 'Al terminar queda registrada como gasto, y la puede compartir en PDF.'], iconos: [ShoppingBasket], color: 4 },
 ];
 const INICIO: [string, string, string][] = [
-  ['/cuentas', 'Agregue sus cuentas', 'Y las tarjetas con las que paga.'], ['/catalogos/ingresos', 'Ponga sus ingresos fijos', 'El salario u otro dinero que recibe siempre.'],
+  ['/cuenta', 'Diga cada cuánto le pagan', 'Semanal, bisemanal, quincenal o mensual: así se divide su mes.'], ['/cuentas', 'Agregue sus cuentas', 'Y las tarjetas con las que paga.'], ['/catalogos/ingresos', 'Ponga sus ingresos fijos', 'El salario u otro dinero que recibe siempre.'],
   ['/catalogos/gastos', 'Ponga sus gastos fijos', 'Alquiler, recibos, suscripciones.'], ['/plan', 'Cree el presupuesto del mes', 'Se arma solo con lo anterior.'],
 ];
 
@@ -29,7 +29,7 @@ export function Recorrido({ cerrar }: { cerrar: () => void }) {
           <div className="recorrido-dibujo" data-color={paso.color} aria-hidden>{paso.iconos.map((I, i) => <span key={i}><I size={34} strokeWidth={1.7} /></span>)}</div>
           <h3>{paso.titulo}</h3><p>{paso.que}</p>
           {paso.puntos.length > 0 && <ul>{paso.puntos.map((t) => <li key={t}>{t}</li>)}</ul>}
-        </> : <><p>Estos cuatro pasos dejan el sistema listo. Puede hacerlos en el orden que quiera.</p>
+        </> : <><p>Estos cinco pasos dejan el sistema listo. Puede hacerlos en el orden que quiera.</p>
           <ol className="recorrido-pasos">{INICIO.map(([ruta, t, x], i) => <li key={ruta}><Link to={ruta} onClick={cerrar}><span className="cuota-n" aria-hidden>{i + 1}</span><span><b>{t}</b><small>{x}</small></span></Link></li>)}</ol></>}
         <div className="recorrido-puntos" aria-hidden>{[...PASOS, null].map((_, i) => <span key={i} data-activo={i === n || undefined} />)}</div>
       </div>

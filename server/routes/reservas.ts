@@ -1,20 +1,22 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { diaDe, mesDe } from '../../shared/fechas.ts';
+import { mesDe } from '../../shared/fechas.ts';
 import * as f from '../campos.ts';
 import { actualizar, insertar, obtener, verificarRefs } from '../crud.ts';
 import { db, transaccion } from '../db.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import { listarAhorros, type AhorroMovimiento } from '../mes.ts';
+import { calendario, pagoDe } from '../pago.ts';
 import type { Entorno } from '../seguridad.ts';
 
 /* ---------- Ahorros con meta y calendario ---------- */
 export const ahorros = new Hono<Entorno>();
 const esquemaAhorro = z.object({
-  nombre: f.texto(), meta: f.monto, inicial: f.monto.default(0), cuota: f.monto, frecuencia: z.enum(['mensual', 'quincenal', 'semanal']),
+  nombre: f.texto(), meta: f.monto, inicial: f.monto.default(0), cuota: f.monto, frecuencia: z.enum(['mensual', 'quincenal', 'bisemanal', 'semanal']),
   dia1: f.dia, dia2: f.dia, inicio: f.fecha, fin: f.fecha, color: f.color, activo: f.si, nota: f.opcional(),
 }).refine((d) => d.fin >= d.inicio, { path: ['fin'], message: 'no puede ser anterior al inicio' })
-  .refine((d) => d.frecuencia !== 'quincenal' || (d.dia1 <= 15 && d.dia2 > 15), { path: ['dia1'], message: 'el primer aporte va del 1 al 15 y el segundo del 16 al 31' });
+  .refine((d) => d.frecuencia !== 'quincenal' || (d.dia1 <= 15 && d.dia2 > 15), { path: ['dia1'], message: 'el primer aporte va del 1 al 15 y el segundo del 16 al 31' })
+  .transform(({ frecuencia, ...d }) => ({ ...d, frecuencia: frecuencia === 'bisemanal' ? 'semanal' : frecuencia, semanas: frecuencia === 'bisemanal' ? 2 : 1 }));
 
 ahorros.get('/', async (c) => c.json(await listarAhorros(db, c.get('usuario').id)));
 ahorros.post('/', async (c) => c.json({ id: await insertar(db, 'ahorros', c.get('usuario').id, await leerCuerpo(c, esquemaAhorro)) }, 201));
@@ -47,8 +49,9 @@ ahorros.post('/:id/movimientos', async (c) => {
       if (d.monto > cuota.planeado - cuota.pagado) throw new ErrorApi(422, 'El monto supera lo que falta de esa cuota.');
       // Si el plan del mes tiene esa cuota, queda pagada también ahí.
       if (mesDe(d.fecha) === cuota.mes) {
-        partida = await t.uno("SELECT id FROM partidas WHERE user_id = ? AND mes = ? AND tipo = 'ahorro' AND ref_id = ? AND quincena = ?",
-          [uid, cuota.mes, id, diaDe(cuota.fecha) <= 15 ? 1 : 2]);
+        const { deLinea, deFecha } = calendario(cuota.mes, await pagoDe(t, uid));
+        partida = (await t.todos<{ id: number; quincena: number; dia: number }>("SELECT id, quincena, dia FROM partidas WHERE user_id = ? AND mes = ? AND tipo = 'ahorro' AND ref_id = ?", [uid, cuota.mes, id]))
+          .find((p) => deLinea(p) === deFecha(cuota.fecha)) ?? null;
       }
     }
     await insertar(t, 'ahorro_movimientos', uid, { ahorro_id: id, ...d, partida_id: partida?.id ?? null });

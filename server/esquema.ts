@@ -236,6 +236,12 @@ export const MIGRACIONES: string[][] = [[
   // Lo que la persona se propone abonar cada mes aparte de la cuota, y los pagos que fueron abonos extraordinarios.
   'ALTER TABLE deudas ADD COLUMN extra INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE deuda_pagos ADD COLUMN extra INTEGER NOT NULL DEFAULT 0',
+], [
+  // Lo que se repite en cada día de pago, según cómo le pagan a la persona: una línea por quincena, bisemana o semana.
+  'ALTER TABLE ingresos ADD COLUMN cada_pago INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE gastos_fijos ADD COLUMN cada_pago INTEGER NOT NULL DEFAULT 0',
+  // Un ahorro por semanas puede ser cada una o cada dos.
+  'ALTER TABLE ahorros ADD COLUMN semanas INTEGER NOT NULL DEFAULT 1',
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */

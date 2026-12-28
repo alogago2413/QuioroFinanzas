@@ -2,13 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ChevronLeft, Ellipsis, FileText, Lock, Plus } from 'lucide-react';
 import { formatoDinero } from '../../../shared/dinero.ts';
-import { diaDe, fechaEnMes, hoy, nombreMes, sumarMeses } from '../../../shared/fechas.ts';
-import { pendienteDe, type MovimientoPlan, type Partida, type ResumenMes } from '../../../shared/presupuesto.ts';
+import { fechaCorta, fechaEnMes, hoy, nombreMes, sumarMeses } from '../../../shared/fechas.ts';
+import { finDe, periodoDeFecha, type FormaPago } from '../../../shared/periodos.ts';
+import { parteDelPlan, pendienteDe, type MovimientoPlan, type Partida, type ResumenMes } from '../../../shared/presupuesto.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Categoria, Cuenta, Estado } from '../tipos.ts';
-import { alDividir, camposDividir, partes } from '../dividir.ts';
+import { alDividir, camposCuando, partes, usarPago } from '../dividir.ts';
 import { CompartirPdf } from '../ui/compartir-pdf.tsx';
-import { Barra, CampoMonto, Carga, Confirmar, diaMandaQuincena, Dinero, Encabezado, formasDePago, Formulario, IconoCategoria, MesNav, opcionesCategoria, Pestanas, QUINCENAS, Vacio, Ventana, type Campo } from '../ui/base.tsx';
+import { Barra, CampoMonto, Carga, Confirmar, diaMandaQuincena, Dinero, Encabezado, formasDePago, Formulario, IconoCategoria, MesNav, opcionesCategoria, Pestanas, Vacio, Ventana } from '../ui/base.tsx';
 import { CampoFecha } from '../ui/fecha.tsx';
 import { Cauce } from '../ui/graficos.tsx';
 import { Bloque, BorrarMovimiento, EditarMovimiento, Fila, FilaExtra, HECHO, porCategoria, QuitarLinea, Tipo, VERBO, type Contexto } from './plan-lineas.tsx';
@@ -16,7 +17,7 @@ import { Bloque, BorrarMovimiento, EditarMovimiento, Fila, FilaExtra, HECHO, por
 const suma = <T,>(l: T[], f: (x: T) => number) => l.reduce((t, x) => t + f(x), 0);
 
 export interface DatosMes {
-  mes: string; existe: boolean; cerrado: boolean; nota: string; partidas: Partida[]; resumen: ResumenMes;
+  mes: string; existe: boolean; cerrado: boolean; nota: string; forma: FormaPago; partidas: Partida[]; resumen: ResumenMes;
   movimientos: MovimientoPlan[];
 }
 export function RegistrarPartida({ p, mes, cerrar }: { p: Partida; mes: string; cerrar: () => void }) {
@@ -41,6 +42,7 @@ export function RegistrarPartida({ p, mes, cerrar }: { p: Partida; mes: string; 
 export function EditorPartida({ p, mes, tipo, dividida, cerrar }: { p?: Partida; mes: string; tipo: 'ingreso' | 'gasto'; dividida?: boolean; cerrar: () => void }) {
   const categorias = usar<Categoria[]>('/categorias');
   const accion = usarAccion();
+  const pago = usarPago();
   const conCategoria = p ? p.tipo === 'gasto' : tipo === 'gasto';
   return (
     <Ventana titulo={p ? 'Ajustar línea del presupuesto' : tipo === 'ingreso' ? 'Agregar ingreso' : 'Agregar gasto'} cerrar={cerrar}>
@@ -50,7 +52,7 @@ export function EditorPartida({ p, mes, tipo, dividida, cerrar }: { p?: Partida;
           { n: 'planeado', e: 'Monto', t: 'monto', grande: true }, { n: 'nombre', e: 'Nombre', t: 'texto' },
           { n: 'categoria_id', e: 'Categoría', t: 'lista', opcional: true, op: opcionesCategoria(categorias.data, p?.categoria_id), si: () => conCategoria },
           { n: 'sobre', e: 'Es un gasto variable', t: 'si', ayuda: 'Las compras de esta categoría se suman solas, como en el súper o la gasolina.', si: () => conCategoria },
-          ...(conCategoria ? camposDividir(!dividida) : [{ n: 'dia', e: 'Día', t: 'dia', media: true }, { n: 'quincena', e: 'Quincena', t: 'segmento', media: true, op: QUINCENAS }] satisfies Campo[]),
+          ...camposCuando(pago, conCategoria ? 'gasto' : 'ingreso', pago.forma === 'quincenal' && conCategoria && !dividida),
           { n: 'repetir', e: 'Repetir todos los meses', t: 'si', ayuda: 'Se agrega también a sus ingresos y gastos fijos, y saldrá en los presupuestos nuevos.', si: () => !p },
         ]}
         guardar={(v) => {
@@ -119,7 +121,9 @@ function PdfMes({ d, cerrar }: { d: DatosMes; cerrar: () => void }) {
   return <CompartirPdf titulo={`Presupuesto de ${nombreMes(d.mes)}`} cerrar={cerrar} preparar={async () => (await import('../pdf.ts')).pdfPresupuesto(d, nombre, (id) => categorias.data.find((c) => c.id === id)?.nombre)} />;
 }
 
-type Vista = 'todo' | 'pendiente' | 'q1' | 'q2';
+/** `p1`, `p2`…: una parte del mes, según cómo le pagan. */
+type Vista = 'todo' | 'pendiente' | `p${number}`;
+const POR = { mensual: '', quincenal: 'Por quincena', bisemanal: 'Cada dos semanas', semanal: 'Por semana' };
 
 export function Plan() {
   const { mes, linea } = useParams();
@@ -154,18 +158,26 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
         <button type="button" className="boton primario" onClick={() => setCrear(true)}><Plus size={17} aria-hidden />Crear presupuesto</button>}>
         Puede partir de sus gastos fijos, copiar otro mes o empezar en blanco.</Vacio></section>{crear && <NuevoPresupuesto mes={mes} cerrar={() => setCrear(false)} />}</>
   );
-  const enVista = (fecha: string) => vista === 'todo' || (vista !== 'pendiente' && (diaDe(fecha) <= 15 ? 'q1' : 'q2') === vista);
+  const q = r.periodos.find((p) => vista === `p${p.n}`);
+  const enVista = (fecha: string) => vista === 'todo' || (q ? periodoDeFecha(r.periodos, mes, fecha) === q.n : false);
   const sobres = data.partidas.filter((p) => p.sobre && (vista !== 'pendiente' || pendienteDe(p) > 0));
-  const visibles = data.partidas.filter((p) => !p.sobre && (vista === 'todo' || (vista === 'pendiente' ? pendienteDe(p) > 0 : p.quincena === (vista === 'q1' ? 1 : 2))));
+  // De un gasto variable se muestra solo lo que toca en esa parte del mes.
+  const enParte = (p: Partida): Partida => (q ? { ...p, planeado: parteDelPlan(p, q.n, r.periodos.length), real: p.real_en[q.n - 1] ?? 0 } : p);
+  const visibles = data.partidas.filter((p) => !p.sobre && (vista === 'todo' || (q ? p.periodo === q.n : pendienteDe(p) > 0)));
   const extras = data.movimientos.filter((m) => !m.partida_id && enVista(m.fecha));
   const gastosExtra = extras.filter((m) => m.tipo === 'gasto');
   const x: Contexto = { mes, cerrado, cuenta: (id) => cuentas.data?.find((c) => c.id === id)?.nombre, editarMov: setEditarMov, borrarMov: setBorrarMov, quitar: setQuitar, editar: setEditar, registrar: setRegistrar, deshacer: setDeshacer };
-  const fila = (p: Partida, icono?: ReactNode) => <Fila key={p.id} p={p} movs={data.movimientos.filter((m) => m.partida_id === p.id)} x={x} icono={icono} abierta={p.id === linea} />;
+  const fila = (p: Partida, icono?: ReactNode) => <Fila key={p.id} p={p} ver={p.sobre && q ? enParte(p) : undefined} movs={data.movimientos.filter((m) => m.partida_id === p.id && (!p.sobre || !q || enVista(m.fecha)))} x={x} icono={icono} abierta={p.id === linea} />;
   /** Un bloque con sus líneas. Lo que llegó sin estar previsto va al final, marcado como extra. */
   const bloque = (titulo: string, tono: string, lista: Partida[], cuerpo: ReactNode, nota?: string, otros: MovimientoPlan[] = []) => lista.length + otros.length > 0 && (
     <Bloque titulo={titulo} nota={nota} tono={tono} plan={suma(lista, (p) => p.planeado)} real={suma(lista, (p) => p.real) + suma(otros, (m) => m.monto)} falta={suma(lista, pendienteDe)}>{cuerpo}{otros.map((m) => <FilaExtra key={m.id} m={m} x={x} />)}</Bloque>);
   const [ingresos, fijos, deudas, ahorros] = (['ingreso', 'gasto', 'deuda', 'ahorro'] as const).map((tipo) => visibles.filter((p) => p.tipo === tipo)) as [Partida[], Partida[], Partida[], Partida[]];
   const vacio = visibles.length + sobres.length + extras.length === 0;
+  // Los totales siguen al filtro: todo el mes, lo que falta o una parte del mes.
+  const falta = vista === 'pendiente';
+  const { plan, real } = q ?? r;
+  const porTipo = (...tipos: Partida['tipo'][]) => suma(r.pendientes.filter((p) => tipos.includes(p.tipo)), (p) => p.monto);
+  const queda = q ? q.queda : r.al_cierre;
   const kpi = (titulo: string, real: number, plan: number, tono: 'positivo' | 'negativo' | 'primario', fondo: string) => <div data-tono={fondo}><span className="rot">{titulo}</span><span className="valor"><Dinero v={real} /></span><Barra valor={real} total={plan} tono={tono} /><small>de <Dinero v={plan} /> presupuestados</small></div>;
   return (
     <>
@@ -175,28 +187,28 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
         <button type="button" onClick={() => (cerrado ? accion.mutate({ ruta: `/meses/${mes}`, metodo: 'PATCH', cuerpo: { cerrado: false }, listo: 'Mes abierto' }) : setConfirmar('cerrar'))}>{cerrado ? 'Volver a abrir el mes' : 'Cerrar el mes'}</button>
         <button type="button" className="texto-peligro" onClick={() => setConfirmar('borrar')}>Borrar el presupuesto</button></div></details>)}
       {cerrado && <div className="tira"><Lock size={18} aria-hidden /><span><b>{nombreMes(mes)} está cerrado.</b> Se muestra el resultado real y no se puede cambiar.</span><button type="button" className="boton chico" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/meses/${mes}`, metodo: 'PATCH', cuerpo: { cerrado: false }, listo: 'Mes abierto' })}>Volver a abrirlo</button><Link className="boton chico" to={`/plan/${sumarMeses(mes, 1)}`}>Ir a {nombreMes(sumarMeses(mes, 1), false)}</Link></div>}
-      <div className="kpis" data-impar>
-        <div data-tono="heroe"><span className="rot">{cerrado ? 'Cerró el mes con' : r.al_cierre >= 0 ? 'Le quedarán al cierre' : 'Le faltarán al cierre'}</span><span className="valor"><Dinero v={cerrado ? r.al_cierre : Math.abs(r.al_cierre)} tono={r.al_cierre < 0 ? 'negativo' : undefined} /></span><small>Lo presupuestado era <Dinero v={r.inicial + r.plan.resultado} /></small></div>
-        {kpi('Ingresos', r.real.ingresos, r.plan.ingresos, 'positivo', 'entra')}
-        {kpi('Gastos', r.real.gastos, r.plan.gastos, r.real.gastos > r.plan.gastos ? 'negativo' : 'primario', 'sale')}
-        {kpi('Ahorros', r.real.ahorros, r.plan.ahorros, 'primario', 'ahorro')}
-      </div>
       <div className="barra-filtros">
-        <Pestanas etiqueta="Mostrar" valor={vista} cambiar={setVista} opciones={[['todo', 'Todo'], ['pendiente', 'Pendiente'], ['q1', 'I quincena'], ['q2', 'II quincena']]} />
+        <Pestanas<Vista> etiqueta="Mostrar" valor={vista} cambiar={setVista} opciones={[['todo', 'Todo'], ['pendiente', 'Pendiente'], ...(r.periodos.length > 1 ? r.periodos.map((p): [Vista, string] => [`p${p.n}`, p.nombre]) : [])]} />
         {!cerrado && <div className="acciones"><button type="button" className="boton" onClick={() => setEditar('ingreso')}><Plus size={16} aria-hidden />Agregar ingreso</button><button type="button" className="boton" onClick={() => setEditar('gasto')}><Plus size={16} aria-hidden />Agregar gasto</button></div>}
+      </div>
+      <div className="kpis" data-impar>
+        <div data-tono="heroe"><span className="rot">{q ? `${q.nombre}: ${queda >= 0 ? 'le quedan' : 'le faltan'}` : cerrado ? 'Cerró el mes con' : queda >= 0 ? 'Le quedarán al cierre' : 'Le faltarán al cierre'}</span><span className="valor"><Dinero v={cerrado && !q ? queda : Math.abs(queda)} tono={queda < 0 ? 'negativo' : undefined} /></span><small>{q ? <>Al {fechaCorta(finDe(mes, q))}, con lo que traía: <Dinero v={q.acumulado} /></> : falta ? <>Hoy tiene <Dinero v={r.en_mano} /></> : <>Lo presupuestado era <Dinero v={r.inicial + r.plan.resultado} /></>}</small></div>
+        {kpi(falta ? 'Falta recibir' : 'Ingresos', falta ? porTipo('ingreso') : real.ingresos, plan.ingresos, 'positivo', 'entra')}
+        {kpi(falta ? 'Falta pagar' : 'Gastos', falta ? porTipo('gasto', 'deuda') : real.gastos, plan.gastos, !falta && real.gastos > plan.gastos ? 'negativo' : 'primario', 'sale')}
+        {kpi(falta ? 'Falta ahorrar' : 'Ahorros', falta ? porTipo('ahorro') : real.ahorros, plan.ahorros, 'primario', 'ahorro')}
       </div>
       {vacio && <section className="panel"><Vacio titulo={vista === 'pendiente' ? 'No queda nada pendiente' : 'Todavía no hay líneas aquí'}>{vista === 'todo' && !cerrado ? 'Agregue sus ingresos y gastos con los botones de arriba.' : undefined}</Vacio></section>}
       {bloque('Ingresos', 'entra', ingresos, ingresos.map((p) => fila(p)), undefined, extras.filter((m) => m.tipo === 'ingreso'))}
       {bloque('Gastos fijos', 'sale', fijos, porCategoria(fijos, (p) => p.planeado).map(([id, l]) => <Tipo key={id ?? 0} c={de(id)} total={suma(l, (p) => p.planeado)}>{l.map((p) => fila(p))}</Tipo>))}
-      {bloque('Gastos del día a día', 'info', sobres, sobres.map((p) => fila(p, <IconoCategoria c={de(p.categoria_id)} />)), 'Se suman solos con cada compra')}
+      {bloque('Gastos del día a día', 'info', sobres.map(enParte), sobres.map((p) => fila(p, <IconoCategoria c={de(p.categoria_id)} />)), q ? `Lo que toca del ${q.desde} al ${q.hasta}, repartiendo parejo el límite del mes` : 'Se suman solos con cada compra')}
       {gastosExtra.length > 0 && <Bloque titulo="Gastos extra" nota="No estaban en el presupuesto" tono="extra" plan={null} real={suma(gastosExtra, (m) => m.monto)}>{porCategoria(gastosExtra, (m) => m.monto).map(([id, l]) => <Tipo key={id ?? 0} c={de(id)} total={suma(l, (m) => m.monto)} extra>{l.map((m) => <FilaExtra key={m.id} m={m} x={x} />)}</Tipo>)}</Bloque>}
       {bloque('Deudas', 'sale', deudas, deudas.map((p) => fila(p)))}
       {bloque('Ahorros', 'ahorro', ahorros, ahorros.map((p) => fila(p)), undefined, extras.filter((m) => m.tipo === 'ahorro'))}
-      <div className="dos">
+      <div className={r.periodos.length > 1 ? 'dos' : undefined}>
         <section className="panel"><div className="panel-alto"><h2>Dinero disponible día por día</h2><span className="suave">Punteado: lo previsto</span></div><Cauce mes={mes} resumen={r} alto={218} /></section>
-        <section className="panel"><h2>Por quincena</h2><div className="quincenas">{r.quincenas.map((q, i) => (
-          <div key={i} className="quincena"><div><b>{i ? 'II' : 'I'} quincena</b><b className={q.queda < 0 ? 'negativo' : 'positivo'}>{q.queda < 0 ? 'Falta ' : 'Queda '}<Dinero v={Math.abs(q.queda)} /></b></div><div><span>Entra</span><Dinero v={q.entra} /></div><div><span>Sale</span><Dinero v={q.sale} /></div></div>
-        ))}</div></section>
+        {r.periodos.length > 1 && <section className="panel"><h2>{POR[data.forma]}</h2><div className="quincenas">{r.periodos.map((q) => (
+          <div key={q.n} className="quincena"><div><b>{q.nombre} <small>del {q.desde} al {q.hasta}</small></b><b className={q.queda < 0 ? 'negativo' : 'positivo'}>{q.queda < 0 ? 'Falta ' : 'Queda '}<Dinero v={Math.abs(q.queda)} /></b></div><div><span>Entra</span><Dinero v={q.entra} /></div><div><span>Sale</span><Dinero v={q.sale} /></div></div>
+        ))}</div></section>}
       </div>
       {borrarMov && <BorrarMovimiento m={borrarMov} linea={data.partidas.find((p) => p.id === borrarMov.partida_id)} cerrar={() => setBorrarMov(null)} />}
       {quitar && <QuitarLinea p={quitar} cerrar={() => setQuitar(null)} />}

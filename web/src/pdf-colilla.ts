@@ -1,6 +1,7 @@
 import type { Content, TableCell } from 'pdfmake/interfaces';
 import { aCentimos } from '../../shared/dinero.ts';
 import { fechaLarga, nombreMes } from '../../shared/fechas.ts';
+import { pagosDeSalario, porSemanas } from '../../shared/periodos.ts';
 import type { Componente } from '../../shared/planilla.ts';
 import type { Salario } from './pages/salarios.tsx';
 import type { Perfil } from './tipos.ts';
@@ -20,6 +21,8 @@ export function pdfColilla(s: Salario, nombre: string, perfil: Perfil): Promise<
   const datos = [['Nombre', nombre], ['Cédula', perfil.cedula], ['Puesto', perfil.ocupacion], ['Periodo', Periodo], ['Fecha de pago', fechaLarga(s.fecha_pago)], ['Montos en', 'Colones']].filter(([, v]) => v) as [string, string][];
   while (datos.length % 3) datos.push(['', '']);
   const linea = { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => '#d9e2e4', vLineColor: () => '#d9e2e4' };
+  const pagos = pagosDeSalario(s, `${s.anio}-${String(s.mes).padStart(2, '0')}`, perfil.pago);
+  const partes: [string, number][] = pagos.length < 2 ? [] : porSemanas(perfil.pago.forma) ? [[`En ${pagos.length} pagos de`, pagos[0]!.monto]] : [['I quincena', s.primera], ['II quincena', s.segunda]];
   const pie = (rot: string, v: number): TableCell => ({ stack: [{ text: rot, color: SUAVE, fontSize: 8.5 }, { text: plata(v), bold: true, fontSize: 12, margin: [0, 2, 0, 0] }], margin: [8, 7, 8, 7] });
   return crear(`Colilla de pago, ${periodo}`, null, [
     { table: { widths: ['*', 'auto'], body: [[
@@ -32,7 +35,7 @@ export function pdfColilla(s: Salario, nombre: string, perfil: Perfil): Promise<
       cuadro('Deducciones', [...grupo('De ley', de((c) => c.clase === 'deduccion' && c.de_ley)), ...grupo('Otras deducciones y préstamos', de((c) => c.clase === 'deduccion' && !c.de_ley))], 'Total de deducciones', s.de_ley + s.voluntarias),
     ], columnGap: 12, margin: [0, 0, 0, 14] },
     { unbreakable: true, stack: [
-      { table: { widths: ['*', '*', '*', '*', 128], body: [[pie('Salario bruto', s.bruto), pie('Deducciones', s.de_ley + s.voluntarias), pie('I quincena', s.primera), pie('II quincena', s.segunda),
+      { table: { widths: ['*', '*', ...partes.map(() => '*'), 128], body: [[pie('Salario bruto', s.bruto), pie('Deducciones', s.de_ley + s.voluntarias), ...partes.map(([rot, v]) => pie(rot, v)),
         { stack: [{ text: 'NETO A RECIBIR', fontSize: 8.5 }, { text: plata(s.neto), bold: true, fontSize: 16, margin: [0, 1, 0, 0] }], alignment: 'right', color: '#ffffff', fillColor: PRIMARIO, margin: [8, 6, 8, 6] }]] }, layout: linea },
       ...(s.nota ? [{ text: `Nota: ${s.nota}`, margin: [0, 10, 0, 0] } as Content] : []),
       { text: 'Generada en Caudal con los datos registrados por la persona. No sustituye la colilla oficial del patrono.', color: SUAVE, fontSize: 8, margin: [0, 12, 0, 0] }] },

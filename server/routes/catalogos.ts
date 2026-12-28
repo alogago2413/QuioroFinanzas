@@ -87,14 +87,14 @@ cuentas.put('/:id/saldo', async (c) => {
 });
 
 export const ingresos = crud('ingresos', z.object({
-  nombre: f.texto(), fuente: f.opcional(80), monto: f.montoPositivo, quincena: f.quincena, dia: f.dia,
+  nombre: f.texto(), fuente: f.opcional(80), monto: f.montoPositivo, quincena: f.quincena, dia: f.dia, cada_pago: f.si.default(0),
   desde: f.mes, hasta: f.mes.nullable().default(null), activo: f.si, nota: f.opcional(),
 }).refine((d) => !d.hasta || d.hasta >= d.desde, { path: ['hasta'], message: 'no puede ser anterior al inicio' }),
 { orden: 'activo DESC, quincena, dia, id', enPresupuestos: (q, uid, antes, despues) => cambiarEnPresupuestos(q, uid, 'ingreso', antes as never, despues as never) });
 
 export const gastosFijos = crud('gastos_fijos', z.object({
   nombre: f.texto(), categoria_id: f.ref, sobre: f.si, monto: f.montoPositivo, quincena: f.quincena, dia: f.dia,
-  monto2: f.monto.default(0), dia2: f.dia0, activo: f.si, nota: f.opcional(),
+  monto2: f.monto.default(0), dia2: f.dia0, cada_pago: f.si.default(0), activo: f.si, nota: f.opcional(),
 }).refine((d) => !d.sobre || d.categoria_id, { path: ['categoria_id'], message: 'un gasto variable necesita una categoría' })
   .refine((d) => !d.monto2 || d.sobre || d.quincena === 1, { path: ['quincena'], message: 'si se paga en dos partes, la primera va en la I quincena' }),
 { orden: 'activo DESC, quincena, dia, id', refs: { categoria_id: 'categorias' }, enPresupuestos: (q, uid, antes, despues) => cambiarEnPresupuestos(q, uid, 'gasto', antes as never, despues as never) });

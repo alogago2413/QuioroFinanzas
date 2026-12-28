@@ -1,12 +1,13 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { diaDe, hoy, mesDe } from '../../shared/fechas.ts';
+import { hoy, mesDe } from '../../shared/fechas.ts';
 import * as f from '../campos.ts';
 import { actualizar, insertar, obtener, verificarRefs } from '../crud.ts';
 import { db, transaccion, type Consultas } from '../db.ts';
 import { montosDe } from '../cuentas.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import { cargarMes, ligarSueltos, listarAhorros, traerCatalogo, type FilaPartida } from '../mes.ts';
+import { calendario, pagoDe } from '../pago.ts';
 import type { Entorno } from '../seguridad.ts';
 import { pagarDeuda, quitarPagosDeMovimientos } from './deudas.ts';
 
@@ -61,10 +62,12 @@ meses.post('/', async (c) => {
     const r = await t.correr('INSERT INTO meses (user_id, mes, inicial) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', [uid, mes, inicial]);
     if (!r.filas) throw new ErrorApi(409, 'Ese mes ya tiene presupuesto.');
     if (vacio) return;
-    // Copiar otro mes: mismas partidas y montos, sin lo registrado. Los ahorros salen de su calendario.
+    // Copiar otro mes: mismas partidas y montos, sin lo registrado. Los ahorros y lo que se repite en cada pago salen de su calendario.
     if (origen) await t.correr(`INSERT INTO partidas (user_id, mes, tipo, ref_id, sobre, nombre, categoria_id, planeado, quincena, dia)
       SELECT user_id, ?, tipo, ref_id, sobre, nombre, categoria_id, planeado, quincena, dia FROM partidas
-      WHERE user_id = ? AND mes = ? AND tipo <> 'ahorro'`, [mes, uid, origen]);
+      WHERE user_id = ? AND mes = ? AND tipo <> 'ahorro'
+        AND NOT (tipo = 'ingreso' AND COALESCE(ref_id, 0) IN (SELECT id FROM ingresos WHERE user_id = ? AND cada_pago = 1 AND activo = 1))
+        AND NOT (tipo = 'gasto' AND COALESCE(ref_id, 0) IN (SELECT id FROM gastos_fijos WHERE user_id = ? AND cada_pago = 1 AND activo = 1))`, [mes, uid, origen, uid, uid]);
     await traerCatalogo(t, uid, mes);
     await ligarSueltos(t, uid, mes);
   });
@@ -169,9 +172,10 @@ partidas.post('/:id/registro', async (c) => {
       if (mesDe(d.fecha) !== p.mes) throw new ErrorApi(422, 'El depósito debe tener fecha de ese mes.');
       const ahorro = (await listarAhorros(t, uid)).find((a) => a.id === p.ref_id);
       if (!ahorro) throw new ErrorApi(409, 'El ahorro de esta partida ya no existe.');
-      // Llena primero las cuotas pendientes de la quincena y deja el resto como abono libre.
+      // Llena primero las cuotas pendientes de esa parte del mes y deja el resto como abono libre.
       let resto = d.monto;
-      for (const q of ahorro.cuotas.filter((x) => x.mes === p.mes && (diaDe(x.fecha) <= 15 ? 1 : 2) === p.quincena && x.pagado < x.planeado)) {
+      const { deLinea, deFecha } = calendario(p.mes, await pagoDe(t, uid));
+      for (const q of ahorro.cuotas.filter((x) => x.mes === p.mes && deFecha(x.fecha) === deLinea(p) && x.pagado < x.planeado)) {
         const parte = Math.min(resto, q.planeado - q.pagado);
         if (parte <= 0) break;
         await insertar(t, 'ahorro_movimientos', uid, { ahorro_id: ahorro.id, fecha: d.fecha, monto: parte, fecha_cuota: q.fecha, partida_id: p.id, nota: d.nota });

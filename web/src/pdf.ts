@@ -102,8 +102,8 @@ export function pdfPresupuesto(d: DatosMes, nombre: string, categoria: (id: numb
       { columns: [
         ...(extras.length ? [{ stack: [subtitulo('Gastos extra'), { table: { dontBreakRows: true, widths: [34, '*', 66], body: [
           ...extras.map((m): TableCell[] => [{ text: fechaCorta(m.fecha), color: SUAVE }, { text: [m.nombre || 'Sin descripción', { text: `  ${categoria(m.categoria_id) ?? 'Sin categoría'}`, color: SUAVE, fontSize: 8 }] }, num(m.monto)]), [{ text: 'Total', bold: true, colSpan: 2 }, { text: '' }, num(r.extra, { bold: true })]] }, layout: LINEAS }] } as Content] : []),
-        { stack: [subtitulo('Por quincena'), { table: { widths: ['*', 54, 54, 54], body: [[{ text: '' }, ...['Entra', 'Sale', 'Queda'].map((t) => ({ text: t, alignment: 'right' as const, color: SUAVE, fontSize: 8.5 }))],
-          ...r.quincenas.map((q, n): TableCell[] => [`${n ? 'II' : 'I'} quincena`, num(q.entra), num(q.sale), num(q.queda, { bold: true, color: q.queda < 0 ? ROJO : TINTA })])] }, layout: LINEAS }] } as Content,
+        ...(r.periodos.length < 2 ? [] : [{ stack: [subtitulo({ quincenal: 'Por quincena', bisemanal: 'Cada dos semanas', semanal: 'Por semana', mensual: '' }[d.forma]), { table: { widths: ['*', 54, 54, 54], body: [[{ text: '' }, ...['Entra', 'Sale', 'Queda'].map((t) => ({ text: t, alignment: 'right' as const, color: SUAVE, fontSize: 8.5 }))],
+          ...r.periodos.map((q): TableCell[] => [q.nombre, num(q.entra), num(q.sale), num(q.queda, { bold: true, color: q.queda < 0 ? ROJO : TINTA })])] }, layout: LINEAS }] } as Content]),
       ], columnGap: 22, margin: [0, 14, 0, 0] },
       ...(d.nota ? [{ text: `Nota: ${d.nota}`, color: SUAVE, margin: [0, 14, 0, 0] } as Content] : []),
   ]);

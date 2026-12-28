@@ -1,18 +1,20 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { aCentimos, aUnidades } from '../../shared/dinero.ts';
-import { diaDe, hoy, nombreMes } from '../../shared/fechas.ts';
+import { hoy, nombreMes } from '../../shared/fechas.ts';
+import { pagosDeSalario } from '../../shared/periodos.ts';
 import { AJUSTES_INICIALES, calcularIncentivos, calcularSalario, type AjustesPlanilla, type EntradaSalario, type Rubro } from '../../shared/planilla.ts';
 import * as f from '../campos.ts';
 import { actualizar, insertar, obtener } from '../crud.ts';
 import { db, transaccion, type Consultas } from '../db.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
+import { pagoDe } from '../pago.ts';
 import type { Entorno } from '../seguridad.ts';
 import { pagarDesdeSalario } from './deudas.ts';
 import { sugerirDeducciones } from '../semillas.ts';
 
 export const salarios = new Hono<Entorno>();
-interface FilaSalario { id: number; anio: number; mes: number; fecha_pago: string; bruto: number; primera: number; segunda: number; componentes: string; entrada: string | null }
+interface FilaSalario { id: number; anio: number; mes: number; fecha_pago: string; bruto: number; neto: number; primera: number; segunda: number; componentes: string; entrada: string | null }
 
 export async function leerAjustes(uid: number): Promise<AjustesPlanilla> {
   const fila = await db.uno<{ valor: string }>("SELECT valor FROM ajustes_usuario WHERE user_id = ? AND clave = 'planilla'", [uid]);
@@ -104,7 +106,7 @@ salarios.delete('/:id{[0-9]+}', async (c) => {
   return c.json({ ok: true });
 });
 
-/** Lleva las dos quincenas del salario al plan del mes. Si ya estaban, actualiza el monto. */
+/** Lleva los pagos del salario al plan del mes. Si ya estaban, actualiza el monto. */
 salarios.post('/:id/al-plan', async (c) => {
   const uid = c.get('usuario').id;
   const s = await obtener<FilaSalario>(db, 'salarios', uid, idDe(c));
@@ -113,12 +115,15 @@ salarios.post('/:id/al-plan', async (c) => {
     const m = await t.uno<{ cerrado: number }>('SELECT cerrado FROM meses WHERE user_id = ? AND mes = ?', [uid, mes]);
     if (!m) throw new ErrorApi(409, 'Primero cree el plan de ese mes.');
     if (m.cerrado) throw new ErrorApi(409, 'El presupuesto de ese mes está cerrado.');
-    for (const [quincena, planeado, dia, romano] of [[1, s.primera, 15, 'I'], [2, s.segunda, Math.max(diaDe(s.fecha_pago), 16), 'II']] as const) {
-      const nombre = `Salario ${romano} quincena (planilla)`;
+    const pagos = pagosDeSalario(s, mes, await pagoDe(t, uid)).map((p) => ({ ...p, nombre: ['Salario', p.nombre, '(planilla)'].filter(Boolean).join(' ') }));
+    // Si cambió cómo le pagan, las líneas de antes que no se han recibido se quitan para no contar el salario dos veces.
+    await t.correr(`DELETE FROM partidas WHERE user_id = ? AND mes = ? AND tipo = 'ingreso' AND ref_id IS NULL AND hecho = 0 AND nombre LIKE 'Salario%(planilla)' AND nombre NOT IN (${pagos.map(() => '?').join(', ')})
+      AND NOT EXISTS (SELECT 1 FROM movimientos m WHERE m.partida_id = partidas.id AND m.user_id = partidas.user_id)`, [uid, mes, ...pagos.map((p) => p.nombre)]);
+    for (const { nombre, monto: planeado, dia } of pagos) {
       const previa = await t.uno<{ id: number }>("SELECT id FROM partidas WHERE user_id = ? AND mes = ? AND tipo = 'ingreso' AND nombre = ?", [uid, mes, nombre]);
       if (planeado <= 0) continue;
       if (previa) await actualizar(t, 'partidas', uid, previa.id, { planeado });
-      else await insertar(t, 'partidas', uid, { mes, tipo: 'ingreso', nombre, planeado, quincena, dia });
+      else await insertar(t, 'partidas', uid, { mes, tipo: 'ingreso', nombre, planeado, quincena: dia <= 15 ? 1 : 2, dia });
     }
   });
   return c.json({ mes });

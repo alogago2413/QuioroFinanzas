@@ -1,17 +1,18 @@
-import { diaDe, fechaEnMes, mesDe, mesesEntre, sumarDias } from './fechas.ts';
+import { fechaEnMes, mesDe, mesesEntre, sumarDias } from './fechas.ts';
 
-export type Frecuencia = 'mensual' | 'quincenal' | 'semanal';
+export type Frecuencia = 'mensual' | 'quincenal' | 'bisemanal' | 'semanal';
 export interface PlanAhorro {
   cuota: number; frecuencia: Frecuencia; dia1: number; dia2: number; inicio: string; fin: string;
 }
-export interface Cuota { numero: number; fecha: string; mes: string; quincena: 1 | 2; planeado: number; pagado: number }
+export interface Cuota { numero: number; fecha: string; mes: string; planeado: number; pagado: number }
 
 /** Calendario de cuotas entre inicio y fin. */
 export function calendarioAhorro(plan: PlanAhorro): Cuota[] {
   if (!plan.inicio || !plan.fin || plan.fin < plan.inicio) return [];
   const fechas = new Set<string>();
-  if (plan.frecuencia === 'semanal') {
-    for (let f = plan.inicio; f <= plan.fin && fechas.size < 2000; f = sumarDias(f, 7)) fechas.add(f);
+  if (plan.frecuencia === 'semanal' || plan.frecuencia === 'bisemanal') {
+    const paso = plan.frecuencia === 'semanal' ? 7 : 14;
+    for (let f = plan.inicio; f <= plan.fin && fechas.size < 2000; f = sumarDias(f, paso)) fechas.add(f);
   } else {
     const dias = plan.frecuencia === 'quincenal' ? [plan.dia1, plan.dia2] : [plan.dia1];
     for (const mes of mesesEntre(mesDe(plan.inicio), mesDe(plan.fin))) {
@@ -22,7 +23,7 @@ export function calendarioAhorro(plan: PlanAhorro): Cuota[] {
     }
   }
   return [...fechas].sort().map((fecha, i) => ({
-    numero: i + 1, fecha, mes: mesDe(fecha), quincena: diaDe(fecha) <= 15 ? 1 : 2, planeado: plan.cuota, pagado: 0,
+    numero: i + 1, fecha, mes: mesDe(fecha), planeado: plan.cuota, pagado: 0,
   }));
 }
 
