@@ -1,6 +1,6 @@
 {
   "name": "caudal",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "importar": "node --env-file-if-exists=.env scripts/importar-control-mensual.ts",
+    "importar:prestamos": "node --env-file-if-exists=.env scripts/importar-prestamos.ts",
     "demo": "node --env-file-if-exists=.env scripts/demo.ts",
     "vercel": "node --env-file-if-exists=.env scripts/vercel.ts",
     "subir": "node --env-file-if-exists=.env scripts/subir-nube.ts",
