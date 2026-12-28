@@ -38,6 +38,8 @@ Las compras históricas importadas aparecen en Movimientos y Tarjetas marcadas c
 
 En **Presupuesto → Nuevo presupuesto** elija el mes y con qué empezar: sus ingresos y gastos fijos, una copia de otro mes o en blanco. Después agregue, cambie o quite líneas. Si el mes ya existe, el mismo botón ofrece abrirlo o empezarlo de nuevo.
 
+El mes se ve por tipos: ingresos, gastos fijos separados por categoría, gastos del día a día, deudas y ahorros. Al tocar una línea se abre ahí mismo lo que lleva registrado. Un movimiento cargado al presupuesto que no corresponde a ninguna línea aparece solo en **Gastos extra**, y con el lápiz se puede pasar a una línea.
+
 Con el botón **PDF** el presupuesto se descarga, se imprime o se comparte desde el menú del teléfono (WhatsApp, correo u otra aplicación).
 
 ## Movimientos y compras de Wallet
