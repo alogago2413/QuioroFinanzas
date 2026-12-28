@@ -10,6 +10,7 @@ import { avisar } from '../ui/avisos.ts';
 import { pagosDeSalario, porSemanas } from '../../../shared/periodos.ts';
 import { PAGO_ES, usarPago } from '../dividir.ts';
 import { Borrar } from '../ui/borrar.tsx';
+import { CompartirPdf } from '../ui/compartir-pdf.tsx';
 import { Acciones, CampoMonto, Carga, Dinero, Encabezado, Formulario, Pestanas, Vacio, Ventana, type Valores } from '../ui/base.tsx';
 import { CampoFecha } from '../ui/fecha.tsx';
 
@@ -22,19 +23,13 @@ const rebajo = (d: DeudaRebajada) => Math.min(d.cuota, d.saldo + d.cargo + Math.
 const nombreDeuda = (d: DeudaRebajada) => (d.acreedor ? `${d.nombre}, ${d.acreedor}` : d.nombre);
 const C = ({ v }: { v: number }) => <Dinero v={aCentimos(v)} />;
 
-/** La colilla en PDF, en su propia pestaña: de ahí se guarda, se imprime o se envía. Se prepara antes para que abra con un toque. */
+/** La colilla en PDF, dentro del sistema. */
 function VerPdf({ s }: { s: Salario }) {
   const perfil = usar<Perfil>('/perfil').data;
   const nombre = usar<Estado>('/acceso/estado').data?.usuario?.nombre;
-  const [url, setUrl] = useState('');
-  useEffect(() => {
-    if (!perfil || !nombre) return;
-    let [vivo, creada] = [true, ''];
-    import('../pdf-colilla.ts').then(({ pdfColilla }) => pdfColilla(s, nombre, perfil)).then((b) => { if (vivo) { creada = URL.createObjectURL(b); setUrl(creada); } })
-      .catch((e: unknown) => { console.error(e); if (vivo) avisar('No se pudo preparar el PDF. Cargue la página de nuevo.', 'error'); });
-    return () => { vivo = false; setUrl(''); if (creada) setTimeout(() => URL.revokeObjectURL(creada), 60_000); };
-  }, [s, nombre, perfil]);
-  return <a className="boton" href={url || undefined} aria-disabled={!url} target="_blank" rel="noreferrer"><FileText size={16} aria-hidden />{url ? 'Ver PDF' : 'Preparando PDF'}</a>;
+  const [ver, setVer] = useState(false);
+  return <><button type="button" className="boton" disabled={!perfil || !nombre} onClick={() => setVer(true)}><FileText size={16} aria-hidden />Ver PDF</button>
+    {ver && perfil && nombre && <CompartirPdf titulo={`Colilla de ${nombreMes(mesIso(s))}`} cerrar={() => setVer(false)} preparar={async () => (await import('../pdf-colilla.ts')).pdfColilla(s, nombre, perfil)} />}</>;
 }
 
 /** La colilla completa, en su propia página. */

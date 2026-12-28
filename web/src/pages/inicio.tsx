@@ -10,20 +10,31 @@ import type { DatosMes } from './plan.tsx';
 import { EditorInicial, NuevoPresupuesto, RegistrarPartida } from './plan.tsx';
 import { Barra, Carga, Dinero, Encabezado, enColones, IconoCategoria, Vacio } from '../ui/base.tsx';
 import { Cauce } from '../ui/graficos.tsx';
+import { Version } from '../ui/version.tsx';
 
 interface Aviso { clave: string; tema: 'pago' | 'ahorro' | 'cobro' | 'gasto' | 'deuda' | 'salario'; grave: boolean; titulo: string; detalle: string; monto: number | null; moneda: Moneda; ruta: string }
 const ICONO_AVISO: Record<Aviso['tema'], LucideIcon> = { pago: CalendarClock, ahorro: PiggyBank, cobro: Handshake, gasto: ReceiptText, deuda: Scale, salario: HandCoins };
-const A_LA_VISTA = 5;
-function Atencion({ avisos }: { avisos: Aviso[] }) {
+const GRUPO: Record<Aviso['tema'], string> = { pago: 'Pagos', cobro: 'Le deben', deuda: 'Deudas', ahorro: 'Ahorros', gasto: 'Gastos', salario: 'Salario' };
+const A_LA_VISTA = 2;
+/** Un tipo de alerta con lo más importante debajo; el resto queda a un toque. */
+function GrupoAvisos({ tema, avisos }: { tema: Aviso['tema']; avisos: Aviso[] }) {
   const [todos, setTodos] = useState(false);
-  if (avisos.length === 0) return null;
+  const I = ICONO_AVISO[tema];
+  const graves = avisos.filter((a) => a.grave).length;
+  const orden = avisos.toSorted((a, b) => Number(b.grave) - Number(a.grave));
   return (
-    <section className="panel atencion"><div className="panel-alto"><h2>Necesita su atención</h2><span className="estado" data-estado={avisos.some((a) => a.grave) ? 'atrasado' : undefined}>{avisos.length}</span></div>
-      <ul className="lista">{avisos.slice(0, todos ? undefined : A_LA_VISTA).map((a) => { const I = ICONO_AVISO[a.tema]; return (
-        <li key={a.clave}><Link className="sin-estilo" to={a.ruta}><span className="aviso-ficha" data-grave={a.grave || undefined} aria-hidden><I size={18} /></span><span className="crece"><b>{a.titulo}</b><small>{a.detalle}</small></span>{a.monto != null && <Dinero v={a.monto} m={a.moneda} />}<ChevronRight size={17} aria-hidden /></Link></li>); })}</ul>
-      {avisos.length > A_LA_VISTA && <button type="button" className="boton chico" aria-expanded={todos} onClick={() => setTodos(!todos)}>{todos ? 'Ver menos' : `Ver ${avisos.length - A_LA_VISTA} más`}</button>}
+    <section className="grupo-avisos" data-grave={graves > 0 || undefined}>
+      <h3><span className="aviso-ficha" data-grave={graves > 0 || undefined} aria-hidden><I size={17} /></span><span className="crece">{GRUPO[tema]}</span><span className="estado" data-estado={graves ? 'atrasado' : undefined}>{graves && graves < avisos.length ? `${graves} de ${avisos.length} urgentes` : graves ? `${graves} ${graves === 1 ? 'urgente' : 'urgentes'}` : avisos.length}</span></h3>
+      <ul className="lista">{orden.slice(0, todos ? undefined : A_LA_VISTA).map((a) => <li key={a.clave}><Link className="sin-estilo" to={a.ruta}><span className="crece"><b>{a.titulo}</b><small>{a.detalle}</small></span>{a.monto != null && <Dinero v={a.monto} m={a.moneda} />}<ChevronRight size={16} aria-hidden /></Link></li>)}</ul>
+      {avisos.length > A_LA_VISTA && <button type="button" className="enlace" aria-expanded={todos} onClick={() => setTodos(!todos)}>{todos ? 'Ver menos' : `Ver ${avisos.length - A_LA_VISTA} más`}</button>}
     </section>
   );
+}
+function Atencion({ avisos }: { avisos: Aviso[] }) {
+  if (avisos.length === 0) return null;
+  // Primero los grupos que tienen algo urgente.
+  const grupos = [...Map.groupBy(avisos, (a) => a.tema)].sort((a, b) => Number(b[1].some((x) => x.grave)) - Number(a[1].some((x) => x.grave)));
+  return <section className="panel atencion"><h2>Necesita su atención</h2><div className="grupos-avisos">{grupos.map(([tema, l]) => <GrupoAvisos key={tema} tema={tema} avisos={l} />)}</div></section>;
 }
 interface Datos { avisos: Aviso[]; mes: DatosMes; por_aprobar: number; ahorrado: number; guardado: number; debe: number; le_deben: number }
 
@@ -87,6 +98,7 @@ export function Inicio({ nombre }: { nombre: string }) {
           })}</ul>}
         </section>
       </div>
+      <Version />
       {crear && <NuevoPresupuesto mes={mes} cerrar={() => setCrear(false)} />}
       {inicial && <EditorInicial mes={mes} actual={r.inicial} cerrar={() => setInicial(false)} />}
       {registrar && <RegistrarPartida p={registrar} mes={mes} cerrar={() => setRegistrar(null)} />}
