@@ -19,6 +19,7 @@ it('los salarios que ya existían pasan a la empresa indicada en el perfil', asy
   const filas = async (sql: string) => (await c.execute(sql)).rows.map((r) => ({ ...r }));
   const [suya, tercera] = await filas('SELECT * FROM empresas ORDER BY user_id');
   expect(suya).toMatchObject({ user_id: 1, nombre: 'Universidad de Costa Rica (UCR)', sector: 'publica', pension: 'jupema', ajustes });
+  await c.execute("UPDATE empresas SET pension = 'judicial' WHERE user_id = 3"); // ya admite el régimen del Poder Judicial
   expect(tercera).toMatchObject({ user_id: 3, nombre: 'Mi trabajo', sector: 'privada', pension: 'ccss', ajustes: '' });
   expect(await filas('SELECT empresa_id FROM salarios')).toEqual([{ empresa_id: suya!.id }]);
   expect(await filas('SELECT user_id, COUNT(*) n FROM rubros GROUP BY 1')).toEqual([{ user_id: 1, n: 2 }, { user_id: 3, n: 2 }]); // quien no la usaba empieza en blanco

@@ -532,6 +532,10 @@ it('empresas: rebajos por régimen, incentivos por sector y colillas separadas',
   expect((await ver(fundacion)).e.pension).toBe('ccss'); // en lo privado siempre es la CCSS
   expect(activos((await ver(fundacion)).e)).toEqual(['CCSS Enfermedad y Maternidad', 'CCSS Invalidez, Vejez y Muerte', 'Banco Popular']);
   expect((await ana.pedir('POST', '/empresas', { nombre: 'Universidad Nacional', sector: 'publica', pension: 'ccss', puesto: '' })).estado).toBe(409);
+  const corte = await crear({ nombre: 'poder judicial', sector: 'publica', pension: 'judicial' });
+  expect((await ver(corte)).e).toMatchObject({ nombre: 'Poder Judicial', pension: 'judicial' });
+  expect((await ver(corte)).e.rubros.filter((r: Json) => r.clase === 'deduccion').map((r: Json) => [r.nombre, r.valor])).toEqual([['CCSS Enfermedad y Maternidad', 5.5], ['Fondo de Pensiones Poder Judicial', 13], ['Comisión JUNAFO', 0.5], ['Banco Popular', 1]]);
+  expect((await ana.pedir('POST', '/empresas', { nombre: 'X', sector: 'publica', pension: 'otra', puesto: '' })).estado).toBe(422);
   // El salario escolar solo existe en lo público, aunque se mande guardado.
   const incentivos = async (id: number) => (await ver(id)).e.incentivos.map((i: Json) => [i.id, i.activo]);
   expect(await incentivos(una)).toEqual([['aguinaldo', true], ['salario_escolar', true]]);
