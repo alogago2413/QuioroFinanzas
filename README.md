@@ -38,12 +38,13 @@ Las compras históricas importadas aparecen en Movimientos y Tarjetas marcadas c
 
 En **Presupuesto → Nuevo presupuesto** elija el mes y con qué empezar: sus ingresos y gastos fijos, una copia de otro mes o en blanco. Después agregue, cambie o quite líneas. Si el mes ya existe, el mismo botón ofrece abrirlo o empezarlo de nuevo.
 
-El mes se ve por tipos: ingresos, gastos fijos separados por categoría, gastos del día a día, deudas y ahorros. Al tocar una línea se abre ahí mismo lo que lleva registrado. Un movimiento cargado al presupuesto que no corresponde a ninguna línea aparece solo en **Gastos extra**, y con el lápiz se puede pasar a una línea.
+El mes se ve por tipos: ingresos, gastos fijos separados por categoría, gastos del día a día, deudas y ahorros. Al tocar una línea se abre ahí mismo lo que lleva registrado. Un movimiento cargado al presupuesto que no corresponde a ninguna línea aparece solo en **Gastos extra**, y con el lápiz se puede pasar a una línea. Con el basurero se borra un movimiento, y **Quitar del presupuesto** saca la línea solo de ese mes.
 
 Con el botón **PDF** el presupuesto se descarga, se imprime o se comparte desde el menú del teléfono (WhatsApp, correo u otra aplicación).
 
 ## Movimientos y compras de Wallet
 
+- **Movimientos** muestra solo lo que lleva aparte: gastos, ingresos y transferencias ligados a una cuenta o tarjeta, sin presupuesto. Lo cargado a un presupuesto se ve en ese presupuesto y no se repite. El detalle de cada cuenta y tarjeta sí muestra todo lo que pasó por ella.
 - Lo que llega de Apple Wallet queda en su propia pantalla, **Wallet**, y no aparece en Movimientos ni cuenta en nada hasta que usted lo apruebe. Lo rechazado se puede recuperar.
 - Al aprobar, o al anotar uno a mano, usted escoge en cuál presupuesto cuenta, aunque sea de otro mes, y a qué línea pertenece o si es un gasto extra. Si no escoge nada, queda sin presupuesto y sin categoría, solo para llevar el control.
 - Un mes cerrado no recibe movimientos nuevos.
