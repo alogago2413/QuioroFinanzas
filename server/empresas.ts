@@ -24,7 +24,8 @@ export const leerEmpresas = (q: Consultas, uid: number) => q.todos<Empresa>('SEL
 
 /** Nombre oficial si es un lugar conocido, y sin repetir. En lo privado siempre se cotiza con la CCSS. */
 async function normal(q: Consultas, uid: number, d: DatosEmpresa, id = 0): Promise<DatosEmpresa> {
-  const nombre = trabajoConocido(d.nombre)?.nombre ?? d.nombre;
+  const lugar = trabajoConocido(d.nombre);
+  const nombre = lugar?.sector === d.sector ? lugar.nombre : d.nombre;
   if ((await leerEmpresas(q, uid)).some((e) => e.id !== id && simple(e.nombre) === simple(nombre))) throw new ErrorApi(409, 'Ya tiene una empresa con ese nombre.');
   return { ...d, nombre, pension: d.sector === 'privada' ? 'ccss' : d.pension };
 }

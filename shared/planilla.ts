@@ -65,7 +65,7 @@ export function redondearPlanilla(valor: number): number {
   return Math.sign(valor) * Math.round(Math.abs(valor) * 20 + 1e-9) * 5 / 100;
 }
 
-const EXCLUIDAS_RENTA = ['renta', 'jupema', 'junta', 'capitalizacion', 'capitalización', 'pension', 'pensión', 'ahorro universitario'];
+const EXCLUIDAS_RENTA = ['renta', 'jupema', 'junta', 'capitalizacion', 'capitalización', 'pension', 'pensión', 'junafo', 'ahorro universitario'];
 
 export function calcularSalario(entrada: EntradaSalario, rubros: Rubro[], ajustes: AjustesPlanilla): ResultadoSalario {
   const orden = [...rubros].sort((a, b) => a.orden - b.orden || a.id - b.id);

@@ -268,6 +268,12 @@ export const MIGRACIONES: string[][] = [[
   "UPDATE partidas SET empresa_id = (SELECT id FROM empresas e WHERE e.user_id = partidas.user_id) WHERE tipo = 'ingreso' AND nombre LIKE 'Salario%(planilla)'",
   'DELETE FROM rubros WHERE empresa_id IS NULL',
   "DELETE FROM ajustes_usuario WHERE clave = 'planilla'",
+], [
+  // Entra el régimen del Poder Judicial. La restricción anterior solo admitía dos: se cambia la columna y la aplicación valida los valores.
+  "ALTER TABLE empresas ADD COLUMN regimen TEXT NOT NULL DEFAULT 'ccss'",
+  'UPDATE empresas SET regimen = pension',
+  'ALTER TABLE empresas DROP COLUMN pension',
+  'ALTER TABLE empresas RENAME COLUMN regimen TO pension',
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */

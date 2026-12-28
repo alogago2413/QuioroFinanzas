@@ -6,10 +6,11 @@ import { db, transaccion } from '../db.ts';
 import { crearEmpresa, editarEmpresa, leerEmpresas, type Empresa } from '../empresas.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import type { Entorno } from '../seguridad.ts';
+import { REGIMENES } from '../../shared/trabajo.ts';
 
 /** Los lugares donde trabaja la persona. Cada uno tiene sus rebajos, sus incentivos y sus colillas. */
 export const empresas = new Hono<Entorno>();
-const esquema = z.object({ nombre: f.texto(120), sector: z.enum(['publica', 'privada']), pension: z.enum(['jupema', 'ccss']), puesto: f.opcional(80), activo: f.si.default(1) });
+const esquema = z.object({ nombre: f.texto(120), sector: z.enum(['publica', 'privada']), pension: z.enum(REGIMENES), puesto: f.opcional(80), activo: f.si.default(1) });
 empresas.get('/', async (c) => c.json((await leerEmpresas(db, c.get('usuario').id)).map(({ ajustes: _, ...e }) => e)));
 empresas.post('/', async (c) => {
   const d = await leerCuerpo(c, esquema);
