@@ -35,7 +35,7 @@ export function Inicio({ nombre }: { nombre: string }) {
   const cuentas = usar<Cuenta[]>('/cuentas');
   const tasas = usar<Tasa[]>('/tasas');
   const categorias = usar<Categoria[]>('/categorias');
-  const recientes = usar<{ filas: Movimiento[] }>('/movimientos');
+  const recientes = usar<{ filas: Movimiento[] }>('/movimientos?aparte=1');
   if (!data) return <Carga error={error} />;
   const { mes, resumen: r, partidas, existe } = data.mes;
   const cierre = r.al_cierre;
@@ -71,7 +71,7 @@ export function Inicio({ nombre }: { nombre: string }) {
       )}
       <div className="dos">
         <section className="panel"><div className="panel-alto"><h2>Últimos movimientos</h2><Link to="/movimientos">Ver todos</Link></div>
-          {!recientes.data ? <Carga error={recientes.error} /> : recientes.data.filas.length === 0 ? <Vacio titulo="Todavía no hay movimientos" /> : <ul className="lista">{recientes.data.filas.slice(0, 7).map((m) => { const c = categorias.data?.find((x) => x.id === m.categoria_id); return (
+          {!recientes.data ? <Carga error={recientes.error} /> : recientes.data.filas.length === 0 ? <Vacio titulo="Todavía no hay movimientos aparte" /> : <ul className="lista">{recientes.data.filas.slice(0, 7).map((m) => { const c = categorias.data?.find((x) => x.id === m.categoria_id); return (
             <li key={m.id}><IconoCategoria c={c} /><Link className="crece sin-estilo" to={`/movimientos/${m.id}`}><b>{m.comercio || 'Sin descripción'}</b><small>{[fechaCorta(m.fecha), m.tipo === 'gasto' ? c?.nombre ?? 'Sin categoría' : m.tipo === 'ingreso' ? 'Ingreso' : 'Transferencia', cuentas.data?.find((x) => x.id === m.cuenta_id)?.nombre].filter(Boolean).join(', ')}</small></Link><Dinero v={m.tipo === 'gasto' ? -m.monto : m.monto} m={m.moneda} signo={m.tipo !== 'transferencia'} tono={m.tipo === 'ingreso' ? 'positivo' : undefined} /></li>); })}</ul>}
         </section>
         <section className="panel"><div className="panel-alto"><h2>Lo que sigue</h2>{existe && <Link to={`/plan/${mes}`}>Ver todo</Link>}</div>

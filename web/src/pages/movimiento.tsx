@@ -45,7 +45,7 @@ export default function Movimiento() {
               {m.moneda !== 'CRC' && <div><dt>En colones</dt><dd>{m.monto_crc ? <Dinero v={m.monto_crc} /> : 'Falta tipo de cambio'}</dd></div>}
               {m.monto_cuenta != null && <div><dt>{m.tipo === 'ingreso' ? 'Entró a la cuenta' : 'Le cobraron'}</dt><dd><Dinero v={m.monto_cuenta} m={cuentas.data?.find((x) => x.id === m.cuenta_id)?.moneda} /></dd></div>}
               {m.monto_destino != null && <div><dt>Entró a la otra cuenta</dt><dd><Dinero v={m.monto_destino} m={cuentas.data?.find((x) => x.id === m.cuenta_destino_id)?.moneda} /></dd></div>}
-              {m.tipo === 'gasto' && <div><dt>Categoría</dt><dd>{c ? <Link to={`/movimientos?mes=${m.fecha.slice(0, 7)}&categoria=${c.id}`}>{c.nombre}</Link> : 'Sin categoría'}</dd></div>}
+              {m.tipo === 'gasto' && <div><dt>Categoría</dt><dd>{c ? <Link to={`/movimientos?mes=${m.fecha.slice(0, 7)}&categoria=${c.id}&todo=1`}>{c.nombre}</Link> : 'Sin categoría'}</dd></div>}
               {m.tipo === 'transferencia' ? <><div><dt>Sale de</dt><dd>{cuenta(m.cuenta_id)}</dd></div><div><dt>Entra a</dt><dd>{cuenta(m.cuenta_destino_id)}</dd></div></> : <div><dt>{m.tipo === 'gasto' ? 'Pagado con' : 'Entró a'}</dt><dd>{cuenta(m.cuenta_id)}</dd></div>}
               {m.tipo !== 'transferencia' && <div><dt>Presupuesto</dt><dd>{partida ? <Link to={`/plan/${partida.mes}/${partida.id}`}>{partida.nombre}, {nombreMes(partida.mes)}</Link> : m.en_presupuesto ? `Gasto o ingreso extra de ${nombreMes(m.mes)}` : 'En ninguno, solo lleva el control'}</dd></div>}
               {lista && <div><dt>Lista de compras</dt><dd><Link to={`/listas/${lista.id}`}>{lista.nombre}</Link></dd></div>}

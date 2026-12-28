@@ -72,13 +72,13 @@ export default function Tarjetas() {
       </div>
       <div className="dos iguales">
         <section className="panel"><h2>En qué se fue</h2>{porCategoria.length === 0 ? <Vacio titulo="Sin compras este mes" /> : porCategoria.slice(0, 8).map((x) => { const cat = categorias.data?.find((y) => y.id === x.k); return (
-          <div key={x.k ?? 0} className="medida con-icono"><IconoCategoria c={cat} /><div><Link to={`/movimientos?mes=${mes}&categoria=${x.k ?? 'sin'}${c ? `&cuenta=${c.id}` : ''}`}>{cat?.nombre ?? 'Sin categoría'}</Link><span><Dinero v={x.gasto} /> <small>{Math.round(x.gasto / Math.max(actual.gasto, 1) * 100)} %</small></span><Barra valor={x.gasto} total={porCategoria[0]!.gasto} color={cat?.color ?? 0} /></div></div>); })}</section>
+          <div key={x.k ?? 0} className="medida con-icono"><IconoCategoria c={cat} /><div><Link to={`/movimientos?mes=${mes}&todo=1&categoria=${x.k ?? 'sin'}${c ? `&cuenta=${c.id}` : '&tarjetas=1'}`}>{cat?.nombre ?? 'Sin categoría'}</Link><span><Dinero v={x.gasto} /> <small>{Math.round(x.gasto / Math.max(actual.gasto, 1) * 100)} %</small></span><Barra valor={x.gasto} total={porCategoria[0]!.gasto} color={cat?.color ?? 0} /></div></div>); })}</section>
         <div className="pila">
           <section className="panel"><h2>Dónde gastó más</h2>{porComercio.length === 0 ? <Vacio titulo="Sin compras este mes" /> : <ul className="lista">{porComercio.map((x) => <li key={x.k}><span className="crece"><b>{x.k || 'Sin descripción'}</b><small>{compras(x.cantidad)}</small></span><Dinero v={x.gasto} /></li>)}</ul>}</section>
           {r.meses.some((m) => gasto(ver, m).gasto > 0) && <section className="panel"><h2>Últimos seis meses</h2><Columnas alto={180} series={[{ clave: 'gasto', nombre: 'Gasto', color: c?.color || 6 }]} datos={r.meses.map((m) => ({ mes: m, gasto: gasto(ver, m).gasto }))} /></section>}
         </div>
       </div>
-      <div className="seccion-alto"><h2>{c ? 'Movimientos' : 'Compras'} de {nombreMes(mes, false)}</h2>{movs.data && movs.data.paginas > 1 && <Link to={`/movimientos?mes=${mes}${c ? `&cuenta=${c.id}` : '&tarjetas=1'}`} className="suave">Ver los {movs.data.cantidad}</Link>}</div>
+      <div className="seccion-alto"><h2>{c ? 'Movimientos' : 'Compras'} de {nombreMes(mes, false)}</h2>{movs.data && movs.data.paginas > 1 && <Link to={`/movimientos?mes=${mes}&todo=1${c ? `&cuenta=${c.id}` : '&tarjetas=1'}`} className="suave">Ver los {movs.data.cantidad}</Link>}</div>
       <section className="panel tablero">{movs.data ? <TablaMovimientos filas={movs.data.filas} vacio="Sin movimientos en este mes" /> : <Carga error={movs.error} />}</section>
       {abrir === 'nueva' && <EditorCuenta clase="tarjeta" cerrar={cerrar} />}
       {abrir === 'editar' && c && <EditorCuenta clase="tarjeta" c={c} cerrar={cerrar} />}

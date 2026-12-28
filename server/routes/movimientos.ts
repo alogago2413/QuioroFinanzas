@@ -23,6 +23,8 @@ movimientos.get('/', async (c) => {
   // `mes` es por fecha; `plan`, lo que se tomó en cuenta en el presupuesto de ese mes aunque la fecha sea de otro.
   if (q.mes) filtro('fecha >= ? AND fecha < ?', `${f.mes.parse(q.mes)}-01`, `${sumarMeses(q.mes, 1)}-01`);
   if (q.plan) filtro('mes = ? AND en_presupuesto = 1', f.mes.parse(q.plan));
+  // Lo que ya se ve en un presupuesto no se repite. Si ese mes todavía no tiene presupuesto, sale aquí para no quedar escondido.
+  if (q.aparte) filtro('(en_presupuesto = 0 OR NOT EXISTS (SELECT 1 FROM meses x WHERE x.user_id = movimientos.user_id AND x.mes = movimientos.mes))');
   if (q.origen) filtro('origen = ?', q.origen);
   if (q.cuenta) { const [sql, valores] = porCuenta(uid, Number(q.cuenta) || 0); filtro(sql, ...valores); }
   if (q.tarjetas) filtro("tipo = 'gasto' AND cuenta_id IN (SELECT x.id FROM cuentas x WHERE x.user_id = ? AND x.tipo IN ('credito','debito'))", uid);
@@ -41,8 +43,8 @@ movimientos.get('/', async (c) => {
   }
   const pagina = Math.max(0, Math.trunc(Number(q.pagina) || 0));
   const sql = donde.join(' AND ');
-  // Los totales suman lo que cuenta en el presupuesto; al ver una cuenta, todo lo que pasó por ella.
-  const cuenta = q.cuenta || q.tarjetas ? '1 = 1' : 'en_presupuesto = 1';
+  // Los totales suman lo que cuenta en el presupuesto; al ver una cuenta o lo que va aparte, todo lo de la lista.
+  const cuenta = q.cuenta || q.tarjetas || q.aparte ? '1 = 1' : 'en_presupuesto = 1';
   const [filas, total, porDia] = await Promise.all([
     db.todos(`SELECT * FROM movimientos WHERE ${sql} ORDER BY fecha DESC, hora DESC, id DESC LIMIT ? OFFSET ?`, [...args, POR_PAGINA, pagina * POR_PAGINA]),
     db.uno<{ cantidad: number; gasto: number; ingreso: number; aparte: number }>(`SELECT COUNT(*) cantidad, COALESCE(SUM(CASE WHEN tipo = 'gasto' AND ${cuenta} THEN monto_crc END), 0) gasto,

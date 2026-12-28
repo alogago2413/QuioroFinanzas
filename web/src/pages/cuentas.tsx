@@ -56,7 +56,7 @@ export default function Cuentas() {
           <div data-tono="sale"><span className="rot">Salió en {nombreMes(mes, false)}</span><span className="valor"><Dinero v={movs.data?.salio ?? 0} m={c.moneda} /></span></div>
         </div>
         {(ligadas.length > 0 || banco) && <section className="panel"><h2>{banco ? 'Cuenta ligada' : 'Tarjetas y SINPE ligados'}</h2><ul className="lista">{(banco ? [banco] : ligadas).map((x) => <li key={x.id}><span className="ficha" data-color={x.color} aria-hidden>{esTarjeta(x.tipo) ? <CreditCard size={16} /> : <Landmark size={16} />}</span><Link className="crece sin-estilo" to={`/${esTarjeta(x.tipo) ? 'tarjetas' : 'cuentas'}/${x.id}`}><b>{x.nombre}</b><small>{detalleCuenta(x)}{x.tipo === 'credito' ? '. Se paga desde aquí' : !banco ? '. Lo que paga sale de aquí' : ''}</small></Link></li>)}</ul></section>}
-        <div className="seccion-alto"><h2>Movimientos de {nombreMes(mes, false)}</h2>{movs.data && movs.data.paginas > 1 && <Link to={`/movimientos?mes=${mes}&cuenta=${c.id}`} className="suave">Ver los {movs.data.cantidad}</Link>}</div>
+        <div className="seccion-alto"><h2>Movimientos de {nombreMes(mes, false)}</h2>{movs.data && movs.data.paginas > 1 && <Link to={`/movimientos?mes=${mes}&cuenta=${c.id}&todo=1`} className="suave">Ver los {movs.data.cantidad}</Link>}</div>
         <section className="panel tablero">{movs.data ? <TablaMovimientos filas={movs.data.filas} vacio="Sin movimientos en este mes" /> : <Carga error={movs.error} />}</section>
       </>}
       {abrir === 'nueva' && <EditorCuenta clase="cuenta" cerrar={cerrar} />}
