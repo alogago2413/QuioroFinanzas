@@ -1,4 +1,5 @@
-// Cálculo de salario. Reproduce las reglas del Control Mensual original (ver tests/planilla.test.ts).
+// Cálculo de salario. Sigue las reglas del Control Mensual original (ver tests/planilla.test.ts), salvo el redondeo:
+// aquel bajaba siempre a los 5 céntimos anteriores y las colillas de la UCR van a los más cercanos.
 // Aquí se trabaja en colones con decimales, como en una planilla; se pasa a céntimos al guardar.
 export type TipoCalculo = 'porcentaje' | 'fijo';
 export interface Rubro {
@@ -59,11 +60,9 @@ export function impuestoRenta(base: number, tramos: Tramo[]): number {
     : total + Math.max(Math.min(base, t.hasta ?? Infinity) - t.desde, 0) * t.tasa / 100, 0);
 }
 
-/** Trunca a múltiplos de 5 céntimos, como la planilla. */
-export function truncarPlanilla(valor: number): number {
-  const unidades = valor / 0.05;
-  const enteras = valor > 0 ? Math.floor(unidades + 1e-9) : Math.ceil(unidades - 1e-9);
-  return Math.round(enteras * 0.05 * 100) / 100;
+/** Redondea a los 5 céntimos más cercanos, como la planilla de la UCR. */
+export function redondearPlanilla(valor: number): number {
+  return Math.sign(valor) * Math.round(Math.abs(valor) * 20 + 1e-9) * 5 / 100;
 }
 
 const EXCLUIDAS_RENTA = ['renta', 'jupema', 'junta', 'capitalizacion', 'capitalización', 'pension', 'pensión', 'ahorro universitario'];
@@ -93,7 +92,7 @@ export function calcularSalario(entrada: EntradaSalario, rubros: Rubro[], ajuste
       if (rubro.clase !== clase || rubro.es_base || !(datos?.activo ?? rubro.activo)) continue;
       const valor = datos?.valor ?? rubro.valor;
       const esPorcentaje = rubro.calculo === 'porcentaje';
-      const monto = (esPorcentaje ? truncarPlanilla(bruto * valor / 100) : valor);
+      const monto = (esPorcentaje ? redondearPlanilla(bruto * valor / 100) : valor);
       const partes: [string, number, number][] = [[rubro.nombre, monto, esPorcentaje ? valor : 0]];
       if (datos?.retroactivo) partes.push([`Retroactivo - ${rubro.nombre}`, datos.retroactivo, 0]);
       for (const [nombre, importe, tasa] of partes) {
@@ -110,7 +109,7 @@ export function calcularSalario(entrada: EntradaSalario, rubros: Rubro[], ajuste
     : componentes.filter((c) => c.clase === 'deduccion' && c.de_ley && !EXCLUIDAS_RENTA.some((e) => c.nombre.toLowerCase().includes(e)))
       .reduce((s, c) => s + c.monto, 0);
   const baseGravable = Math.max(bruto - deducible, 0);
-  const renta = ajustes.aplicar_renta ? truncarPlanilla(impuestoRenta(baseGravable, ajustes.tramos)) : 0;
+  const renta = ajustes.aplicar_renta ? redondearPlanilla(impuestoRenta(baseGravable, ajustes.tramos)) : 0;
   if (renta > 0) {
     deLey += renta;
     componentes.push({ nombre: 'Impuesto sobre la renta', clase: 'deduccion', monto: renta, de_ley: true, tasa: 0 });

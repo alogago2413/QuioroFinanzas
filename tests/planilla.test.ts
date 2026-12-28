@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { AJUSTES_INICIALES, calcularIncentivos, calcularSalario, type AjustesPlanilla, type Rubro } from '../shared/planilla.ts';
+import { AJUSTES_INICIALES, calcularIncentivos, calcularSalario, redondearPlanilla, type AjustesPlanilla, type Rubro } from '../shared/planilla.ts';
 
 // Resultados obtenidos con calculate_salary() del Control Mensual en Python, con montos ficticios.
 const casos = JSON.parse(readFileSync(new URL('./planilla-original.json', import.meta.url), 'utf8')) as
@@ -14,7 +14,9 @@ const RUBROS = [
 ];
 const MODOS: Record<string, AjustesPlanilla['base_renta']> = { gross: 'bruto', legal_deductions: 'deducciones_ley', ccss_rate: 'tasa_ccss' };
 
-describe('salario: igual que el Control Mensual original', () => {
+// Aquel truncaba a 5 céntimos: hasta 5 céntimos menos en cada uno de los 6 montos calculados.
+const REDONDEO = 0.3;
+describe('salario: igual que el Control Mensual original, salvo el redondeo', () => {
   it.each(casos.map((c, i) => [i + 1, c] as const))('caso %i', (_, { modo, adelanto, datos, esperado }) => {
     const n = (k: string, def: number) => (datos[k] === undefined ? def : Number(datos[k]));
     const res = calcularSalario({
@@ -24,7 +26,13 @@ describe('salario: igual que el Control Mensual original', () => {
     }, RUBROS, { ...AJUSTES_INICIALES, base_renta: MODOS[modo]!, adelanto });
     const pares: [number, string][] = [[res.bruto, 'gross_salary'], [res.de_ley, 'legal_total'], [res.voluntarias, 'voluntary_total'], [res.renta, 'income_tax_amount'],
       [res.base_gravable, 'income_tax_base_amount'], [res.primera, 'first_quincena_amount'], [res.segunda, 'second_quincena_amount'], [res.neto, 'total_net_salary']];
-    for (const [valor, clave] of pares) expect(valor, clave).toBeCloseTo(esperado[clave]!, 4);
+    for (const [valor, clave] of pares) expect(Math.abs(valor - esperado[clave]!), clave).toBeLessThanOrEqual(REDONDEO);
+  });
+  it('redondea a los 5 céntimos más cercanos', () => {
+    expect([100.02, 100.03, 100.024, 100.05, 100.075, -7.03, 0].map(redondearPlanilla)).toEqual([100, 100.05, 100, 100.05, 100.1, -7.05, 0]);
+    // 812 345,65 × 5,5 % = 44 679,01 y × 2,5 % = 20 308,64: uno baja y el otro sube.
+    const res = calcularSalario({ base: 812345.65, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {} }, [RUBROS[0]!, { ...RUBROS[3]!, id: 20 }, { ...RUBROS[3]!, id: 21, valor: 2.5 }], AJUSTES_INICIALES);
+    expect(res.componentes.slice(1).map((c) => c.monto)).toEqual([44679, 20308.65]);
   });
 });
 
