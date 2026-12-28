@@ -1,6 +1,6 @@
 import { hoy } from '../../../shared/fechas.ts';
 import { usar, usarAccion } from '../api.ts';
-import { camposDestino, cambioDestino, cuerpoDestino, destinoInicial, usarDestinos } from '../destino.ts';
+import { SIN_ASIGNAR, camposDestino, cambioDestino, cuerpoDestino, destinoInicial, usarDestinos } from '../destino.ts';
 import type { Categoria, Cuenta, Movimiento, Tasa } from '../tipos.ts';
 import { Carga, efectivoDe, formasDePago, Formulario, opcionesMoneda, Ventana } from '../ui/base.tsx';
 
@@ -21,8 +21,8 @@ export function FormularioMovimiento({ mov, cerrar, inicial }: { mov?: Movimient
   const cuentasPara = (id?: number | null) => formasDePago(cuentas.data, id);
   return (
       <Formulario
-        inicial={{ ...base, ...destinoInicial(d, mov ?? { fecha: base.fecha, tipo: base.tipo, categoria_id: base.categoria_id }), recordar: !mov || Boolean(mov.comercio && !mov.categoria_id) }} boton={mov ? 'Guardar cambios' : 'Anotar'} cerrar={cerrar} ocupado={accion.isPending}
-        alCambiar={(v, n) => (n === 'fecha' && !mov && v.fecha ? { ...v, ...destinoInicial(d, { fecha: v.fecha as string, tipo: v.tipo as string, categoria_id: v.categoria_id as number }) } : cambioDestino(d)(v, n))}
+        inicial={{ ...base, ...(mov ? destinoInicial(d, mov) : SIN_ASIGNAR), recordar: !mov || Boolean(mov.comercio && !mov.categoria_id) }} boton={mov ? 'Guardar cambios' : 'Anotar'} cerrar={cerrar} ocupado={accion.isPending}
+        alCambiar={cambioDestino(d)}
         campos={[
           { n: 'tipo', e: 'Tipo', t: 'segmento', op: [['gasto', 'Gasto'], ['ingreso', 'Ingreso'], ['transferencia', 'Transferencia']] },
           { n: 'monto', e: 'Monto', t: 'monto', grande: true },
@@ -35,7 +35,7 @@ export function FormularioMovimiento({ mov, cerrar, inicial }: { mov?: Movimient
           { n: 'fecha', e: 'Fecha', t: 'fecha', media: true }, { n: 'hora', e: 'Hora', t: 'hora', media: true, opcional: true },
           ...camposDestino(d, categorias.data, (v) => v.tipo !== 'transferencia' && !delPlan),
           { n: 'nota', e: 'Nota', t: 'nota', opcional: true },
-          { n: 'recordar', e: 'Recordar este comercio', t: 'si', ayuda: 'La próxima compra que llegue de Wallet se sugiere en el mismo lugar.', si: (v) => v.tipo === 'gasto' && Boolean(v.comercio) },
+          { n: 'recordar', e: 'Recordar este comercio', t: 'si', ayuda: 'La próxima vez, al escoger un presupuesto se propone la línea de esta categoría.', si: (v) => v.tipo === 'gasto' && Boolean(v.comercio) && (v.presupuesto !== 'no' || Boolean(v.categoria_id)) },
         ]}
         guardar={(v) => {
           const { tipo, fecha, hora, monto, moneda, cuenta_id, cuenta_destino_id, comercio, nota } = v;

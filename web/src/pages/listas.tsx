@@ -4,7 +4,7 @@ import { Check, ChevronLeft, Copy, Ellipsis, FileText, Minus, Plus, ShoppingBask
 import { fechaCorta, hoy, nombreMes, sumarDias } from '../../../shared/fechas.ts';
 import { formatoDinero } from '../../../shared/dinero.ts';
 import { consultas, usar, usarAccion } from '../api.ts';
-import { camposDestino, cambioDestino, cuerpoDestino, destinoInicial, usarDestinos, type Destino } from '../destino.ts';
+import { SIN_ASIGNAR, camposDestino, cambioDestino, cuerpoDestino, destinoInicial, usarDestinos, type Destino } from '../destino.ts';
 import { lugarDe, totalDe, type Articulo, type Lista } from '../lista.ts';
 import type { Categoria, CompraWallet, Cuenta, Movimiento } from '../tipos.ts';
 import { CompartirPdf } from '../ui/compartir-pdf.tsx';
@@ -29,8 +29,7 @@ function EditorLista({ l, linea, partida, cerrar }: { l?: Lista; linea?: string;
   if (!destinos.data || !categorias.data) return <Ventana titulo="Lista de compras" cerrar={cerrar}><Carga error={destinos.error ?? categorias.error} /></Ventana>;
   const d = destinos.data;
   const pedida = d.flatMap((x) => x.partidas.map((p) => ({ mes: x.mes, p }))).find((x) => x.p.id === partida);
-  const carrito = categorias.data.find((c) => c.icono === 'carrito')?.id;
-  const donde = l ? destinoDeLista(d, l, linea) : destinoInicial(d, pedida ? { fecha: hoy(), mes: pedida.mes, partida_id: pedida.p.id } : { fecha: hoy(), categoria_id: carrito });
+  const donde = l ? destinoDeLista(d, l, linea) : pedida ? destinoInicial(d, { fecha: hoy(), mes: pedida.mes, partida_id: pedida.p.id }) : SIN_ASIGNAR;
   return (
     <Ventana titulo={l ? 'Editar lista' : 'Nueva lista de compras'} cerrar={cerrar}>
       <Formulario boton={l ? 'Guardar cambios' : 'Crear lista'} cerrar={cerrar} ocupado={accion.isPending}
