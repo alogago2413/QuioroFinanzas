@@ -70,14 +70,26 @@ Cada persona agrega las que usa. Todas tienen **compra** y **venta** en colones:
 
 Caudal avisa antes de cada pago y el día que vence. Hay que indicarle qué correo los envía: vea [docs/RECORDATORIOS.md](docs/RECORDATORIOS.md).
 
-## Cómo funcionan las tarjetas
+## Cuentas y tarjetas
 
-- **Tarjetas** muestra lo que sale de cada una: por categoría, comercio y mes.
-- El **efectivo** es una forma de pago, no una cuenta: siempre existe, no lleva saldo y sirve para saber cuánto pagó así.
-
-- Si quiere, defina una vez el **saldo** de cada tarjeta o cuenta, según el banco. Desde ahí se actualiza con cada compra, ingreso y transferencia de esa cuenta. Si se desfasa, corríjalo con el botón del mismo nombre.
-- Lo registrado antes de definirlo se da por incluido, y lo de fecha anterior no lo cambia.
+- Una **cuenta** es donde está el dinero: un banco, SINPE o efectivo. Una **tarjeta** es con qué se paga. Cada una tiene su página, y un gasto puede pagarse con cualquiera de las dos.
+- Una tarjeta puede estar **ligada** a una cuenta, pero no es obligatorio. Lo que paga con débito o SINPE ligado sale de esa cuenta; en una de crédito, la cuenta solo indica desde dónde se paga.
+- No se guardan números completos. De la tarjeta, solo los últimos 4 dígitos; de la cuenta, el nombre.
+- Al crearla, Caudal pregunta si quiere **llevar el saldo**. Si dice que sí, suma y resta con cada movimiento; si no, solo guarda los movimientos. Se puede cambiar después o corregir si se desfasa.
+- Lo registrado antes de definir el saldo se da por incluido, y lo de fecha anterior no lo cambia.
 - Pagar la tarjeta es una **transferencia** desde su cuenta: baja la deuda y no cuenta como gasto, porque las compras ya se sumaron.
+- El **efectivo** siempre existe, no lleva saldo y sirve para saber cuánto pagó así.
+
+## Monedas
+
+Cada persona escoge en **Mi perfil** su moneda principal: con ella empieza cada movimiento y se usa cuando Wallet no la indica. Si una compra viene en otra moneda, puede escribir cuánto le cobraron de verdad; si no, se usa su tipo de cambio. Los presupuestos y totales se llevan en colones.
+
+## Deudas y dinero prestado
+
+- **Deudas** se agrupa por lugar: todo lo que debe en el mismo banco, tienda o persona queda junto.
+- Si no sabe la tasa, basta con el saldo. Con cada pago anota en cuánto quedó la deuda y la diferencia se guarda como intereses o cargos.
+- En cada deuda decide si la cuota se agrega a los presupuestos que cree.
+- **Dinero prestado** muestra primero a las personas y, dentro de cada una, lo que le debe.
 
 ## Personas y permisos
 

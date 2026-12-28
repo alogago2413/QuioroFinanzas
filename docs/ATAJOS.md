@@ -30,15 +30,19 @@ Para comprobarlo sin comprar nada, ejecute el atajo a mano: llega sin datos de c
 
 ## Qué hace Caudal
 
-- Busca la tarjeta por su nombre en Wallet. Si no existe, la crea. Si quedó duplicada, edite la tarjeta original y escriba ahí el nombre de Wallet.
+- Busca la tarjeta por el nombre que manda Wallet o por sus últimos 4 dígitos. Si no la reconoce, no crea nada: la compra llega igual y, al revisarla, usted escoge cuál es o la registra. Desde ahí la reconoce sola.
+- Muestra cómo llegó cada compra: tarjeta, monto y moneda. Si la moneda no venía, usa su moneda principal y lo avisa para que la corrija.
+- Si por error llegara un número de tarjeta completo, guarda solo los últimos 4 dígitos.
 - Deja la compra en **Wallet**. No cuenta en nada hasta que usted la apruebe. Si ya conoce el comercio, al escoger un presupuesto propone la línea.
 - Convierte otras monedas con el tipo de cambio que usted definió en **Monedas**.
 - Ignora una compra idéntica recibida en menos de dos minutos. Dos compras reales iguales en ese lapso cuentan como una; anote la segunda a mano.
 
-- Actualiza el saldo de la tarjeta al aprobar la compra, si usted ya lo definió en **Tarjetas**.
+- Actualiza el saldo de la tarjeta al aprobar la compra, o el de la cuenta a la que está ligada, si usted decidió llevarlo.
 - Muestra en **Conectar iPhone** las últimas compras recibidas y las que fallaron, con el motivo y un botón para anotarlas a mano. Lo que nunca salió del teléfono no puede aparecer ahí.
 
 También acepta los campos en inglés: `amount`, `merchant` y `card`.
+
+La moneda se toma del campo `moneda` o del símbolo que traiga el monto, como `₡` o `US$`. No está confirmado que Atajos ofrezca la moneda como dato aparte; por eso se puede corregir al aprobar.
 
 Campos opcionales: `moneda` (`CRC`, `USD` o `EUR`), `fecha` e `id`, un identificador único para evitar repetidos.
 

@@ -2,13 +2,13 @@
 
 Caudal manda un correo unos días antes de cada pago y otro el día que vence. Incluye los gastos fijos, las cuotas de deudas y los aportes de ahorro que siguen pendientes en un presupuesto abierto, y el pago de las tarjetas de crédito que tengan **día de pago**. Lo que ya se registró como pagado no se recuerda.
 
-Cada persona elige en **Mi cuenta** si los recibe y con cuántos días de anticipación (3 si no lo cambia).
+Cada persona elige en **Mi perfil** si los recibe y con cuántos días de anticipación (3 si no lo cambia).
 
 ## A quien le debe
 
 En **Dinero prestado**, cada préstamo tiene su propio interruptor de recordatorios. Viene apagado y necesita el correo de la persona y una forma de pago con fechas. Caudal le escribe los días antes que usted escoja, el día del pago y, si se atrasa, cada cierto tiempo hasta que pague. También puede enviarle un recordatorio o un estado de cuenta cuando quiera, y ver antes lo que va a recibir.
 
-El mensaje sale desde la cuenta del sistema con el nombre de usted, y la respuesta le llega a su correo. En **Mis datos de cobro** se escribe cómo pagarle.
+El mensaje sale desde la cuenta del sistema con el nombre de usted, y la respuesta le llega a su correo. En **Mi perfil** se escribe cómo pagarle.
 
 ## Activarlos
 
@@ -32,7 +32,7 @@ npx.cmd vercel env add SMTP_PASS production --sensitive
 
 Para cambiar la cuenta que envía, cambie juntas `SMTP_USER`, `SMTP_FROM` y `SMTP_PASS`, y publique de nuevo.
 
-Para comprobarlo, use **Mi cuenta → Recordatorios de pago → Enviar una prueba**.
+Para comprobarlo, use **Mi perfil → Recordatorios de pago → Enviar una prueba**.
 
 ## Cuándo se envían
 
