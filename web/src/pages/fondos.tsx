@@ -18,7 +18,7 @@ export default function Fondos() {
   const [borrar, setBorrar] = useState<Fondo | null>(null);
   if (!data) return <Carga error={error} />;
   const ver = data.find((f) => String(f.id) === id);
-  const enColones = (f: Fondo) => Math.round(f.saldo * (f.moneda === 'CRC' ? 1 : tasas.data?.find((t) => t.moneda === f.moneda)?.colones ?? 0));
+  const enColones = (f: Fondo) => Math.round(f.saldo * (f.moneda === 'CRC' ? 1 : tasas.data?.find((t) => t.moneda === f.moneda)?.compra ?? 0));
   const nombreCat = (id: number | null) => categorias.data?.find((c) => c.id === id)?.nombre ?? 'Sin categoría';
   const usos = ver ? [...Map.groupBy(ver.movimientos.filter((m) => m.monto < 0), (m) => nombreCat(m.categoria_id))].map(([n, l]) => [n, -l.reduce((t, m) => t + m.monto, 0)] as const).sort((a, b) => b[1] - a[1]) : [];
   return (

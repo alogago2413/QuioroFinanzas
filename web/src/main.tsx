@@ -29,6 +29,7 @@ const Salarios = lazy(() => import('./pages/salarios.tsx'));
 const Ahorros = lazy(() => import('./pages/ahorros.tsx'));
 const Fondos = lazy(() => import('./pages/fondos.tsx'));
 const Deudas = lazy(() => import('./pages/deudas.tsx'));
+const Prestado = lazy(() => import('./pages/prestado/index.tsx'));
 const Reportes = lazy(() => import('./pages/reportes.tsx'));
 const Atajos = lazy(() => import('./pages/atajos.tsx'));
 const Cuenta = lazy(() => import('./pages/cuenta.tsx'));
@@ -60,6 +61,7 @@ function App() {
           <Route path="/salarios/:vista?/:id?" element={<Salarios />} />
           <Route path="/ahorros/:id?" element={<Ahorros />} />
           <Route path="/guardado/:id?" element={<Fondos />} />
+          <Route path="/prestado/:que?/:id?" element={<Prestado />} />
           <Route path="/deudas/:id?" element={<Deudas />} />
           <Route path="/reportes" element={<Reportes />} />
           <Route path="/iphone" element={<Atajos />} />

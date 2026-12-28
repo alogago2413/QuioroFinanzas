@@ -1,6 +1,6 @@
 // Copia los datos del Control Mensual en Python a la primera cuenta personal de Caudal.
 // Uso: npm run importar -- "C:\ruta\ControlMensual\data\control_casa.db"
-// La base original se abre en solo lectura. Las cuentas por cobrar no se importan.
+// La base original se abre en solo lectura. Lo prestado a otras personas se trae aparte: npm run importar:prestamos.
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { AJUSTES_INICIALES, type AjustesPlanilla, type Componente } from '../shared/planilla.ts';

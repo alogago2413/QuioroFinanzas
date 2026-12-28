@@ -8,7 +8,7 @@ import { camposDestino, resolverDestino } from '../destino.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import type { Entorno } from '../seguridad.ts';
 import type { Moneda } from '../../shared/dinero.ts';
-import { aColones } from '../tasas.ts';
+import { aColones, ladoDe } from '../tasas.ts';
 
 /** Compras que mandó Apple Wallet. No cuentan en nada hasta que la persona las aprueba. */
 export const wallet = new Hono<Entorno>();
@@ -45,7 +45,7 @@ wallet.post('/:id/aprobar', async (c) => {
   const d = await leerCuerpo(c, z.object({ ...camposDestino, comercio: f.texto(), cuenta_id: f.ref, nota: f.opcional(), recordar: z.boolean().default(false) }));
   const previa = await compraPendiente(db, uid, id);
   await verificarRefs(db, uid, [['cuentas', d.cuenta_id], ['categorias', d.categoria_id]]);
-  const montoCrc = await aColones(uid, previa.monto, previa.moneda);
+  const montoCrc = await aColones(uid, previa.monto, previa.moneda, ladoDe(previa.tipo));
   const movimiento = await transaccion(async (t) => {
     const w = await compraPendiente(t, uid, id);
     const destino = await resolverDestino(t, uid, w.tipo, w.fecha, d);

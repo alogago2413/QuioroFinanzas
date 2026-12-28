@@ -10,7 +10,7 @@ import { EditorInicial, NuevoPresupuesto, RegistrarPartida } from './plan.tsx';
 import { Barra, Carga, Dinero, Encabezado, IconoCategoria, Vacio } from '../ui/base.tsx';
 import { Cauce } from '../ui/graficos.tsx';
 
-interface Datos { mes: DatosMes; por_aprobar: number; ahorrado: number; guardado: number; debe: number }
+interface Datos { mes: DatosMes; por_aprobar: number; ahorrado: number; guardado: number; debe: number; le_deben: number }
 
 export function Inicio({ nombre }: { nombre: string }) {
   const { data, error } = usar<Datos>('/inicio');
@@ -48,7 +48,7 @@ export function Inicio({ nombre }: { nombre: string }) {
             {([['Ingresos', r.real.ingresos, r.plan.ingresos, 'positivo'], ['Gastos', r.real.gastos, r.plan.gastos, r.real.gastos > r.plan.gastos ? 'negativo' : 'primario'], ['Ahorros', r.real.ahorros, r.plan.ahorros, 'positivo']] as const).map(([t, a, b, tono]) => (
               <div key={t} className="medida"><div><span>{t}</span><span><b><Dinero v={a} /></b> <small>de <Dinero v={b} /></small></span></div><Barra valor={a} total={b} tono={tono} /></div>
             ))}
-            <dl className="cuenta"><div><dt><Link to="/ahorros">Ahorrado</Link></dt><dd><Dinero v={data.ahorrado} /></dd></div><div><dt><Link to="/guardado">Dinero guardado</Link></dt><dd><Dinero v={data.guardado} /></dd></div><div><dt><Link to="/deudas">Deudas</Link></dt><dd><Dinero v={data.debe} /></dd></div></dl>
+            <dl className="cuenta"><div><dt><Link to="/ahorros">Ahorrado</Link></dt><dd><Dinero v={data.ahorrado} /></dd></div><div><dt><Link to="/guardado">Dinero guardado</Link></dt><dd><Dinero v={data.guardado} /></dd></div>{data.le_deben > 0 && <div><dt><Link to="/prestado">Le deben</Link></dt><dd><Dinero v={data.le_deben} /></dd></div>}<div><dt><Link to="/deudas">Deudas</Link></dt><dd><Dinero v={data.debe} /></dd></div></dl>
           </section>
         </div>
       )}

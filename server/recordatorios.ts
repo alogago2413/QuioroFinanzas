@@ -2,14 +2,14 @@ import { formatoDinero } from '../shared/dinero.ts';
 import { fechaEnMes, fechaLarga, horaLocal, hoy, sumarDias, sumarMeses } from '../shared/fechas.ts';
 import { pendienteDe } from '../shared/presupuesto.ts';
 import { config } from './config.ts';
-import { correoListo, enviarCorreo, type Correo, type Enviar } from './correo.ts';
+import { correoListo, enviarCorreo, escapar, plantilla, type Correo, type Enviar } from './correo.ts';
 import { db } from './db.ts';
 import { cargarMes } from './mes.ts';
 
 export interface Preferencia { activo: boolean; dias: number }
 export interface Pago { clave: string; nombre: string; detalle: string; fecha: string; monto: number | null; ruta: string }
 
-const HORA = '07:00';      // Antes de esta hora no se envía nada.
+export const HORA = '07:00';      // Antes de esta hora no se envía nada.
 const DIAS_ATRASO = 7;     // Un pago vencido deja de recordarse después de una semana.
 const DETALLE = { gasto: 'Gasto fijo', deuda: 'Cuota de deuda', ahorro: 'Aporte a su ahorro', ingreso: '' } as const;
 
@@ -51,8 +51,7 @@ export async function pagosPendientes(uid: number, dias: number, hoyIso = hoy())
   return pagos.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.nombre.localeCompare(b.nombre));
 }
 
-const escapar = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const cuando = (fecha: string, hoyIso: string) => (fecha < hoyIso ? `Venció el ${fechaLarga(fecha)}` : fecha === hoyIso ? 'Vence hoy' : fecha === sumarDias(hoyIso, 1) ? 'Vence mañana' : `Vence el ${fechaLarga(fecha)}`);
+export const cuando = (fecha: string, hoyIso: string) => (fecha < hoyIso ? `Venció el ${fechaLarga(fecha)}` : fecha === hoyIso ? 'Vence hoy' : fecha === sumarDias(hoyIso, 1) ? 'Vence mañana' : `Vence el ${fechaLarga(fecha)}`);
 
 export function armarCorreo(para: string, nombre: string, pagos: Pago[], hoyIso = hoy()): Correo {
   const base = config.urlPublica;
@@ -64,7 +63,7 @@ export function armarCorreo(para: string, nombre: string, pagos: Pago[], hoyIso 
   const monto = (p: Pago) => (p.monto == null ? 'Revise el monto en su banco' : formatoDinero(p.monto));
   const texto = [saludo, '', ...pagos.map((p) => `- ${p.nombre} (${p.detalle}): ${monto(p)}. ${cuando(p.fecha, hoyIso)}.`), '', ...(total ? [`Total: ${formatoDinero(total)}`, ''] : []), pie, ...(base ? ['', base] : [])].join('\n');
   const filas = pagos.map((p) => `<tr><td style="padding:14px 0;border-top:1px solid #dfe7e6"><b style="font-size:16px">${base ? `<a href="${escapar(base + p.ruta)}" style="color:#0c3440;text-decoration:none">${escapar(p.nombre)}</a>` : escapar(p.nombre)}</b><br><span style="color:#51666a">${p.detalle}</span><br><span style="color:${p.fecha <= hoyIso ? '#b3361a' : '#0b6560'};font-weight:600">${cuando(p.fecha, hoyIso)}</span></td><td align="right" style="padding:14px 0 14px 12px;border-top:1px solid #dfe7e6;font-weight:600;${p.monto == null ? 'font-size:13px;color:#51666a' : 'white-space:nowrap'}">${monto(p)}</td></tr>`).join('');
-  const html = `<!doctype html><html lang="es"><body style="margin:0;padding:24px 12px;background:#eef3f3;font-family:Segoe UI,Arial,sans-serif;color:#0c3440;font-size:15px;line-height:1.5"><table role="presentation" align="center" width="100%" style="max-width:560px;background:#fff;border-radius:12px;border-collapse:separate"><tr><td style="background:#0c3440;color:#fff;padding:18px 24px;border-radius:12px 12px 0 0;font-size:18px;font-weight:700">Caudal</td></tr><tr><td style="padding:22px 24px"><p style="margin:0 0 14px">${escapar(saludo)}</p><table role="presentation" width="100%" style="border-collapse:collapse">${filas}${total ? `<tr><td style="padding:14px 0;border-top:2px solid #0c3440;font-weight:700">Total</td><td align="right" style="padding:14px 0;border-top:2px solid #0c3440;font-weight:700;white-space:nowrap">${formatoDinero(total)}</td></tr>` : ''}</table>${base ? `<p style="margin:18px 0"><a href="${escapar(base)}" style="background:#0b7a75;color:#fff;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:600">Abrir Caudal</a></p>` : ''}<p style="margin:16px 0 0;color:#51666a;font-size:13px">${pie}</p></td></tr></table></body></html>`;
+  const html = plantilla(`<p style="margin:0 0 14px">${escapar(saludo)}</p><table role="presentation" width="100%" style="border-collapse:collapse">${filas}${total ? `<tr><td style="padding:14px 0;border-top:2px solid #0c3440;font-weight:700">Total</td><td align="right" style="padding:14px 0;border-top:2px solid #0c3440;font-weight:700;white-space:nowrap">${formatoDinero(total)}</td></tr>` : ''}</table>${base ? `<p style="margin:18px 0"><a href="${escapar(base)}" style="background:#0b7a75;color:#fff;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:600">Abrir Caudal</a></p>` : ''}<p style="margin:16px 0 0;color:#51666a;font-size:13px">${pie}</p>`);
   return { para, asunto, texto, html };
 }
 
@@ -94,13 +93,13 @@ export async function revisarRecordatorios(enviar: Enviar = enviarCorreo, ahora 
 }
 
 /** Revisa al arrancar y cada media hora. Devuelve cómo detenerlo. */
-export function programarRecordatorios(): () => void {
+export function programarRecordatorios(tarea: () => Promise<unknown>): () => void {
   if (!correoListo()) return () => {};
   let ocupado = false;
   const revisar = async () => {
     if (ocupado) return;
     ocupado = true;
-    try { await revisarRecordatorios(); } catch (e) { console.error(JSON.stringify({ nivel: 'error', tarea: 'recordatorios', error: (e as Error).name })); } finally { ocupado = false; }
+    try { await tarea(); } catch (e) { console.error(JSON.stringify({ nivel: 'error', tarea: 'recordatorios', error: (e as Error).name })); } finally { ocupado = false; }
   };
   void revisar();
   const reloj = setInterval(() => void revisar(), 30 * 60_000);

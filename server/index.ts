@@ -2,7 +2,8 @@ import { serve } from '@hono/node-server';
 import { crearApp } from './app.ts';
 import { config } from './config.ts';
 import { cliente, migrar } from './db.ts';
-import { programarRecordatorios } from './recordatorios.ts';
+import { revisarCobros } from './cobros.ts';
+import { programarRecordatorios, revisarRecordatorios } from './recordatorios.ts';
 import { prepararCodigoInicial } from './routes/acceso.ts';
 
 await migrar();
@@ -13,7 +14,7 @@ const servidor = serve({ fetch: crearApp().fetch, hostname: config.host, port: c
   if (codigo) console.log(`\n  Falta crear el superadministrador. Abra:\n  ${direccion}/iniciar#${codigo}\n`);
 });
 
-const detenerRecordatorios = programarRecordatorios();
+const detenerRecordatorios = programarRecordatorios(async () => { await revisarRecordatorios(); await revisarCobros(); });
 
 for (const senal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(senal, () => { detenerRecordatorios(); servidor.close(() => { cliente.close(); process.exit(0); }); });

@@ -234,3 +234,9 @@ table { width: 100%; border-collapse: collapse; } th, td { padding: 8px 6px; tex
 .compras small { display: block; color: var(--tinta2); } .compras .acciones { justify-content: flex-end; }
 .resumen-compra { padding-bottom: 0; } .resumen-compra p { margin: 0; }
 @media (max-width: 700px) { .compras li { grid-template-columns: auto minmax(0, 1fr) auto; } .compras .acciones { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; } .compras .acciones .boton { min-height: 44px; justify-content: center; } }
+
+/* Monedas y dinero prestado */
+.compra-venta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .compra-venta div { padding: 9px 12px; border-radius: var(--radio-2); background: var(--sup2); } .compra-venta dt { font-size: .86rem; color: var(--tinta3); } .compra-venta dd { font-size: 1.2rem; font-weight: 620; }
+.con-icono { display: flex; gap: 9px; align-items: start; font-size: .93rem; } p.con-icono svg { flex: none; margin-top: 3px; } .iconos { display: inline-flex; } .tabla-alta { max-height: 420px; overflow-y: auto; }
+.vista-correo { display: grid; gap: 4px; padding: 13px 15px; border: 1px solid var(--linea); border-radius: var(--radio-2); background: var(--sup2); font-size: .92rem; } .vista-correo p { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; margin-top: 6px; }
+@media (max-width: 700px) { .abonos .iconos { flex-basis: 100%; justify-content: flex-end; } .abonos .icono { min-width: 44px; min-height: 44px; } }

@@ -157,11 +157,49 @@ export const MIGRACIONES: string[][] = [[
     fecha TEXT NOT NULL, PRIMARY KEY (user_id, moneda))`,
   `INSERT INTO tasas_usuario (user_id, moneda, automatica, fecha) SELECT u.id, m.moneda, 1, '' FROM usuarios u, (SELECT 'USD' moneda UNION ALL SELECT 'EUR') m
     WHERE EXISTS (SELECT 1 FROM cuentas x WHERE x.user_id = u.id)`,
+], [
+  // Toda moneda tiene compra y venta. De Hacienda solo se toma el dólar; quien seguía el euro conserva el último valor como propio.
+  'ALTER TABLE tasas RENAME COLUMN colones TO compra',
+  'ALTER TABLE tasas ADD COLUMN venta REAL NOT NULL DEFAULT 0',
+  "UPDATE tasas SET venta = compra, consultada = '2000-01-01T00:00:00.000Z'",
+  'ALTER TABLE tasas_usuario RENAME COLUMN colones TO compra',
+  'ALTER TABLE tasas_usuario ADD COLUMN venta REAL NOT NULL DEFAULT 0',
+  'UPDATE tasas_usuario SET venta = compra',
+  `UPDATE tasas_usuario SET automatica = 0, compra = COALESCE((SELECT t.compra FROM tasas t WHERE t.moneda = tasas_usuario.moneda), 0),
+    venta = COALESCE((SELECT t.venta FROM tasas t WHERE t.moneda = tasas_usuario.moneda), 0),
+    fecha = COALESCE((SELECT t.fecha FROM tasas t WHERE t.moneda = tasas_usuario.moneda), '') WHERE automatica = 1 AND moneda <> 'USD'`,
+  "DELETE FROM tasas WHERE moneda <> 'USD'",
+  // Dinero prestado: a quién, en qué condiciones y lo que ha ido pagando. Interés, mora y saldo se calculan siempre desde los abonos.
+  `CREATE TABLE deudores (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, nombre TEXT NOT NULL, cedula TEXT NOT NULL DEFAULT '', correo TEXT NOT NULL DEFAULT '',
+    telefono TEXT NOT NULL DEFAULT '', direccion TEXT NOT NULL DEFAULT '', estado_civil TEXT NOT NULL DEFAULT '', ocupacion TEXT NOT NULL DEFAULT '',
+    nota TEXT NOT NULL DEFAULT '', activo INTEGER NOT NULL DEFAULT 1)`,
+  'CREATE INDEX ix_deudores ON deudores(user_id)',
+  // plan_desde: día desde el que rige la forma de pago. Se define por cantidad de cuotas o por monto de la cuota; la otra queda en 0.
+  `CREATE TABLE prestamos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, deudor_id INTEGER NOT NULL REFERENCES deudores(id), concepto TEXT NOT NULL, moneda TEXT NOT NULL DEFAULT 'CRC',
+    monto INTEGER NOT NULL CHECK (monto > 0), tasa REAL NOT NULL DEFAULT 0, tasa_mora REAL NOT NULL DEFAULT 0, inicio TEXT NOT NULL,
+    forma TEXT NOT NULL DEFAULT 'libre' CHECK (forma IN ('libre','unico','semanal','quincenal','mensual','dias')),
+    plan_desde TEXT NOT NULL, primera TEXT NOT NULL DEFAULT '', cuotas INTEGER NOT NULL DEFAULT 0, cuota INTEGER NOT NULL DEFAULT 0,
+    dia1 INTEGER NOT NULL DEFAULT 15, dia2 INTEGER NOT NULL DEFAULT 30, cada INTEGER NOT NULL DEFAULT 0,
+    recordar INTEGER NOT NULL DEFAULT 0, dias_aviso INTEGER NOT NULL DEFAULT 2, insistir INTEGER NOT NULL DEFAULT 7,
+    activo INTEGER NOT NULL DEFAULT 1, nota TEXT NOT NULL DEFAULT '', id_externo TEXT)`,
+  'CREATE INDEX ix_prestamos ON prestamos(user_id, deudor_id)',
+  'CREATE UNIQUE INDEX ux_prestamos_externo ON prestamos(user_id, id_externo) WHERE id_externo IS NOT NULL',
+  `CREATE TABLE prestamo_abonos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, prestamo_id INTEGER NOT NULL REFERENCES prestamos(id), fecha TEXT NOT NULL,
+    monto INTEGER NOT NULL CHECK (monto > 0), medio TEXT NOT NULL DEFAULT '', nota TEXT NOT NULL DEFAULT '')`,
+  'CREATE INDEX ix_prestamo_abonos ON prestamo_abonos(prestamo_id, fecha)',
+  // Correos enviados a quien debe, para saber qué se le mandó y cuándo.
+  `CREATE TABLE deudor_correos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, deudor_id INTEGER NOT NULL REFERENCES deudores(id), creado TEXT NOT NULL,
+    tipo TEXT NOT NULL, asunto TEXT NOT NULL, para TEXT NOT NULL)`,
+  'CREATE INDEX ix_deudor_correos ON deudor_correos(deudor_id, id)',
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */
 export const TABLAS_USUARIO = [
-  'compras_wallet', 'lista_articulos', 'listas', 'deuda_pagos', 'ahorro_movimientos', 'fondo_movimientos', 'reglas_comercio', 'recepciones', 'movimientos', 'partidas', 'meses',
+  'deudor_correos', 'prestamo_abonos', 'prestamos', 'deudores', 'compras_wallet', 'lista_articulos', 'listas', 'deuda_pagos', 'ahorro_movimientos', 'fondo_movimientos', 'reglas_comercio', 'recepciones', 'movimientos', 'partidas', 'meses',
   'ingresos', 'gastos_fijos', 'deudas', 'ahorros', 'fondos', 'salarios', 'rubros', 'cuentas', 'categorias', 'ajustes_usuario', 'recordatorios', 'tasas_usuario',
 ] as const;
 export const TABLAS_ACCESO = ['sesiones', 'enlaces_clave', 'tokens_api'] as const;

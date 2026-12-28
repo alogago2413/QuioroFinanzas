@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import {
-  CalendarRange, ChartNoAxesColumn, CircleUserRound, Coins, CreditCard, HandCoins, House, Landmark, CalendarCheck, Menu, PiggyBank, Plus, ReceiptText, ShoppingBasket, ShieldCheck, Smartphone, Tags, Vault, Wallet, X, type LucideIcon,
+  CalendarRange, ChartNoAxesColumn, CircleUserRound, Coins, CreditCard, HandCoins, Handshake, House, Landmark, CalendarCheck, Menu, PiggyBank, Plus, ReceiptText, ShoppingBasket, ShieldCheck, Smartphone, Tags, Vault, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { usar } from './api.ts';
 import { EditorMovimiento } from './pages/movimiento-editor.tsx';
@@ -9,7 +9,7 @@ import type { Usuario } from './tipos.ts';
 
 const GRUPOS: [string, [string, string, LucideIcon][]][] = [
   ['', [['/', 'Resumen', House], ['/movimientos', 'Movimientos', ReceiptText], ['/tarjetas', 'Tarjetas', CreditCard], ['/plan', 'Presupuesto', CalendarRange], ['/listas', 'Listas de compras', ShoppingBasket]]],
-  ['Planificación', [['/catalogos/ingresos', 'Ingresos fijos', Wallet], ['/catalogos/gastos', 'Gastos fijos', CalendarCheck], ['/salarios', 'Salarios', HandCoins], ['/ahorros', 'Ahorros', PiggyBank], ['/guardado', 'Dinero guardado', Vault], ['/deudas', 'Deudas', Landmark], ['/reportes', 'Reportes', ChartNoAxesColumn]]],
+  ['Planificación', [['/catalogos/ingresos', 'Ingresos fijos', Wallet], ['/catalogos/gastos', 'Gastos fijos', CalendarCheck], ['/salarios', 'Salarios', HandCoins], ['/ahorros', 'Ahorros', PiggyBank], ['/guardado', 'Dinero guardado', Vault], ['/prestado', 'Dinero prestado', Handshake], ['/deudas', 'Deudas', Landmark], ['/reportes', 'Reportes', ChartNoAxesColumn]]],
   ['Configuración', [['/catalogos/categorias', 'Categorías', Tags], ['/monedas', 'Monedas', Coins], ['/iphone', 'Apple Wallet', Smartphone]]],
 ];
 export const Logo = () => (

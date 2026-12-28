@@ -9,7 +9,8 @@ import { auditar, type Entorno } from '../seguridad.ts';
 import { z } from 'zod';
 import { type Moneda } from '../../shared/dinero.ts';
 import { insertar } from '../crud.ts';
-import { actualizarTasas, actualizarTasasDespues, completarPendientes, listarTasas, tasasDe } from '../tasas.ts';
+import { actualizarTasas, actualizarTasasDespues, completarPendientes, listarTasas, tasasDe, type Lado } from '../tasas.ts';
+import { saldosPrestados } from '../prestamos.ts';
 
 export const analisis = new Hono<Entorno>();
 
@@ -29,12 +30,13 @@ const monedaParam = (v: string | undefined): Moneda => {
 analisis.put('/tasas/:moneda', async (c) => {
   const uid = c.get('usuario').id;
   const moneda = monedaParam(c.req.param('moneda'));
-  const d = await leerCuerpo(c, z.object({ automatica: f.si.default(0), colones: z.number().min(0).max(1e9).default(0) }));
-  if (d.automatica && !['USD', 'EUR'].includes(moneda)) throw new ErrorApi(422, 'Hacienda solo publica el dólar y el euro. Escriba el valor.');
-  if (!d.automatica && !d.colones) throw new ErrorApi(422, 'Escriba cuántos colones vale.');
+  const d = await leerCuerpo(c, z.object({ automatica: f.si.default(0), compra: z.number().min(0).max(1e9).default(0), venta: z.number().min(0).max(1e9).default(0) }));
+  if (d.automatica && moneda !== 'USD') throw new ErrorApi(422, 'De Hacienda solo se toma el dólar. Escriba la compra y la venta.');
+  if (!d.automatica && (!d.compra || !d.venta)) throw new ErrorApi(422, 'Escriba la compra y la venta.');
+  if (!d.automatica && d.venta < d.compra) throw new ErrorApi(422, 'La venta no puede ser menor que la compra.');
   if (d.automatica) await actualizarTasas();
-  const datos = { colones: d.automatica ? 0 : d.colones, automatica: d.automatica, fecha: hoy() };
-  const r = await db.correr('UPDATE tasas_usuario SET colones = ?, automatica = ?, fecha = ? WHERE user_id = ? AND moneda = ?', [datos.colones, datos.automatica, datos.fecha, uid, moneda]);
+  const datos = { compra: d.automatica ? 0 : d.compra, venta: d.automatica ? 0 : d.venta, automatica: d.automatica, fecha: hoy() };
+  const r = await db.correr('UPDATE tasas_usuario SET compra = ?, venta = ?, automatica = ?, fecha = ? WHERE user_id = ? AND moneda = ?', [datos.compra, datos.venta, datos.automatica, datos.fecha, uid, moneda]);
   if (!r.filas) await insertar(db, 'tasas_usuario', uid, { moneda, ...datos });
   await completarPendientes(uid);
   return c.json({ ok: true });
@@ -67,19 +69,19 @@ analisis.get('/pendientes', async (c) => c.json(await db.uno("SELECT COUNT(*) po
 analisis.get('/inicio', async (c) => {
   const uid = c.get('usuario').id;
   const mes = hoy().slice(0, 7);
-  const [datos, ahorros, fondos, deudas, revisar, tasas] = await Promise.all([
+  const [datos, ahorros, fondos, deudas, revisar, tasas, prestado] = await Promise.all([
     cargarMes(uid, mes), listarAhorros(db, uid),
     db.todos<{ moneda: Moneda; saldo: number }>(
       'SELECT x.moneda, SUM(m.monto) saldo FROM fondos x JOIN fondo_movimientos m ON m.fondo_id = x.id WHERE x.user_id = ? AND x.activo = 1 GROUP BY x.moneda', [uid]),
     db.todos<{ moneda: Moneda; saldo: number }>('SELECT moneda, SUM(saldo) saldo FROM deudas WHERE user_id = ? AND activo = 1 GROUP BY moneda', [uid]),
-    db.uno<{ n: number }>("SELECT COUNT(*) n FROM compras_wallet WHERE user_id = ? AND estado = 'pendiente'", [uid]), tasasDe(uid),
+    db.uno<{ n: number }>("SELECT COUNT(*) n FROM compras_wallet WHERE user_id = ? AND estado = 'pendiente'", [uid]), tasasDe(uid), saldosPrestados(uid),
   ]);
   actualizarTasasDespues();
-  const enColones = (filas: { moneda: string; saldo: number }[]) => filas.reduce((t, x) => t + Math.round(x.saldo * (x.moneda === 'CRC' ? 1 : tasas.find((y) => y.moneda === x.moneda)?.colones ?? 0)), 0);
+  const enColones = (filas: { moneda: string; saldo: number }[], lado: Lado) => filas.reduce((t, x) => t + Math.round(x.saldo * (x.moneda === 'CRC' ? 1 : tasas.find((y) => y.moneda === x.moneda)?.[lado] ?? 0)), 0);
   return c.json({
     mes: datos, por_aprobar: revisar?.n ?? 0,
     ahorrado: ahorros.filter((a) => a.activo).reduce((t, a) => t + a.saldo, 0),
-    guardado: enColones(fondos), debe: enColones(deudas),
+    guardado: enColones(fondos, 'compra'), debe: enColones(deudas, 'venta'), le_deben: enColones(prestado, 'compra'),
   });
 });
 

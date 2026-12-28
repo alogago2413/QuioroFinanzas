@@ -124,7 +124,7 @@ listas.post('/:id/pagar', async (c) => {
   }));
   await verificarRefs(db, uid, [['cuentas', d.cuenta_id], ['categorias', d.categoria_id]]);
   const compra = d.wallet_id ? await compraPendiente(db, uid, d.wallet_id) : null;
-  const compraCrc = compra ? await aColones(uid, compra.monto, compra.moneda) : 0;
+  const compraCrc = compra ? await aColones(uid, compra.monto, compra.moneda, 'venta') : 0;
   const pendientes = await transaccion(async (t) => {
     const l = await abierta(t, uid, id);
     const asignar = await resolverDestino(t, uid, 'gasto', d.fecha, d);

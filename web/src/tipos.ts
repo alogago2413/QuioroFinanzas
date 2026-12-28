@@ -13,5 +13,5 @@ export interface GastoFijo { id: number; nombre: string; categoria_id: number | 
 export interface Pago { id: number; fecha: string; monto: number; interes: number; capital: number; movimiento_id: number | null; nota: string }
 export interface Deuda { id: number; nombre: string; acreedor: string; moneda: Moneda; monto_inicial: number; saldo: number; tasa: number; cuota: number; dia: number; inicio: string; en_presupuesto: number; activo: number; nota: string; pagos: Pago[] }
 export interface Fondo { id: number; nombre: string; lugar: string; moneda: Moneda; color: number; activo: number; nota: string; saldo: number; movimientos: { id: number; fecha: string; monto: number; categoria_id: number | null; nota: string }[] }
-export interface Tasa { moneda: Moneda; colones: number; automatica: number; fecha: string }
+export interface Tasa { moneda: Moneda; compra: number; venta: number; automatica: number; fecha: string }
 export interface CompraWallet { id: number; tipo: 'gasto' | 'ingreso'; fecha: string; hora: string; monto: number; moneda: Moneda; cuenta_id: number | null; categoria_id: number | null; comercio: string }

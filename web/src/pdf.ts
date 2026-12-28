@@ -8,17 +8,18 @@ import { pendienteDe, type Partida } from '../../shared/presupuesto.ts';
 import { totalDe, type Articulo, type Lista } from './lista.ts';
 import type { DatosMes } from './pages/plan.tsx';
 
-const TINTA = '#12262d', SUAVE = '#5b6f77', LINEA = '#d9e2e4', PRIMARIO = '#0b7a75', FONDO = '#eef4f4', ROJO = '#b3341f';
+const TINTA = '#12262d', LINEA = '#d9e2e4';
+export const SUAVE = '#5b6f77', PRIMARIO = '#0b7a75', FONDO = '#eef4f4', ROJO = '#b3341f';
 /** La letra del documento no trae el símbolo del colón: la moneda se aclara una vez, arriba. */
 const plata = (v: number) => formatoDinero(v).replace('₡', '').replaceAll('\u202f', '\u00a0');
 const num = (v: number, extra: object = {}): TableCell => ({ text: plata(v), alignment: 'right', noWrap: true, ...extra });
-const subtitulo = (text: string): Content => ({ text, bold: true, fontSize: 12, margin: [0, 0, 0, 6] });
-const encabezados = (izquierda: string[], derecha: string[]): TableCell[] => [...izquierda.map((text) => ({ text })), ...derecha.map((text) => ({ text, alignment: 'right' as const }))].map((c) => ({ ...c, color: SUAVE, fontSize: 8.5 }));
-const LINEAS = { hLineWidth: () => 0.6, vLineWidth: () => 0, hLineColor: () => LINEA, paddingTop: () => 3.4, paddingBottom: () => 3.4 };
+export const subtitulo = (text: string): Content => ({ text, bold: true, fontSize: 12, margin: [0, 0, 0, 6] });
+export const encabezados = (izquierda: string[], derecha: string[]): TableCell[] => [...izquierda.map((text) => ({ text })), ...derecha.map((text) => ({ text, alignment: 'right' as const }))].map((c) => ({ ...c, color: SUAVE, fontSize: 8.5 }));
+export const LINEAS = { hLineWidth: () => 0.6, vLineWidth: () => 0, hLineColor: () => LINEA, paddingTop: () => 3.4, paddingBottom: () => 3.4 };
 const fechaDeHoy = () => new Date().toLocaleDateString('es-CR', { dateStyle: 'long' });
 
 /** Hoja carta con el estilo de Caudal. */
-function crear(titulo: string, bajada: string, content: Content[]): Promise<Blob> {
+export function crear(titulo: string, bajada: string, content: Content[]): Promise<Blob> {
   const url = (x: string) => new URL(x, window.location.origin).href;
   pdfMake.addFonts({ Hanken: { normal: url(normal), bold: url(negrita), italics: url(normal), bolditalics: url(negrita) } });
   const doc: TDocumentDefinitions = {

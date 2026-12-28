@@ -10,6 +10,7 @@ import { db } from './db.ts';
 import { CSP, HSTS } from './encabezados.ts';
 import { ErrorApi } from './errores.ts';
 import { correoListo } from './correo.ts';
+import { revisarCobros } from './cobros.ts';
 import { revisarRecordatorios } from './recordatorios.ts';
 import { actualizarTasas } from './tasas.ts';
 import { acceso } from './routes/acceso.ts';
@@ -21,6 +22,7 @@ import { deudas } from './routes/deudas.ts';
 import { listas } from './routes/listas.ts';
 import { meses, partidas } from './routes/meses.ts';
 import { movimientos } from './routes/movimientos.ts';
+import { prestamos } from './routes/prestamos.ts';
 import { recordatorios } from './routes/recordatorios.ts';
 import { ahorros, fondos } from './routes/reservas.ts';
 import { salarios } from './routes/salarios.ts';
@@ -52,7 +54,7 @@ export function crearApp() {
   app.get('/api/tareas/diaria', async (c) => {
     if (!config.claveTareas || !iguales(c.req.header('authorization') ?? '', `Bearer ${config.claveTareas}`)) return c.json({ error: 'No autorizado.' }, 401);
     const tasas = await actualizarTasas(true);
-    return c.json({ tasas: tasas.ok, recordatorios: correoListo() ? await revisarRecordatorios() : 0 });
+    return c.json({ tasas: tasas.ok, recordatorios: correoListo() ? await revisarRecordatorios() : 0, cobros: correoListo() ? await revisarCobros() : 0 });
   });
   app.route('/api/v1', v1); // Atajos: llave propia, sin cookies
 
@@ -73,6 +75,7 @@ export function crearApp() {
   interna.route('/movimientos', movimientos);
   interna.route('/listas', listas);
   interna.route('/deudas', deudas);
+  interna.route('/prestamos', prestamos);
   interna.route('/ahorros', ahorros);
   interna.route('/fondos', fondos);
   interna.route('/salarios', salarios);

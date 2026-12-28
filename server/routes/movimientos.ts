@@ -8,7 +8,7 @@ import { db, transaccion, type Args } from '../db.ts';
 import { camposDestino, resolverDestino, type Destino } from '../destino.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import type { Entorno } from '../seguridad.ts';
-import { aColones } from '../tasas.ts';
+import { aColones, ladoDe } from '../tasas.ts';
 import { quitarPagosDeMovimientos } from './deudas.ts';
 
 export const movimientos = new Hono<Entorno>();
@@ -75,7 +75,7 @@ async function preparar(uid: number, d: z.output<typeof esquema>, previo?: Desti
   await verificarRefs(db, uid, [['cuentas', d.cuenta_id], ['cuentas', d.cuenta_destino_id], ['categorias', d.categoria_id], ['partidas', d.partida_id]]);
   if (d.tipo === 'transferencia' && d.cuenta_id && d.cuenta_id === d.cuenta_destino_id) throw new ErrorApi(422, 'Elija dos cuentas distintas para la transferencia.');
   const { recordar: _, presupuesto: _p, ...campos } = d;
-  return { ...campos, ...await resolverDestino(db, uid, d.tipo, d.fecha, d, previo), cuenta_destino_id: d.tipo === 'transferencia' ? d.cuenta_destino_id : null, monto_crc: await aColones(uid, d.monto, d.moneda) };
+  return { ...campos, ...await resolverDestino(db, uid, d.tipo, d.fecha, d, previo), cuenta_destino_id: d.tipo === 'transferencia' ? d.cuenta_destino_id : null, monto_crc: await aColones(uid, d.monto, d.moneda, ladoDe(d.tipo)) };
 }
 
 movimientos.post('/', async (c) => {

@@ -14,7 +14,7 @@ const { traerCatalogo } = await import('../server/mes.ts');
 const { aprender, normalizar } = await import('../server/comercios.ts');
 const { calcularSalario, AJUSTES_INICIALES } = await import('../shared/planilla.ts');
 const { leerRubros } = await import('../server/routes/salarios.ts');
-const { fechaEnMes, hoy, sumarMeses, mesDe } = await import('../shared/fechas.ts');
+const { fechaEnMes, hoy, sumarDias, sumarMeses, mesDe } = await import('../shared/fechas.ts');
 
 await migrar();
 const clave = process.env.DEMO_CLAVE || randomBytes(9).toString('base64url');
@@ -32,7 +32,8 @@ const azar = (n: number) => { semilla = (semilla * 1103515245 + 12345) % 2147483
 const col = (n: number) => n * 100;
 await transaccion(async (t) => {
   await sembrarUsuario(t, uid); await sugerirCategorias(t, uid); await sugerirDeducciones(t, uid);
-  for (const moneda of ['USD', 'EUR']) await insertar(t, 'tasas_usuario', uid, { moneda, automatica: 1, fecha: hoy() });
+  await insertar(t, 'tasas_usuario', uid, { moneda: 'USD', automatica: 1, fecha: hoy() });
+  await insertar(t, 'tasas_usuario', uid, { moneda: 'EUR', compra: 528, venta: 561.5, fecha: hoy() });
   const cats = new Map((await t.todos<{ id: number; nombre: string }>('SELECT id, nombre FROM categorias WHERE user_id = ?', [uid])).map((c) => [c.nombre, c.id]));
   const c = (n: string) => cats.get(n)!;
   const cuenta = (nombre: string, tipo: string, color: number, ultimos4 = '', institucion = '', limite = 0) => insertar(t, 'cuentas', uid, { nombre, tipo, color, ultimos4, institucion, limite, dia_corte: limite ? 18 : 0, dia_pago: limite ? 3 : 0, alias_wallet: nombre, alias_norm: normalizar(nombre) });
@@ -91,5 +92,17 @@ const lista = async (nombre: string, partida_id: number | null, articulos: [stri
 };
 await lista('Súper de la quincena', cartera, [['Arroz 2 kg', 1, 2_450, 1], ['Frijoles', 2, 1_350, 1], ['Leche', 6, 890, 1], ['Huevos', 1, 3_200, 0], ['Café molido', 1, 4_100, 0], ['Jabón de lavar', 1, 0, 0]]);
 await lista('Ferretería', null, [['Bombillos', 3, 1_800, 0], ['Silicón', 1, 2_600, 0]]);
+const persona = (nombre: string, correo: string, extra = {}) => insertar(db, 'deudores', uid, { nombre, correo, ...extra });
+const prestar = async (deudor_id: number, concepto: string, monto: number, atras: number, x: Record<string, string | number>, abonos: [number, number][]) => {
+  const inicio = sumarDias(hoy(), -atras);
+  const id = await insertar(db, 'prestamos', uid, { deudor_id, concepto, monto: col(monto), inicio, plan_desde: inicio, ...x });
+  for (const [dias, pago] of abonos) await insertar(db, 'prestamo_abonos', uid, { prestamo_id: id, fecha: sumarDias(hoy(), -dias), monto: col(pago), medio: 'SINPE Móvil' });
+};
+const marta = await persona('Marta Quesada Rojas', 'marta@caudal.test', { cedula: '1-1111-1111', telefono: '8888-0000', direccion: 'Heredia, San Rafael' });
+const diego = await persona('Diego Arias Mora', '');
+await prestar(marta, 'Arreglo del carro', 300_000, 65, { forma: 'quincenal', cuota: col(40_000), primera: sumarDias(hoy(), -48), dia1: 15, dia2: 30, recordar: 1 }, [[48, 40_000], [33, 40_000]]);
+await prestar(marta, 'Equipo para el negocio', 900_000, 100, { tasa: 24, tasa_mora: 30, forma: 'mensual', cuotas: 12, dia1: Number(sumarDias(hoy(), 5).slice(8)), primera: fechaEnMes(sumarMeses(mes, -2), Number(sumarDias(hoy(), 5).slice(8))), recordar: 1 }, [[55, 95_000], [26, 86_000]]);
+await prestar(diego, 'Matrícula', 120_000, 30, {}, [[12, 25_000]]);
+await db.correr("INSERT INTO ajustes_usuario (user_id, clave, valor) VALUES (?, 'prestamista', ?)", [uid, JSON.stringify({ como_pagar: 'SINPE Móvil 8888-1234', cedula: '2-2222-2222' })]);
 console.log(`\nDemostración: demo@caudal.test o admin@caudal.test  clave: ${clave}\n`);
 await import('../server/index.ts');
