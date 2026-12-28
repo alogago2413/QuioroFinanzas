@@ -96,6 +96,7 @@ Cada persona escoge en **Mi perfil** su moneda principal: con ella empieza cada 
 - Si no sabe la tasa, basta con el saldo. Con cada pago anota en cuánto quedó la deuda y la diferencia se guarda como intereses o cargos.
 - En cada deuda escoge **cómo la paga**: por aparte (lo normal), en el presupuesto de cada mes o **rebajada del salario**.
 - Si la cuota incluye una **póliza**, anótela en su campo: es parte de lo que paga, pero no baja la deuda.
+- **Pagar más rápido**, dentro de cada deuda, muestra cuánto se adelanta y cuánto deja de pagar si abona algo aparte de la cuota, cada mes o una sola vez. El monto mensual se puede guardar como plan. El abono extraordinario baja la deuda sin contar como la cuota del mes.
 - El interés se calcula **igual todos los meses** (tasa anual entre 12) o **por los días de cada mes** (sobre 365, como la Junta de la UCR). Se escoge en cada deuda; si el recibo trae otro monto, al registrar el pago se corrige y manda ese.
 - Lo rebajado del salario sale como deducción en cada salario nuevo y con él se anota el pago. Al editar o borrar el salario, el pago se corrige solo. No entra en el presupuesto, porque el salario neto ya viene rebajado. Los salarios que ya estaban registrados no se tocan.
 - **Dinero prestado** muestra primero a las personas y, dentro de cada una, lo que le debe.
