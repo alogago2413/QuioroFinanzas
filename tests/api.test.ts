@@ -156,7 +156,7 @@ describe('plan del mes', () => {
       expect((await ana.pedir('GET', '/wallet?estado=pendiente')).datos).toHaveLength(antes);
       expect((await enviar({ monto: '', comercio: 'Súper' })).estado).toBe(422);
     });
-    it('registra la compra, crea la tarjeta y no duplica', async () => {
+    it('registra la compra sin crear la tarjeta y no duplica', async () => {
       const compra = { monto: '₡12.500,00', comercio: 'MAXI PALI 123', tarjeta: 'Visa Oro 4321' };
       const r = await enviar(compra);
       expect(r.estado).toBe(201);
@@ -164,8 +164,13 @@ describe('plan del mes', () => {
       expect((await enviar(compra)).datos.repetido).toBe(true);
       expect((await enviar({ ...compra, monto: '₡99,00', id: 'a1' })).estado).toBe(201);
       expect((await enviar({ ...compra, monto: '₡99,00', id: 'a1' })).estado).toBe(200);
-      const tarjeta = (await ana.pedir('GET', '/cuentas')).datos.find((c: Json) => c.nombre === 'Visa Oro 4321');
-      expect(tarjeta).toMatchObject({ tipo: 'credito', ultimos4: '4321' });
+      const cuentas = async () => (await ana.pedir('GET', '/cuentas')).datos as Json[];
+      expect((await cuentas()).some((c) => c.nombre.includes('4321'))).toBe(false);
+      const compras = async () => (await ana.pedir('GET', '/wallet')).datos as Json[];
+      expect((await compras())[0]).toMatchObject({ tarjeta: 'Visa Oro 4321', cuenta_id: null, moneda_indicada: 1, monto_texto: '₡99,00' });
+      // Al registrar la tarjeta con sus últimos 4 dígitos, las compras que la esperaban la encuentran.
+      const { id } = (await ana.pedir('POST', '/cuentas', { nombre: 'La dorada', tipo: 'credito', ultimos4: '4321', activo: true })).datos;
+      expect((await compras()).map((w) => w.cuenta_id)).toEqual([id, id]);
     });
     it('no cuenta hasta aprobarla; se asigna a una línea, a otro mes, como extra o a ninguno', async () => {
       const real = async () => { await recargar(); return partida('Súper').real; };
@@ -230,6 +235,87 @@ describe('plan del mes', () => {
       await jefa.pedir('PUT', `/admin/usuarios/${id}`, { estado: 'activo' });
       await ana.pedir('POST', '/acceso/entrar', { correo: 'ana@prueba.test', clave });
     });
+  });
+
+  it('Wallet en otra moneda: se ve como llegó, se corrige y se cobra en la de la tarjeta', async () => {
+    const llave = (await ana.pedir('POST', '/llaves', { nombre: 'otro' })).datos.token;
+    const enviar = async (cuerpo: Json) => (await app.request('/api/v1/transacciones', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${llave}` }, body: JSON.stringify(cuerpo) })).status;
+    await ana.pedir('PUT', '/tasas/USD', { automatica: false, compra: 500, venta: 520 });
+    const tarjeta = (await ana.pedir('POST', '/cuentas', { nombre: 'Azul', tipo: 'credito', ultimos4: '3222', saldo: 0, activo: true })).datos.id;
+    expect(await enviar({ monto: '10.00', comercio: 'Tienda USA', tarjeta: 'Mastercard 4111 1111 1111 3222' })).toBe(201);
+    const [w] = (await ana.pedir('GET', '/wallet')).datos;
+    expect(w).toMatchObject({ tarjeta: 'Mastercard 3222', cuenta_id: tarjeta, moneda: 'CRC', moneda_indicada: 0 });
+    const { id } = (await ana.pedir('POST', `/wallet/${w.id}/aprobar`, { comercio: w.comercio, cuenta_id: tarjeta, moneda: 'USD', cobrado: 5150_00, en_presupuesto: false })).datos;
+    const { movimiento } = (await ana.pedir('GET', `/movimientos/${id}`)).datos;
+    expect(movimiento).toMatchObject({ monto: 10_00, moneda: 'USD', monto_crc: 5150_00, monto_cuenta: null });
+    const saldo = async (x: number) => (await ana.pedir('GET', '/cuentas')).datos.find((c: Json) => c.id === x).saldo;
+    expect(await saldo(tarjeta)).toBe(-5150_00);
+    // La que ella misma señala queda aprendida.
+    expect(await enviar({ monto: '₡50,00', comercio: 'Kiosco Q', tarjeta: 'Tarjeta rara' })).toBe(201);
+    const rara = (await ana.pedir('GET', '/wallet')).datos.find((x: Json) => x.tarjeta === 'Tarjeta rara');
+    await ana.pedir('POST', `/wallet/${rara.id}/aprobar`, { comercio: 'Kiosco Q', cuenta_id: tarjeta, recordar_tarjeta: true, en_presupuesto: false });
+    await enviar({ monto: '₡60,00', comercio: 'Kiosco Q', tarjeta: 'tarjeta RARA' });
+    const nueva = (await ana.pedir('GET', '/wallet')).datos.find((x: Json) => x.tarjeta === 'tarjeta RARA');
+    expect(nueva.cuenta_id).toBe(tarjeta);
+    await ana.pedir('POST', `/wallet/${nueva.id}/rechazar`);
+  });
+
+  it('cuentas y tarjetas: ligadas, en otra moneda y sin números completos', async () => {
+    const crear = (d: Json) => ana.pedir('POST', '/cuentas', { activo: true, ...d });
+    const saldo = async (x: number) => (await ana.pedir('GET', '/cuentas')).datos.find((c: Json) => c.id === x).saldo;
+    const mover = (d: Json) => ana.pedir('POST', '/movimientos', { fecha: hoy(), en_presupuesto: false, ...d });
+    expect((await crear({ nombre: 'Visa 4111 1111 1111 1111', tipo: 'credito' })).estado).toBe(422);
+    expect((await crear({ nombre: 'Larga', tipo: 'credito', ultimos4: '12345' })).estado).toBe(422);
+    const banco = (await crear({ nombre: 'Ahorros', tipo: 'cuenta', saldo: 1000_00 })).datos.id;
+    const debito = (await crear({ nombre: 'Débito', tipo: 'debito', banco_id: banco, saldo: 5_00 })).datos.id;
+    const credito = (await crear({ nombre: 'Crédito', tipo: 'credito', banco_id: banco, saldo: 0 })).datos.id;
+    expect((await crear({ nombre: 'Mal ligada', tipo: 'debito', banco_id: credito })).estado).toBe(422);
+    expect((await eva2.pedir('POST', '/cuentas', { nombre: 'Ajena', tipo: 'debito', banco_id: banco, activo: true })).estado).toBe(422);
+    expect(await saldo(debito)).toBeNull(); // usa el de la cuenta
+    expect((await ana.pedir('PUT', `/cuentas/${debito}/saldo`, { saldo: 1 })).estado).toBe(409);
+    await mover({ tipo: 'gasto', monto: 100_00, cuenta_id: debito });
+    await mover({ tipo: 'gasto', monto: 200_00, cuenta_id: credito });
+    expect([await saldo(banco), await saldo(credito)]).toEqual([900_00, -200_00]);
+    expect((await ana.pedir('GET', `/movimientos?cuenta=${banco}`)).datos).toMatchObject({ cantidad: 1, entro: 0, salio: 100_00 });
+    expect((await ana.pedir('DELETE', `/cuentas/${banco}`)).estado).toBe(409);
+    // Cuenta en dólares: cada lado en su moneda.
+    const dolares = (await crear({ nombre: 'Dólares', tipo: 'cuenta', moneda: 'USD', saldo: 100_00 })).datos.id;
+    await mover({ tipo: 'gasto', monto: 5000_00, moneda: 'CRC', cuenta_id: dolares }); // a 500 la compra: 10 dólares
+    expect(await saldo(dolares)).toBe(90_00);
+    await mover({ tipo: 'transferencia', monto: 20_00, moneda: 'USD', cuenta_id: dolares, cuenta_destino_id: banco, recibido: 10100_00 });
+    expect([await saldo(dolares), await saldo(banco)]).toEqual([70_00, 11000_00]);
+    expect((await ana.pedir('DELETE', '/tasas/USD')).estado).toBe(409);
+    expect((await ana.pedir('PUT', `/cuentas/${dolares}`, { nombre: 'Dólares', tipo: 'cuenta', moneda: 'CRC', activo: true })).estado).toBe(409);
+  });
+
+  it('deudas sin saber la tasa: manda el saldo que la persona ve', async () => {
+    const { id } = (await ana.pedir('POST', '/deudas', { nombre: 'Refrigeradora', acreedor: 'Tienda', saldo: 100_00, cuota: 20_00, dia: 5, inicio: hoy(), tasa_sabida: false, tasa: 30, en_presupuesto: false, activo: true })).datos;
+    const ver = async () => (await ana.pedir('GET', '/deudas')).datos.find((d: Json) => d.id === id);
+    expect(await ver()).toMatchObject({ monto_inicial: 100_00, tasa: 0, tasa_sabida: 0 });
+    const pagar = (d: Json) => ana.pedir('POST', `/deudas/${id}/pagos`, { fecha: hoy(), monto: 20_00, ...d });
+    expect((await pagar({ queda: 85_00 })).estado).toBe(201);
+    let d = await ver();
+    expect([d.saldo, d.pagos[0].capital, d.pagos[0].interes]).toEqual([85_00, 15_00, 5_00]);
+    expect((await pagar({ queda: 10_00 })).estado).toBe(422);
+    expect((await ana.pedir('PATCH', `/deudas/${id}`, { saldo: 80_00 })).estado).toBe(200);
+    expect((await ana.pedir('PATCH', `/deudas/${id}`, { en_presupuesto: true })).estado).toBe(200);
+    expect((await ana.pedir('PATCH', `/deudas/${id}`, { nombre: 'x' })).estado).toBe(422);
+    expect((await eva2.pedir('PATCH', `/deudas/${id}`, { saldo: 1 })).estado).toBe(404);
+    await ana.pedir('DELETE', `/deudas/pagos/${d.pagos[0].id}`);
+    d = await ver();
+    expect([d.saldo, d.en_presupuesto]).toEqual([95_00, 1]);
+    expect((await ana.pedir('POST', '/deudas', { nombre: 'Nada', saldo: 0, cuota: 0, dia: 1, inicio: hoy(), en_presupuesto: false, activo: true })).estado).toBe(422);
+    await ana.pedir('DELETE', `/deudas/${id}`);
+  });
+
+  it('perfil: datos personales y moneda principal, cada quien los suyos', async () => {
+    const datos = { nombre: 'Ana', cedula: '1-1111-1111', trabajo: 'Oficina', como_pagar: 'SINPE' };
+    expect((await ana.pedir('PUT', '/perfil', datos)).estado).toBe(200);
+    expect((await ana.pedir('GET', '/perfil')).datos).toMatchObject({ cedula: '1-1111-1111', trabajo: 'Oficina', moneda: 'CRC' });
+    expect((await ana.pedir('PUT', '/perfil/moneda', { moneda: 'JPY' })).estado).toBe(422);
+    expect((await ana.pedir('PUT', '/perfil/moneda', { moneda: 'USD' })).estado).toBe(200);
+    expect((await eva2.pedir('GET', '/perfil')).datos).toMatchObject({ cedula: '', moneda: 'CRC' });
+    await ana.pedir('PUT', '/perfil/moneda', { moneda: 'CRC' });
   });
 
   it('nadie ve ni toca los datos de otra persona', async () => {
@@ -530,7 +616,7 @@ describe('dinero prestado', () => {
     expect((await prestar(plan)).estado).toBe(422); // falta el correo de la persona
     expect((await eva2.pedir('PUT', `/prestamos/deudores/${persona}`, { nombre: 'Rosa Vega', correo: 'no-es-correo' })).estado).toBe(422);
     expect((await eva2.pedir('PUT', `/prestamos/deudores/${persona}`, { nombre: 'Rosa Vega', correo: 'rosa@prueba.test' })).estado).toBe(200);
-    await eva2.pedir('PUT', '/prestamos/prestamista', { como_pagar: 'SINPE 8888-0000' });
+    await eva2.pedir('PUT', '/perfil', { nombre: 'Otra', como_pagar: 'SINPE 8888-0000' });
     const { id } = (await prestar(plan)).datos;
     const otro = (await prestar({ ...plan, concepto: 'Celular', monto: 40_000_00, recordar: false })).datos.id;
     await correr('2031-01-26');
