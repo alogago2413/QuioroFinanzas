@@ -298,7 +298,7 @@ describe('plan del mes', () => {
     expect([d.saldo, d.pagos[0].capital, d.pagos[0].interes]).toEqual([85_00, 15_00, 5_00]);
     expect((await pagar({ queda: 10_00 })).estado).toBe(422);
     expect((await ana.pedir('PATCH', `/deudas/${id}`, { saldo: 80_00 })).estado).toBe(200);
-    expect((await ana.pedir('PATCH', `/deudas/${id}`, { en_presupuesto: true })).estado).toBe(200);
+    expect((await ana.pedir('PATCH', `/deudas/${id}`, { forma: 'presupuesto' })).estado).toBe(200);
     expect((await ana.pedir('PATCH', `/deudas/${id}`, { nombre: 'x' })).estado).toBe(422);
     expect((await eva2.pedir('PATCH', `/deudas/${id}`, { saldo: 1 })).estado).toBe(404);
     await ana.pedir('DELETE', `/deudas/pagos/${d.pagos[0].id}`);
@@ -306,6 +306,78 @@ describe('plan del mes', () => {
     expect([d.saldo, d.en_presupuesto]).toEqual([95_00, 1]);
     expect((await ana.pedir('POST', '/deudas', { nombre: 'Nada', saldo: 0, cuota: 0, dia: 1, inicio: hoy(), en_presupuesto: false, activo: true })).estado).toBe(422);
     await ana.pedir('DELETE', `/deudas/${id}`);
+  });
+
+  it('préstamos de planilla: cada salario los rebaja y anota el pago una sola vez', async () => {
+    const [anio, m] = sumarMeses(mes, -3).split('-').map(Number);
+    const { id } = (await ana.pedir('POST', '/deudas', { nombre: 'Personal', acreedor: 'Junta', saldo: 500_000_00, cuota: 50_000_00, dia: 28, inicio: `${sumarMeses(mes, -6)}-01`, tasa_sabida: true, tasa: 12, en_presupuesto: true, en_planilla: true, activo: true })).datos;
+    const ver = async () => (await ana.pedir('GET', '/deudas')).datos.find((d: Json) => d.id === id);
+    expect(await ver()).toMatchObject({ en_planilla: 1, en_presupuesto: 0 }); // nunca se cuenta dos veces
+    expect((await ana.pedir('GET', '/salarios')).datos.deudas.map((d: Json) => d.id)).toEqual([id]);
+    const cuerpo = (valor: number, activo = true, dia = 28) => ({ anio, mes: m, fecha_pago: `${sumarMeses(mes, -3)}-${dia}`, entrada: { base: 800_000, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {}, deudas: [{ id, activo, valor }] } });
+    const salario = (await ana.pedir('POST', '/salarios', cuerpo(50_000))).datos.id;
+    const colilla = async () => (await ana.pedir('GET', '/salarios')).datos.salarios.find((s: Json) => s.id === salario);
+    const con = await colilla();
+    expect(con.voluntarias).toBe(50_000_00);
+    expect(con.bruto - con.de_ley - con.voluntarias).toBe(con.neto);
+    expect(con.componentes.find((c: Json) => c.deuda_id === id)).toMatchObject({ nombre: 'Personal, Junta', monto: 50_000 });
+    let d = await ver();
+    expect([d.saldo, d.pagos.length, d.pagos[0].interes]).toEqual([455_000_00, 1, 5_000_00]);
+    // Guardarlo igual no repite el pago; el pago no se borra desde la deuda.
+    expect((await ana.pedir('PUT', `/salarios/${salario}`, cuerpo(50_000))).estado).toBe(200);
+    expect((await ver()).saldo).toBe(455_000_00);
+    expect((await ana.pedir('DELETE', `/deudas/pagos/${d.pagos[0].id}`)).estado).toBe(409);
+    expect((await ana.pedir('PUT', `/salarios/${salario}`, cuerpo(60_000))).estado).toBe(200);
+    d = await ver();
+    expect([d.saldo, d.pagos.length]).toEqual([445_000_00, 1]);
+    // Nadie rebaja una deuda ajena y un error no deja nada a medias.
+    expect((await eva2.pedir('POST', '/salarios', cuerpo(1))).estado).toBe(422);
+    expect((await eva2.pedir('GET', '/salarios')).datos.salarios).toEqual([]);
+    expect((await ana.pedir('PUT', `/salarios/${salario}`, cuerpo(60_000, false))).estado).toBe(200);
+    d = await ver();
+    expect([d.saldo, d.pagos.length]).toEqual([500_000_00, 0]);
+    await ana.pedir('PUT', `/salarios/${salario}`, cuerpo(50_000));
+    expect((await ana.pedir('DELETE', `/salarios/${salario}`)).estado).toBe(200);
+    expect((await ver()).saldo).toBe(500_000_00);
+    // En el presupuesto entra; al pasarla a planilla sale si no se ha pagado.
+    await ana.pedir('PATCH', `/deudas/${id}`, { forma: 'presupuesto' });
+    await ana.pedir('POST', `/meses/${mes}/catalogo`);
+    const enMes = async () => (await ana.pedir('GET', `/meses/${mes}`)).datos.partidas.filter((p: Json) => p.tipo === 'deuda' && p.ref_id === id).length;
+    expect(await enMes()).toBe(1);
+    expect((await ana.pedir('PATCH', `/deudas/${id}`, { forma: 'planilla' })).estado).toBe(200);
+    expect(await enMes()).toBe(0);
+    expect((await ana.pedir('DELETE', `/deudas/${id}`)).estado).toBe(200);
+  });
+
+  it('perfil: colones solo si los pide y el recorrido una sola vez', async () => {
+    expect((await eva2.pedir('GET', '/perfil')).datos.colones).toBe(true);
+    await eva2.pedir('PUT', '/tasas/USD', { compra: 500, venta: 510 });
+    await eva2.pedir('PUT', '/perfil/moneda', { moneda: 'USD' });
+    expect((await eva2.pedir('GET', '/perfil')).datos.colones).toBe(false);
+    await eva2.pedir('PUT', '/perfil/colones', { usar: true });
+    expect((await eva2.pedir('GET', '/perfil')).datos.colones).toBe(true);
+    await eva2.pedir('PUT', '/perfil/colones', { usar: false });
+    await eva2.pedir('PUT', '/perfil/moneda', { moneda: 'CRC' });
+    await eva2.pedir('DELETE', '/tasas/USD');
+    expect((await eva2.pedir('GET', '/pendientes')).datos.recorrido).toBe(true);
+    expect((await eva2.pedir('PUT', '/perfil/recorrido')).estado).toBe(200);
+    expect((await eva2.pedir('GET', '/pendientes')).datos.recorrido).toBe(false);
+    expect((await ana.pedir('GET', '/pendientes')).datos.recorrido).toBe(true);
+  });
+
+  it('avisos del inicio: deuda sin pago, ahorro atrasado y préstamo sin abonos', async () => {
+    const previo = sumarMeses(mes, -2);
+    const deuda = (await ana.pedir('POST', '/deudas', { nombre: 'Tele', acreedor: '', saldo: 100_00, cuota: 1_00, dia: 1, inicio: `${previo}-01`, tasa_sabida: true, tasa: 60, en_presupuesto: false, activo: true })).datos.id;
+    const deudor = (await ana.pedir('POST', '/prestamos/deudores', { nombre: 'Beto' })).datos.id;
+    const prestamo = (await ana.pedir('POST', '/prestamos', { deudor_id: deudor, concepto: 'Moto', monto: 100_00, inicio: sumarDias(hoy(), -70) })).datos.id;
+    const ahorro = (await ana.pedir('POST', '/ahorros', { nombre: 'Marchamo', meta: 0, cuota: 10_00, frecuencia: 'mensual', dia1: 1, dia2: 28, inicio: `${previo}-01`, fin: `${mes}-28`, activo: true })).datos.id;
+    const avisos = async (p = ana) => (await p.pedir('GET', '/inicio')).datos.avisos as Json[];
+    const claves = (await avisos()).map((a) => a.clave);
+    expect(claves).toEqual(expect.arrayContaining([`interes:${deuda}`, `cobro:${prestamo}`, `ahorro:${ahorro}`]));
+    if (hoy().slice(8) !== '01') expect(claves).toContain(`deuda:${deuda}`);
+    expect((await avisos(eva2)).some((a) => a.clave.endsWith(`:${deuda}`))).toBe(false);
+    for (const ruta of [`/prestamos/${prestamo}`, `/prestamos/deudores/${deudor}`, `/ahorros/${ahorro}`]) expect((await ana.pedir('DELETE', ruta)).estado, ruta).toBe(200);
+    await ana.pedir('DELETE', `/deudas/${deuda}`);
   });
 
   it('perfil: datos personales y moneda principal, cada quien los suyos', async () => {
@@ -316,6 +388,26 @@ describe('plan del mes', () => {
     expect((await ana.pedir('PUT', '/perfil/moneda', { moneda: 'USD' })).estado).toBe(200);
     expect((await eva2.pedir('GET', '/perfil')).datos).toMatchObject({ cedula: '', moneda: 'CRC' });
     await ana.pedir('PUT', '/perfil/moneda', { moneda: 'CRC' });
+  });
+
+  it('listas: por mes y con el lugar de cada compra', async () => {
+    const otro = sumarMeses(mes, -1);
+    const id = (await ana.pedir('POST', '/listas', { nombre: 'Feria', lugar: 'Súper', periodo: otro })).datos.id;
+    const art = async (nombre: string, precio: number, lugar = '') => (await ana.pedir('POST', `/listas/${id}/articulos`, { nombre, precio, en_canasto: true, lugar })).datos.id;
+    await art('Pan', 1000_00); const tomate = await art('Tomate', 500_00, 'Feria');
+    expect((await ana.pedir('POST', `/listas/${id}/pagar`, { monto: 1600_00, fecha: hoy(), en_presupuesto: false })).estado).toBe(200);
+    const lugares = async () => (await ana.pedir('GET', `/listas/lugares?mes=${otro}`)).datos;
+    expect((await lugares()).lugares).toEqual([{ lugar: 'Súper', total: 1100_00 }, { lugar: 'Feria', total: 500_00 }]);
+    // Después de pagar solo se corrige el lugar.
+    expect((await ana.pedir('PATCH', `/listas/${id}/articulos/${tomate}`, { lugar: '' })).estado).toBe(200);
+    expect((await ana.pedir('PATCH', `/listas/${id}`, { lugar: 'Mercado' })).estado).toBe(200);
+    expect(await lugares()).toMatchObject({ lugares: [{ lugar: 'Mercado', total: 1600_00 }], usados: ['Mercado'] });
+    expect((await ana.pedir('PATCH', `/listas/${id}`, { nombre: 'x' })).estado).toBe(422);
+    expect((await eva2.pedir('PATCH', `/listas/${id}`, { lugar: 'x' })).estado).toBe(404);
+    expect((await eva2.pedir('PATCH', `/listas/${id}/articulos/${tomate}`, { lugar: 'x' })).estado).toBe(404);
+    expect((await eva2.pedir('GET', `/listas/lugares?mes=${otro}`)).datos).toEqual({ lugares: [], usados: [] });
+    await ana.pedir('POST', `/listas/${id}/abrir`);
+    await ana.pedir('DELETE', `/listas/${id}`);
   });
 
   it('nadie ve ni toca los datos de otra persona', async () => {

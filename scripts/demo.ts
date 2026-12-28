@@ -50,7 +50,7 @@ await transaccion(async (t) => {
   await gasto('Alquiler', 'Casa', 265_000, 2); await gasto('Electricidad', 'Recibos', 24_000, 12); await gasto('Agua', 'Recibos', 9_500, 16); await gasto('Internet y celular', 'Recibos', 38_000, 27);
   await gasto('Música y series', 'Suscripciones', 11_200, 8); await gasto('Supermercado', 'Supermercado', 150_000, 1, 1); await gasto('Gasolina y buses', 'Transporte', 60_000, 1, 1); await gasto('Comer fuera', 'Comer fuera', 45_000, 1, 1);
   await insertar(t, 'deudas', uid, { nombre: 'Préstamo del carro', acreedor: 'Cooperativa Ejemplo', monto_inicial: col(4_500_000), saldo: col(2_870_000), tasa: 11.5, cuota: col(98_500), dia: 20, inicio: `${sumarMeses(mes, -22)}-20` });
-  await insertar(t, 'deudas', uid, { nombre: 'Préstamo personal', acreedor: 'Cooperativa Ejemplo', monto_inicial: col(1_200_000), saldo: col(640_000), tasa: 14, cuota: col(42_000), dia: 30, inicio: `${sumarMeses(mes, -14)}-30`, en_presupuesto: 0 });
+  await insertar(t, 'deudas', uid, { nombre: 'Préstamo personal', acreedor: 'Cooperativa Ejemplo', monto_inicial: col(1_200_000), saldo: col(640_000), tasa: 14, cuota: col(42_000), dia: 30, inicio: `${sumarMeses(mes, -14)}-28`, en_presupuesto: 0, en_planilla: 1 });
   await insertar(t, 'deudas', uid, { nombre: 'Refrigeradora', acreedor: 'Tienda Muestra', monto_inicial: col(380_000), saldo: col(265_000), tasa_sabida: 0, cuota: col(24_500), dia: 8, inicio: `${sumarMeses(mes, -5)}-08`, en_presupuesto: 0 });
   await insertar(t, 'ahorros', uid, { nombre: 'Viaje a Monteverde', meta: col(480_000), cuota: col(20_000), frecuencia: 'quincenal', dia1: 15, dia2: 30, inicio: `${sumarMeses(mes, -7)}-01`, fin: `${sumarMeses(mes, 4)}-28`, color: 3 });
   await insertar(t, 'ahorros', uid, { nombre: 'Marchamo', meta: col(180_000), cuota: col(15_000), frecuencia: 'mensual', dia1: 16, dia2: 28, inicio: `${sumarMeses(mes, -6)}-01`, fin: `${sumarMeses(mes, 5)}-28`, color: 2 });
@@ -88,16 +88,18 @@ for (const [nombre, saldo] of [['Visa Azul', -412_300], ['Mastercard Viajes', -1
 const rubros = await leerRubros(uid);
 for (let atras = 7; atras >= 0; atras -= 1) {
   const m = sumarMeses(mes, -atras);
+  if (atras === 0) continue; // el del mes queda por registrar
   const entrada = { base: 1_090_000, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {} };
   const r = calcularSalario(entrada, rubros, AJUSTES_INICIALES);
   await insertar(db, 'salarios', uid, { anio: Number(m.slice(0, 4)), mes: Number(m.slice(5)), fecha_pago: fechaEnMes(m, 30), bruto: col(r.bruto), de_ley: Math.round(r.de_ley * 100), voluntarias: 0, renta: Math.round(r.renta * 100), neto: Math.round(r.neto * 100), primera: Math.round(r.primera * 100), segunda: Math.round(r.neto * 100) - Math.round(r.primera * 100), componentes: JSON.stringify(r.componentes), entrada: JSON.stringify(entrada) });
 }
 const cartera = (await db.uno<{ id: number }>("SELECT id FROM partidas WHERE user_id = ? AND mes = ? AND nombre = 'Supermercado'", [uid, mes]))!.id;
-const lista = async (nombre: string, partida_id: number | null, articulos: [string, number, number, number][]) => {
-  const id = await insertar(db, 'listas', uid, { nombre, partida_id, mes: partida_id ? mes : '', creada: hoy() });
-  for (const [n, cantidad, precio, en_canasto] of articulos) await insertar(db, 'lista_articulos', uid, { lista_id: id, nombre: n, cantidad, precio: col(precio), en_canasto });
+const lista = async (nombre: string, partida_id: number | null, articulos: [string, number, number, number, string?][], x: Record<string, string | number> = {}) => {
+  const id = await insertar(db, 'listas', uid, { nombre, partida_id, mes: partida_id ? mes : '', periodo: mes, creada: hoy(), ...x });
+  for (const [n, cantidad, precio, en_canasto, lugar] of articulos) await insertar(db, 'lista_articulos', uid, { lista_id: id, nombre: n, cantidad, precio: col(precio), en_canasto, lugar: lugar ?? '' });
 };
-await lista('Súper de la quincena', cartera, [['Arroz 2 kg', 1, 2_450, 1], ['Frijoles', 2, 1_350, 1], ['Leche', 6, 890, 1], ['Huevos', 1, 3_200, 0], ['Café molido', 1, 4_100, 0], ['Jabón de lavar', 1, 0, 0]]);
+await lista('Súper de la quincena', cartera, [['Arroz 2 kg', 1, 2_450, 1], ['Frijoles', 2, 1_350, 1], ['Leche', 6, 890, 1], ['Huevos', 1, 3_200, 0], ['Café molido', 1, 4_100, 0], ['Jabón de lavar', 1, 0, 0]], { lugar: 'Súper La Colina' });
+await lista('Súper de inicio de mes', null, [['Arroz 2 kg', 2, 2_390, 1], ['Café molido', 1, 3_950, 1], ['Aguacates', 1.5, 1_800, 1, 'Feria del agricultor'], ['Culantro', 2, 300, 1, 'Feria del agricultor'], ['Mantequilla', 1, 0, 0]], { lugar: 'Súper La Colina', cerrada: `${mes}-01`, total: col(12_100) });
 await lista('Ferretería', null, [['Bombillos', 3, 1_800, 0], ['Silicón', 1, 2_600, 0]]);
 const persona = (nombre: string, correo: string, extra = {}) => insertar(db, 'deudores', uid, { nombre, correo, ...extra });
 const prestar = async (deudor_id: number, concepto: string, monto: number, atras: number, x: Record<string, string | number>, abonos: [number, number, number?][]) => {
