@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hoy, sumarMeses } from '../shared/fechas.ts';
+import { hoy, sumarDias, sumarMeses } from '../shared/fechas.ts';
 
 process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'caudal-')), 'prueba.db')}`;
 const { crearApp } = await import('../server/app.ts');
@@ -141,6 +141,13 @@ describe('plan del mes', () => {
       expect((await enviar({ monto: '1' }, 'cau_mala')).estado).toBe(401);
       llave = (await ana.pedir('POST', '/llaves', { nombre: 'iPhone' })).datos.token;
       expect(JSON.stringify((await ana.pedir('GET', '/llaves')).datos)).not.toContain(llave);
+    });
+    it('un atajo ejecutado a mano llega vacío: se anota como prueba y no crea una compra', async () => {
+      const antes = (await ana.pedir('GET', '/wallet?estado=pendiente')).datos.length;
+      const r = await enviar({ monto: '', comercio: '', tarjeta: null });
+      expect([r.estado, r.datos.ok]).toEqual([200, true]);
+      expect((await ana.pedir('GET', '/wallet?estado=pendiente')).datos).toHaveLength(antes);
+      expect((await enviar({ monto: '', comercio: 'Súper' })).estado).toBe(422);
     });
     it('registra la compra, crea la tarjeta y no duplica', async () => {
       const compra = { monto: '₡12.500,00', comercio: 'MAXI PALI 123', tarjeta: 'Visa Oro 4321' };
@@ -437,14 +444,19 @@ describe('administración y monedas', () => {
     const crc = async (id: number) => (await eva2.pedir('GET', `/movimientos/${id}`)).datos.movimiento.monto_crc;
     const antes = await anotar('MXN');
     expect(await crc(antes)).toBe(0);
-    expect((await eva2.pedir('PUT', '/tasas/MXN', { colones: 25.5 })).estado).toBe(200);
+    expect((await eva2.pedir('PUT', '/tasas/MXN', { compra: 24, venta: 25.5 })).estado).toBe(200);
     expect(await crc(antes)).toBe(25500); // se completa solo
-    await eva2.pedir('PUT', '/tasas/MXN', { colones: 30 });
+    await eva2.pedir('PUT', '/tasas/MXN', { compra: 28, venta: 30 });
     expect(await crc(antes)).toBe(25500); // lo ya convertido no cambia
-    expect(await crc(await anotar('MXN'))).toBe(30000);
+    expect(await crc(await anotar('MXN'))).toBe(30000); // un gasto usa la venta
+    const ingreso = (await eva2.pedir('POST', '/movimientos', { tipo: 'ingreso', fecha: hoy(), monto: 1000, moneda: 'MXN' })).datos.id;
+    expect(await crc(ingreso)).toBe(28000); // un ingreso, la compra
+    expect((await eva2.pedir('PUT', '/tasas/MXN', { compra: 30, venta: 28 })).estado).toBe(422);
+    expect((await eva2.pedir('PUT', '/tasas/MXN', { compra: 30 })).estado).toBe(422);
+    expect((await eva2.pedir('PUT', '/tasas/EUR', { automatica: true })).estado).toBe(422); // de Hacienda, solo el dólar
     expect((await eva2.pedir('PUT', '/tasas/MXN', { automatica: true })).estado).toBe(422);
-    expect((await eva2.pedir('PUT', '/tasas/CRC', { colones: 1 })).estado).toBe(422);
-    expect((await eva2.pedir('PUT', '/tasas/XXX', { colones: 1 })).estado).toBe(422);
+    expect((await eva2.pedir('PUT', '/tasas/CRC', { compra: 1, venta: 1 })).estado).toBe(422);
+    expect((await eva2.pedir('PUT', '/tasas/XXX', { compra: 1, venta: 1 })).estado).toBe(422);
     expect((await eva2.pedir('DELETE', '/tasas/MXN')).estado).toBe(200);
     expect((await eva2.pedir('GET', '/tasas')).datos).toEqual([]);
   });
@@ -461,5 +473,84 @@ describe('administración y monedas', () => {
     expect((await eva2.pedir('POST', `/listas/${id}/pagar`, { monto: 100000, fecha: hoy(), en_presupuesto: false })).estado).toBe(200);
     const m = (await eva2.pedir('GET', '/movimientos')).datos.filas.find((x: Json) => x.comercio === 'Feria');
     expect(m).toMatchObject({ en_presupuesto: 0, partida_id: null });
+  });
+});
+
+describe('dinero prestado', () => {
+  const ayer = sumarDias(hoy(), -1);
+  let persona = 0;
+  const prestar = (x: Json) => eva2.pedir('POST', '/prestamos', { deudor_id: persona, concepto: 'Moto', monto: 100_000_00, inicio: ayer, ...x });
+  const ver = async (id: number) => (await eva2.pedir('GET', '/prestamos')).datos.prestamos.find((p: Json) => p.id === id);
+  it('sin tasa no genera intereses, y los abonos no pasan de lo que debe', async () => {
+    persona = (await eva2.pedir('POST', '/prestamos/deudores', { nombre: 'Rosa Vega' })).datos.id;
+    const { id } = (await prestar({ tasa: 0, tasa_mora: 40 })).datos;
+    expect((await ver(id)).tasa_mora).toBe(0);
+    const a = await eva2.pedir('POST', `/prestamos/${id}/abonos`, { fecha: hoy(), monto: 30_000_00, medio: 'SINPE Móvil' });
+    expect(a.estado).toBe(201);
+    expect((await eva2.pedir('POST', `/prestamos/${id}/abonos`, { fecha: hoy(), monto: 70_000_01 })).estado).toBe(422);
+    expect((await eva2.pedir('POST', `/prestamos/${id}/abonos`, { fecha: sumarDias(hoy(), 1), monto: 1 })).estado).toBe(422);
+    expect((await eva2.pedir('PUT', `/prestamos/abonos/${a.datos.id}`, { fecha: hoy(), monto: 100_000_01 })).estado).toBe(422);
+    expect((await ver(id)).abonos[0].medio).toBe('SINPE Móvil');
+    expect((await eva2.pedir('POST', `/prestamos/abonos/${a.datos.id}/correo`, { pdf: 'PGh0bWw+' })).estado).toBe(422);
+    expect((await ver(id)).estado).toMatchObject({ total: 70_000_00, interes: 0, mora: 0, abonado: 30_000_00 });
+    expect((await eva2.pedir('GET', '/inicio')).datos.le_deben).toBe(70_000_00);
+    expect((await eva2.pedir('PUT', `/prestamos/${id}`, { deudor_id: persona, concepto: 'Moto', monto: 20_000_00, inicio: ayer })).estado).toBe(422);
+    expect((await eva2.pedir('DELETE', `/prestamos/deudores/${persona}`)).estado).toBe(409);
+    expect((await eva2.pedir('DELETE', `/prestamos/abonos/${a.datos.id}`)).estado).toBe(200);
+    expect((await ver(id)).estado.total).toBe(100_000_00);
+    expect((await eva2.pedir('DELETE', `/prestamos/${id}`)).estado).toBe(200);
+  });
+  it('nadie ve ni toca lo prestado por otra persona', async () => {
+    const { id } = (await prestar({})).datos;
+    const ajena = new Persona();
+    expect((await ajena.pedir('POST', '/acceso/entrar', { correo: 'eva@prueba.test', clave })).estado).toBe(200);
+    expect((await ajena.pedir('GET', '/prestamos')).datos).toMatchObject({ deudores: [], prestamos: [], correos: [] });
+    expect((await ajena.pedir('POST', '/prestamos', { deudor_id: persona, concepto: 'X', monto: 1, inicio: ayer })).estado).toBe(422);
+    for (const [m, r, d] of [['PUT', `/prestamos/${id}`, { deudor_id: persona, concepto: 'X', monto: 1, inicio: ayer }], ['POST', `/prestamos/${id}/abonos`, { fecha: hoy(), monto: 1 }], ['DELETE', `/prestamos/${id}`, undefined],
+      ['PUT', `/prestamos/deudores/${persona}`, { nombre: 'X' }], ['POST', `/prestamos/deudores/${persona}/correo`, { tipo: 'estado', mensaje: '', enviar: false }]] as const) expect((await ajena.pedir(m, r, d)).estado, r).toBeGreaterThanOrEqual(404);
+    expect((await jefa.pedir('GET', '/prestamos')).estado).toBe(403);
+    expect((await ver(id)).monto).toBe(100_000_00);
+    await eva2.pedir('DELETE', `/prestamos/${id}`);
+  });
+  it('recuerda el pago a quien debe, según su forma de pago', async () => {
+    const { revisarCobros } = await import('../server/cobros.ts');
+    const correos: Json[] = [];
+    const correr = (dia: string, hora = '15:00') => revisarCobros(async (c) => { correos.push(c); }, new Date(`${dia}T${hora}:00Z`));
+    const plan = { forma: 'mensual', cuota: 40_000_00, dia1: 30, plan_desde: '2031-01-01', primera: '2031-01-30', dias_aviso: 3, insistir: 7, recordar: true, concepto: 'Moto <img>' };
+    expect((await prestar(plan)).estado).toBe(422); // falta el correo de la persona
+    expect((await eva2.pedir('PUT', `/prestamos/deudores/${persona}`, { nombre: 'Rosa Vega', correo: 'no-es-correo' })).estado).toBe(422);
+    expect((await eva2.pedir('PUT', `/prestamos/deudores/${persona}`, { nombre: 'Rosa Vega', correo: 'rosa@prueba.test' })).estado).toBe(200);
+    await eva2.pedir('PUT', '/prestamos/prestamista', { como_pagar: 'SINPE 8888-0000' });
+    const { id } = (await prestar(plan)).datos;
+    const otro = (await prestar({ ...plan, concepto: 'Celular', monto: 40_000_00, recordar: false })).datos.id;
+    await correr('2031-01-26');
+    await correr('2031-01-27', '10:00'); // 4 a. m. en Costa Rica
+    expect(correos).toHaveLength(0);
+    await correr('2031-01-27'); await correr('2031-01-28');
+    expect(correos).toHaveLength(1);
+    expect(correos[0]).toMatchObject({ para: 'rosa@prueba.test', de: 'Otra (Caudal)', responder: 'nueva@prueba.test' });
+    expect(correos[0].texto).toContain('40\u202f000');
+    expect(correos[0].texto).toContain('SINPE 8888-0000');
+    expect(correos[0].texto).not.toMatch(/inter[eé]s|Celular/i);
+    expect(correos[0].html).not.toContain('<img>');
+    await correr('2031-01-30'); await correr('2031-01-30', '20:00'); await correr('2031-02-02');
+    expect(correos).toHaveLength(2);
+    expect(correos[1].asunto).toContain('vence hoy');
+    await correr('2031-02-06'); await correr('2031-02-08');
+    expect(correos).toHaveLength(3); // insiste a la semana de atraso
+    expect(correos[2].texto).toContain('atrasado');
+    expect((await eva2.pedir('GET', '/prestamos')).datos.correos).toHaveLength(3);
+    // Un fallo no lo da por enviado; una persona inactiva no recibe nada.
+    await revisarCobros(async () => { throw new Error('caído'); }, new Date('2031-02-13T15:00:00Z'));
+    await correr('2031-02-13');
+    expect(correos).toHaveLength(4);
+    await eva2.pedir('PUT', `/prestamos/deudores/${persona}`, { nombre: 'Rosa Vega', correo: 'rosa@prueba.test', activo: false });
+    await correr('2031-02-27');
+    expect(correos).toHaveLength(4);
+    const vista = await eva2.pedir('POST', `/prestamos/deudores/${persona}/correo`, { tipo: 'estado', mensaje: 'Gracias', enviar: false });
+    expect(vista.datos.texto).toContain('Celular');
+    expect((await eva2.pedir('POST', `/prestamos/deudores/${persona}/correo`, { tipo: 'estado', mensaje: '', enviar: true })).estado).toBe(409); // en las pruebas no hay correo
+    for (const x of [id, otro]) await eva2.pedir('DELETE', `/prestamos/${x}`);
+    expect((await eva2.pedir('DELETE', `/prestamos/deudores/${persona}`)).estado).toBe(200);
   });
 });
