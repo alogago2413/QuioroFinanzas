@@ -542,6 +542,46 @@ it('listas de compras: se arman, se pagan contra el presupuesto y se reabren', a
   expect((await ana.pedir('DELETE', `/listas/${id}`)).estado).toBe(200);
 });
 
+it('al rehacer un presupuesto, lo ya pagado vuelve a su línea', async () => {
+  const m = '2031-08';
+  const ver = async () => (await ana.pedir('GET', `/meses/${m}`)).datos;
+  const gasto = async (nombre: string, quincena: number, dia: number) => (await ana.pedir('POST', '/gastos-fijos', { nombre, categoria_id: null, sobre: false, monto: 3000000, quincena, dia, activo: true })).datos.id as number;
+  const fijos = [await gasto('Carne', 1, 5), await gasto('Carne', 2, 20), await gasto('Teléfono', 1, 8)];
+  const deuda = (await ana.pedir('POST', '/deudas', { nombre: 'Cocina', acreedor: '', saldo: 60000000, tasa: 0, cuota: 6000000, dia: 10, inicio: '2031-01-01', en_presupuesto: true, activo: true })).datos.id;
+  const ahorro = (await ana.pedir('POST', '/ahorros', { nombre: 'Paseo', meta: 12000000, cuota: 1000000, frecuencia: 'quincenal', dia1: 15, dia2: 28, inicio: `${m}-01`, fin: '2031-12-28', activo: true })).datos.id;
+  await ana.pedir('POST', '/meses', { mes: m });
+  const linea = (d: Json, nombre: string, q = 1) => d.partidas.find((p: Json) => p.nombre === nombre && p.quincena === q);
+  let d = await ver();
+  const pagar = (p: Json, fecha: string) => ana.pedir('POST', `/partidas/${p.id}/registro`, { fecha, monto: p.planeado, cuenta_id: null, completo: true });
+  await pagar(linea(d, 'Carne', 2), `${m}-21`);
+  await pagar(linea(d, 'Cocina'), `${m}-10`);
+  await pagar(linea(d, 'Paseo', 2), `${m}-28`);
+  await ana.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: `${m}-08`, monto: 3000000, moneda: 'CRC', cuenta_id: null, comercio: 'telefono', en_presupuesto: true, presupuesto: m });
+  await ana.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: `${m}-09`, monto: 500000, moneda: 'CRC', cuenta_id: null, comercio: 'Regalo', en_presupuesto: true, presupuesto: m });
+  const comprobar = async () => {
+    d = await ver();
+    expect(linea(d, 'Carne', 1).real).toBe(0);
+    expect(linea(d, 'Carne', 2).real).toBe(3000000);
+    expect(linea(d, 'Cocina').real).toBe(6000000);
+    expect(linea(d, 'Teléfono').real).toBe(3000000);
+    expect([linea(d, 'Paseo', 1).real, linea(d, 'Paseo', 2).real]).toEqual([0, 1000000]);
+    expect(d.movimientos.filter((x: Json) => !x.partida_id).map((x: Json) => x.nombre)).toEqual(['Regalo']);
+  };
+  expect((await ana.pedir('POST', '/meses', { mes: m, reemplazar: true })).estado).toBe(201);
+  await comprobar();
+  // Igual si primero se borra y después se crea.
+  await ana.pedir('DELETE', `/meses/${m}`);
+  await ana.pedir('POST', '/meses', { mes: m });
+  await comprobar();
+  expect((await ana.pedir('GET', '/deudas')).datos.find((x: Json) => x.id === deuda).saldo).toBe(54000000);
+  for (const x of d.movimientos.filter((y: Json) => y.tipo !== 'ahorro')) await ana.pedir('DELETE', `/movimientos/${x.id}`);
+  await ana.pedir('DELETE', `/meses/${m}`);
+  for (const x of (await ana.pedir('GET', '/ahorros')).datos.find((a: Json) => a.id === ahorro).movimientos) await ana.pedir('DELETE', `/ahorros/movimientos/${x.id}`);
+  await ana.pedir('DELETE', `/ahorros/${ahorro}`);
+  for (const id of fijos) await ana.pedir('DELETE', `/gastos-fijos/${id}`);
+  await ana.pedir('DELETE', `/deudas/${deuda}`);
+});
+
 it('presupuesto nuevo: en blanco, repetible y reemplazable', async () => {
   const m = sumarMeses(mes, 5);
   expect((await ana.pedir('POST', '/meses', { mes: m, vacio: true, inicial: 900 })).estado).toBe(201);
