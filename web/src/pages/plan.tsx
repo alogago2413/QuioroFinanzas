@@ -10,7 +10,7 @@ import { CompartirPdf } from '../ui/compartir-pdf.tsx';
 import { Barra, CampoMonto, Carga, Confirmar, diaMandaQuincena, Dinero, Encabezado, formasDePago, Formulario, IconoCategoria, MesNav, opcionesCategoria, Pestanas, QUINCENAS, Vacio, Ventana } from '../ui/base.tsx';
 import { CampoFecha } from '../ui/fecha.tsx';
 import { Cauce } from '../ui/graficos.tsx';
-import { Bloque, EditarMovimiento, Fila, FilaExtra, HECHO, porCategoria, Tipo, VERBO, type Contexto } from './plan-lineas.tsx';
+import { Bloque, BorrarMovimiento, EditarMovimiento, Fila, FilaExtra, HECHO, porCategoria, QuitarLinea, Tipo, VERBO, type Contexto } from './plan-lineas.tsx';
 
 const suma = <T,>(l: T[], f: (x: T) => number) => l.reduce((t, x) => t + f(x), 0);
 
@@ -42,7 +42,7 @@ export function EditorPartida({ p, mes, tipo, cerrar }: { p?: Partida; mes: stri
   const accion = usarAccion();
   const conCategoria = p ? p.tipo === 'gasto' : tipo === 'gasto';
   const [borrar, setBorrar] = useState(false);
-  if (borrar && p) return <Confirmar titulo="Quitar del presupuesto" boton="Quitar" cerrar={() => setBorrar(false)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/partidas/${p.id}`, metodo: 'DELETE', listo: 'Línea quitada' }, { onSuccess: cerrar })}><p>“{p.nombre}” saldrá del presupuesto de este mes. {p.registros > 0 ? 'Lo que ya registró se conserva como movimiento sin presupuesto.' : 'El catálogo no cambia.'}</p></Confirmar>;
+  if (borrar && p) return <QuitarLinea p={p} cerrar={cerrar} />;
   return (
     <Ventana titulo={p ? 'Ajustar línea del presupuesto' : tipo === 'ingreso' ? 'Agregar ingreso' : 'Agregar gasto'} cerrar={cerrar}>
       <Formulario boton="Guardar" cerrar={cerrar} ocupado={accion.isPending} alCambiar={diaMandaQuincena} borrar={p ? () => setBorrar(true) : undefined}
@@ -133,6 +133,8 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
   const accion = usarAccion();
   const navegar = useNavigate();
   const [editarMov, setEditarMov] = useState<number | null>(null);
+  const [borrarMov, setBorrarMov] = useState<MovimientoPlan | null>(null);
+  const [quitar, setQuitar] = useState<Partida | null>(null);
   const [vista, setVista] = useState<Vista>('todo');
   const [registrar, setRegistrar] = useState<Partida | null>(null);
   const [editar, setEditar] = useState<Partida | 'ingreso' | 'gasto' | null>(null);
@@ -157,7 +159,7 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
   const visibles = data.partidas.filter((p) => !p.sobre && (vista === 'todo' || (vista === 'pendiente' ? pendienteDe(p) > 0 : p.quincena === (vista === 'q1' ? 1 : 2))));
   const extras = data.movimientos.filter((m) => !m.partida_id && enVista(m.fecha));
   const gastosExtra = extras.filter((m) => m.tipo === 'gasto');
-  const x: Contexto = { mes, cerrado, cuenta: (id) => cuentas.data?.find((c) => c.id === id)?.nombre, editarMov: setEditarMov, editar: setEditar, registrar: setRegistrar, deshacer: setDeshacer };
+  const x: Contexto = { mes, cerrado, cuenta: (id) => cuentas.data?.find((c) => c.id === id)?.nombre, editarMov: setEditarMov, borrarMov: setBorrarMov, quitar: setQuitar, editar: setEditar, registrar: setRegistrar, deshacer: setDeshacer };
   const fila = (p: Partida, icono?: ReactNode) => <Fila key={p.id} p={p} movs={data.movimientos.filter((m) => m.partida_id === p.id)} x={x} icono={icono} abierta={p.id === linea} />;
   /** Un bloque con sus líneas. Lo que llegó sin estar previsto va al final, marcado como extra. */
   const bloque = (titulo: string, tono: string, lista: Partida[], cuerpo: ReactNode, nota?: string, otros: MovimientoPlan[] = []) => lista.length + otros.length > 0 && (
@@ -196,6 +198,8 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
           <div key={i} className="quincena"><div><b>{i ? 'II' : 'I'} quincena</b><b className={q.queda < 0 ? 'negativo' : 'positivo'}>{q.queda < 0 ? 'Falta ' : 'Queda '}<Dinero v={Math.abs(q.queda)} /></b></div><div><span>Entra</span><Dinero v={q.entra} /></div><div><span>Sale</span><Dinero v={q.sale} /></div></div>
         ))}</div></section>
       </div>
+      {borrarMov && <BorrarMovimiento m={borrarMov} linea={data.partidas.find((p) => p.id === borrarMov.partida_id)} cerrar={() => setBorrarMov(null)} />}
+      {quitar && <QuitarLinea p={quitar} cerrar={() => setQuitar(null)} />}
       {editarMov && <EditarMovimiento id={editarMov} cerrar={() => setEditarMov(null)} />}
       {pdf && <PdfMes d={data} cerrar={() => setPdf(false)} />}
       {inicial && <EditorInicial mes={mes} actual={r.inicial} cerrar={() => setInicial(false)} />}

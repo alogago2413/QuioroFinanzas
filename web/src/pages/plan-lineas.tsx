@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Check, ChevronRight, Pencil, ShoppingBasket, Undo2 } from 'lucide-react';
+import { Check, ChevronRight, Pencil, ShoppingBasket, Trash2, Undo2 } from 'lucide-react';
 import { formatoDinero } from '../../../shared/dinero.ts';
-import { diaDe, diasDelMes, fechaCorta, hoy } from '../../../shared/fechas.ts';
+import { diaDe, diasDelMes, fechaCorta, fechaLarga, hoy } from '../../../shared/fechas.ts';
 import { estadoPartida, pendienteDe, type MovimientoPlan, type Partida } from '../../../shared/presupuesto.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Categoria, Movimiento } from '../tipos.ts';
-import { Barra, CampoMonto, Carga, Dinero, IconoCategoria, Ventana } from '../ui/base.tsx';
+import { Barra, CampoMonto, Carga, Confirmar, Dinero, IconoCategoria, Ventana } from '../ui/base.tsx';
 import { FormularioMovimiento } from './movimiento-editor.tsx';
 
 export const VERBO = { ingreso: 'Recibir', gasto: 'Pagar', deuda: 'Pagar', ahorro: 'Ahorrar' } as const;
@@ -31,7 +31,7 @@ function MontoEditable({ p, fijo }: { p: Partida; fijo: boolean }) {
 }
 
 const Monto = ({ m }: { m: MovimientoPlan }) => (m.monto ? <Dinero v={m.monto} /> : <small>Falta tipo de cambio</small>);
-export interface Contexto { mes: string; cerrado: boolean; cuenta: (id: number | null) => string | undefined; editarMov: (id: number) => void; editar: (p: Partida) => void; registrar: (p: Partida) => void; deshacer: (p: Partida) => void }
+export interface Contexto { mes: string; cerrado: boolean; cuenta: (id: number | null) => string | undefined; editarMov: (id: number) => void; borrarMov: (m: MovimientoPlan) => void; quitar: (p: Partida) => void; editar: (p: Partida) => void; registrar: (p: Partida) => void; deshacer: (p: Partida) => void }
 
 /** Una línea del presupuesto. Al tocarla se abre ahí mismo lo que lleva registrado. */
 export function Fila({ p, movs, x, icono, abierta }: { p: Partida; movs: MovimientoPlan[]; x: Contexto; icono?: ReactNode; abierta: boolean }) {
@@ -57,7 +57,8 @@ export function Fila({ p, movs, x, icono, abierta }: { p: Partida; movs: Movimie
       </div>
       {ver && <div className="lin-det">
         {movs.length > 0 ? <ul>{movs.map((m) => <li key={`${m.tipo}${m.id}`}><span className="det-fecha">{fechaCorta(m.fecha)}</span><span className="crece">{m.nombre || p.nombre}{x.cuenta(m.cuenta_id) && <small>{x.cuenta(m.cuenta_id)}</small>}</span><Monto m={m} />
-          {m.tipo !== 'ahorro' && !x.cerrado && <button type="button" className="icono" onClick={() => x.editarMov(m.id)} aria-label={`Editar ${m.nombre || p.nombre}`} title="Editar"><Pencil size={14} /></button>}</li>)}</ul>
+          {m.tipo !== 'ahorro' && !x.cerrado && <button type="button" className="icono" onClick={() => x.editarMov(m.id)} aria-label={`Editar ${m.nombre || p.nombre}`} title="Editar"><Pencil size={14} /></button>}
+          {!x.cerrado && <button type="button" className="icono texto-peligro" onClick={() => x.borrarMov(m)} aria-label={`Borrar ${m.nombre || p.nombre}`} title="Borrar"><Trash2 size={14} /></button>}</li>)}</ul>
           : <p className="suave">{p.sobre ? 'Todavía no hay compras de esta categoría.' : `Todavía no hay nada registrado. Está previsto para el día ${p.dia}.`}</p>}
         {p.sobre && !x.cerrado && falta > 0 && hoy().startsWith(x.mes) && <p className="suave">Le queda <b><Dinero v={falta} /></b>: alcanza para <Dinero v={Math.floor(falta / dias / 100) * 100} /> por día.</p>}
         <div className="acciones">
@@ -66,6 +67,7 @@ export function Fila({ p, movs, x, icono, abierta }: { p: Partida; movs: Movimie
           {!x.cerrado && p.sobre && <Link className="boton chico" to={`/listas?nueva=${p.id}`}><ShoppingBasket size={14} aria-hidden />Hacer lista de compras</Link>}
           {p.ref_id && p.tipo === 'deuda' && <Link className="boton chico" to={`/deudas/${p.ref_id}`}>Ver la deuda</Link>}
           {p.ref_id && p.tipo === 'ahorro' && <Link className="boton chico" to={`/ahorros/${p.ref_id}`}>Ver el ahorro</Link>}
+          {!x.cerrado && <button type="button" className="boton chico texto-peligro" onClick={() => x.quitar(p)}><Trash2 size={14} aria-hidden />Quitar del presupuesto</button>}
         </div>
       </div>}
     </div>
@@ -81,7 +83,7 @@ export function FilaExtra({ m, x }: { m: MovimientoPlan; x: Contexto }) {
       <span className="lin-plan num" />
       <span className="lin-real num"><Monto m={m} /></span>
       <span className="lin-dif num" />
-      <span className="lin-accion">{!x.cerrado && m.tipo !== 'ahorro' && <button type="button" className="icono" onClick={() => x.editarMov(m.id)} aria-label={`Editar ${m.nombre || 'gasto extra'}`} title="Editar o pasar a una línea del presupuesto"><Pencil size={15} /></button>}</span>
+      <span className="lin-accion">{!x.cerrado && m.tipo !== 'ahorro' && <button type="button" className="icono" onClick={() => x.editarMov(m.id)} aria-label={`Editar ${m.nombre || 'gasto extra'}`} title="Editar o pasar a una línea del presupuesto"><Pencil size={15} /></button>}{!x.cerrado && <button type="button" className="icono texto-peligro" onClick={() => x.borrarMov(m)} aria-label={`Borrar ${m.nombre || 'gasto extra'}`} title="Borrar"><Trash2 size={15} /></button>}</span>
     </div>
   );
 }
@@ -105,6 +107,20 @@ export function porCategoria<T extends { categoria_id: number | null }>(lista: T
 }
 export function Tipo({ c, total, extra, children }: { c?: Categoria | null; total: number; extra?: boolean; children: ReactNode }) {
   return <div className="tipo"><div className="tipo-alto"><h3><IconoCategoria c={c} />{c?.nombre ?? 'Sin categoría'}</h3><span className={extra ? 'c-real dinero' : 'c-plan dinero'}><Dinero v={total} /></span></div>{children}</div>;
+}
+
+/** Quitar una línea solo de este mes. */
+export function QuitarLinea({ p, cerrar }: { p: Partida; cerrar: () => void }) {
+  const accion = usarAccion();
+  const fijo = p.ref_id && { ingreso: 'sus ingresos fijos', gasto: 'sus gastos fijos', deuda: 'sus deudas', ahorro: 'sus ahorros' }[p.tipo];
+  return <Confirmar titulo="Quitar del presupuesto" boton="Quitar" cerrar={cerrar} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/partidas/${p.id}`, metodo: 'DELETE', listo: 'Línea quitada' }, { onSuccess: cerrar })}><p>“{p.nombre}” saldrá del presupuesto de este mes.{p.registros > 0 && ' Lo que ya registró no se borra: queda marcado como extra.'}{fijo && ` Los meses nuevos la seguirán trayendo mientras esté en ${fijo}.`}</p></Confirmar>;
+}
+
+/** Borrar algo registrado: el dinero deja de contar en el presupuesto, en la cuenta y en la deuda o el ahorro. */
+export function BorrarMovimiento({ m, linea, cerrar }: { m: MovimientoPlan; linea?: Partida; cerrar: () => void }) {
+  const accion = usarAccion();
+  const nombre = m.nombre || linea?.nombre || 'Sin descripción';
+  return <Confirmar titulo="Borrar movimiento" boton="Borrar" cerrar={cerrar} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: m.tipo === 'ahorro' ? `/ahorros/movimientos/${m.id}` : `/movimientos/${m.id}`, metodo: 'DELETE', listo: 'Movimiento borrado' }, { onSuccess: cerrar })}><p>Se borrará “{nombre}” del {fechaLarga(m.fecha)}, por <b><Dinero v={Math.abs(m.monto)} /></b>.{linea?.tipo === 'deuda' && ' La deuda vuelve a subir lo que ese pago había bajado.'}{linea && !linea.sobre && ` “${linea.nombre}” volverá a quedar pendiente por ese monto.`} No se puede deshacer.</p></Confirmar>;
 }
 
 /** Editar un movimiento sin salir del presupuesto. Desde aquí también se pasa a una línea. */
