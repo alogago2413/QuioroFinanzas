@@ -7,6 +7,7 @@ import { hoy, sumarDias, sumarMeses } from '../shared/fechas.ts';
 process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'caudal-')), 'prueba.db')}`;
 const { crearApp } = await import('../server/app.ts');
 const { cliente, migrar } = await import('../server/db.ts');
+const { sustituirEnvio } = await import('../server/correo.ts');
 const { prepararCodigoInicial } = await import('../server/routes/acceso.ts');
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -34,14 +35,24 @@ const ana = new Persona();
 const eva2 = new Persona();
 const clave = 'una-clave-de-prueba';
 
+/** Registra y confirma con el enlace que llegaría por correo. */
+async function registrar(p: Persona, nombre: string, correo: string): Promise<void> {
+  let enlace = '';
+  sustituirEnvio(async (c) => { enlace ||= c.texto.match(/\/confirmar#(\S+)/)?.[1] ?? ''; });
+  try {
+    expect((await p.pedir('POST', '/acceso/registro', { nombre, correo, clave, confirmar: clave })).estado).toBe(202);
+    expect((await p.pedir('POST', '/acceso/confirmar', { token: enlace, clave })).estado).toBe(201);
+  } finally { sustituirEnvio(); }
+}
+
 beforeAll(async () => {
   await migrar();
   app = crearApp();
   const codigo = await prepararCodigoInicial();
-  expect((await jefa.pedir('POST', '/acceso/inicial', { codigo: 'malo', nombre: 'Jefa', correo: 'jefa@prueba.test', clave })).estado).toBe(403);
-  expect((await jefa.pedir('POST', '/acceso/inicial', { codigo, nombre: 'Jefa', correo: 'jefa@prueba.test', clave })).estado).toBe(201);
+  expect((await jefa.pedir('POST', '/acceso/inicial', { codigo: 'malo', nombre: 'Jefa', correo: 'jefa@prueba.test', clave, confirmar: clave })).estado).toBe(403);
+  expect((await jefa.pedir('POST', '/acceso/inicial', { codigo, nombre: 'Jefa', correo: 'jefa@prueba.test', clave, confirmar: clave })).estado).toBe(201);
   const { datos } = await jefa.pedir('POST', '/admin/usuarios', { nombre: 'Otra', correo: 'otra@prueba.test' });
-  expect((await new Persona().pedir('POST', '/acceso/restablecer', { token: datos.token, clave })).estado).toBe(200);
+  expect((await new Persona().pedir('POST', '/acceso/restablecer', { token: datos.token, clave, confirmar: clave })).estado).toBe(200);
   expect((await eva2.pedir('POST', '/acceso/entrar', { correo: 'otra@prueba.test', clave })).estado).toBe(200);
 });
 afterAll(() => cliente.close());
@@ -52,11 +63,7 @@ describe('acceso', () => {
     expect((await new Persona().pedir('GET', '/admin')).estado).toBe(401);
   });
   it('registro con aprobación', async () => {
-    const datos = { nombre: 'Ana', correo: 'Ana@Prueba.test', clave };
-    const primera = await ana.pedir('POST', '/acceso/registro', datos);
-    const repetida = await ana.pedir('POST', '/acceso/registro', datos);
-    expect(primera.estado).toBe(202);
-    expect(repetida.datos).toEqual(primera.datos);
+    await registrar(ana, 'Ana', 'Ana@Prueba.test');
     expect((await ana.pedir('POST', '/acceso/entrar', { correo: 'ana@prueba.test', clave })).estado).toBe(403);
     const { datos: panel } = await jefa.pedir('GET', '/admin');
     const id = panel.usuarios.find((u: Json) => u.correo === 'ana@prueba.test').id;
@@ -348,8 +355,8 @@ it('inicio, tarjetas, reportes y exportación responden', async () => {
 it('cambiar la clave con enlace de un solo uso y borrar la cuenta', async () => {
   const id = (await jefa.pedir('GET', '/admin')).datos.usuarios.find((u: Json) => u.nombre === 'Ana').id;
   const { token } = (await jefa.pedir('POST', `/admin/usuarios/${id}/enlace`)).datos;
-  expect((await new Persona().pedir('POST', '/acceso/restablecer', { token, clave: 'otra-clave-larga' })).estado).toBe(200);
-  expect((await new Persona().pedir('POST', '/acceso/restablecer', { token, clave: 'otra-clave-larga' })).estado).toBe(403);
+  expect((await new Persona().pedir('POST', '/acceso/restablecer', { token, clave: 'otra-clave-larga', confirmar: 'otra-clave-larga' })).estado).toBe(200);
+  expect((await new Persona().pedir('POST', '/acceso/restablecer', { token, clave: 'otra-clave-larga', confirmar: 'otra-clave-larga' })).estado).toBe(403);
   expect((await ana.pedir('GET', '/inicio')).estado).toBe(401);
   expect((await jefa.pedir('DELETE', `/admin/usuarios/${id}`, { correo: 'otro' })).estado).toBe(422);
   expect((await jefa.pedir('DELETE', `/admin/usuarios/${id}`, { correo: 'ana@prueba.test' })).estado).toBe(200);
@@ -361,7 +368,7 @@ describe('recordatorios', () => {
   it('avisa una vez antes y otra el día que vence, y calla lo pagado', async () => {
     const { revisarRecordatorios } = await import('../server/recordatorios.ts');
     const eva = new Persona();
-    await eva.pedir('POST', '/acceso/registro', { nombre: 'Eva <b>', correo: 'eva@prueba.test', clave });
+    await registrar(eva, 'Eva Mora', 'eva@prueba.test');
     const u = (await jefa.pedir('GET', '/admin')).datos.usuarios.find((x: Json) => x.correo === 'eva@prueba.test');
     await jefa.pedir('PUT', `/admin/usuarios/${u.id}`, { estado: 'activo' });
     expect((await eva.pedir('POST', '/acceso/entrar', { correo: 'eva@prueba.test', clave })).estado).toBe(200);

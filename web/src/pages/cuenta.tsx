@@ -4,6 +4,8 @@ import { Link } from 'react-router';
 import { fechaLarga, hoy } from '../../../shared/fechas.ts';
 import { pedir, usar, usarAccion } from '../api.ts';
 import type { Usuario } from '../tipos.ts';
+import { avisar } from '../ui/avisos.ts';
+import { CONFIRMAR } from './acceso.tsx';
 import { Carga, Dinero, Encabezado, Formulario, Pestanas } from '../ui/base.tsx';
 
 interface Avisos { activo: boolean; dias: number; correo: string; configurado: boolean; pagos: { clave: string; nombre: string; detalle: string; fecha: string; monto: number | null; ruta: string }[] }
@@ -38,8 +40,8 @@ export default function CuentaPagina({ usuario }: { usuario: Usuario }) {
       <Encabezado titulo="Mi cuenta" bajada={usuario.correo}><button type="button" className="boton" onClick={() => void pedir('/acceso/salir', 'POST').finally(() => window.location.assign('/'))}><LogOut size={16} aria-hidden />Salir</button></Encabezado>
       <div className="dos">
         <div className="pila">
-          <section className="panel"><h2>Datos</h2><Formulario key={usuario.correo} campos={[{ n: 'nombre', e: 'Nombre', t: 'texto', max: 80 }, { n: 'correo', e: 'Correo para entrar', t: 'correo', max: 200 }, { n: 'actual', e: 'Contraseña actual', t: 'clave', auto: 'current-password', max: 200, ayuda: 'Se pide para cambiar el correo.', si: (v) => v.correo !== usuario.correo }]} inicial={{ nombre: usuario.nombre, correo: usuario.correo, actual: '' }} boton="Guardar" ocupado={accion.isPending} guardar={(v) => accion.mutate({ ruta: '/acceso/perfil', metodo: 'PUT', cuerpo: v, listo: 'Datos actualizados' })} /></section>
-          <section className="panel"><h2>Contraseña</h2><Formulario key={n} campos={[{ n: 'actual', e: 'Contraseña actual', t: 'clave', auto: 'current-password' }, { n: 'clave', e: 'Contraseña nueva', t: 'clave', auto: 'new-password', ayuda: 'Al menos 10 caracteres. Se cerrarán sus otras sesiones.' }]} inicial={{ actual: '', clave: '' }} boton="Cambiar contraseña" ocupado={accion.isPending} guardar={(v) => accion.mutate({ ruta: '/acceso/clave', metodo: 'PUT', cuerpo: v, listo: 'Contraseña cambiada' }, { onSuccess: () => setN(n + 1) })} /></section>
+          <section className="panel"><h2>Datos</h2><Formulario key={usuario.correo} campos={[{ n: 'nombre', e: 'Nombre', t: 'texto', max: 80 }, { n: 'correo', e: 'Correo para entrar', t: 'correo', max: 200 }, { n: 'actual', e: 'Contraseña actual', t: 'clave', auto: 'current-password', max: 200, ayuda: 'Se pide para cambiar el correo. El nuevo se confirma con un enlace.', si: (v) => v.correo !== usuario.correo }]} inicial={{ nombre: usuario.nombre, correo: usuario.correo, actual: '' }} boton="Guardar" ocupado={accion.isPending} guardar={(v) => accion.mutate({ ruta: '/acceso/perfil', metodo: 'PUT', cuerpo: v }, { onSuccess: (r) => avisar((r.mensaje as string | undefined) ?? 'Datos actualizados') })} /></section>
+          <section className="panel"><h2>Contraseña</h2><Formulario key={n} campos={[{ n: 'actual', e: 'Contraseña actual', t: 'clave', auto: 'current-password' }, { n: 'clave', e: 'Contraseña nueva', t: 'clave', auto: 'new-password', ayuda: 'Al menos 10 caracteres. Se cerrarán sus otras sesiones y le llegará un aviso por correo.' }, CONFIRMAR]} inicial={{ actual: '', clave: '', confirmar: '' }} boton="Cambiar contraseña" ocupado={accion.isPending} guardar={(v) => accion.mutate({ ruta: '/acceso/clave', metodo: 'PUT', cuerpo: v, listo: 'Contraseña cambiada' }, { onSuccess: () => setN(n + 1) })} /></section>
         </div>
         <div className="pila">
           {personal && <Recordatorios />}

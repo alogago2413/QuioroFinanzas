@@ -264,3 +264,4 @@ table { width: 100%; border-collapse: collapse; } th, td { padding: 8px 6px; tex
 .prestamos-de { display: grid; } .prestamos-de li { border-top: 1px solid var(--linea); } .prestamos-de li > a { display: grid; gap: 8px; padding: 13px 0; } .prestamos-de li:last-child > a { padding-bottom: 0; } .prestamo-que { display: flex; justify-content: space-between; gap: 12px; } .prestamo-que b { font-weight: 560; overflow-wrap: anywhere; } .prestamo-que .dinero { font-weight: 600; } .prestamos-de .deuda-avance .barra { height: 6px; }
 .nota-ok p + p { margin-top: 3px; }
 @media (max-width: 700px) { .cuotas li { grid-template-columns: 34px minmax(0, 1fr) auto; } .cuotas li > .boton { grid-column: 2 / -1; min-height: 42px; justify-content: center; } }
+.trampa { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }

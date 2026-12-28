@@ -40,7 +40,8 @@ const Admin = lazy(() => import('./pages/admin.tsx'));
 function App() {
   const { data, error } = usar<Estado>('/acceso/estado');
   if (!data) return <main className="centro"><Carga error={error} /></main>;
-  if (!data.usuario) return <Acceso estado={data} />;
+  // El enlace del correo también se abre con la sesión iniciada, como al cambiar de dirección.
+  if (!data.usuario || (window.location.hash && ['/confirmar', '/restablecer'].includes(window.location.pathname))) return <Acceso estado={data} />;
   if (data.usuario.rol === 'superadmin') return (
     <Marco usuario={data.usuario}><Suspense fallback={<Carga />}><Routes>
       <Route path="/admin" element={<Admin yo={data.usuario.id} />} />

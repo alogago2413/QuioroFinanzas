@@ -1,12 +1,14 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { correo, texto } from '../campos.ts';
+import { correo, nombrePersona } from '../campos.ts';
 import { db, transaccion } from '../db.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import { TABLAS_ACCESO, TABLAS_USUARIO } from '../esquema.ts';
-import { auditar, huella, nuevoToken, type Entorno, type Usuario } from '../seguridad.ts';
+import { auditar, type Entorno, type Usuario } from '../seguridad.ts';
 import { sembrarUsuario } from '../semillas.ts';
-import { modoRegistro } from './acceso.ts';
+import { correoListo } from '../correo.ts';
+import { avisar, correoAprobada } from '../correos-acceso.ts';
+import { crearEnlace, modoRegistro } from './acceso.ts';
 
 // El superadministrador gestiona cuentas; nunca ve montos ni movimientos de otras personas.
 export const admin = new Hono<Entorno>();
@@ -27,12 +29,6 @@ admin.put('/registro', async (c) => {
   return c.json({ ok: true });
 });
 
-async function crearEnlace(id: number): Promise<string> {
-  const token = nuevoToken();
-  await db.correr('DELETE FROM enlaces_clave WHERE user_id = ?', [id]);
-  await db.correr('INSERT INTO enlaces_clave (token_hash, user_id, vence) VALUES (?, ?, ?)', [huella(token), id, Date.now() + 24 * 3600 * 1000]);
-  return token;
-}
 async function objetivo(id: number): Promise<Usuario> {
   const u = await db.uno<Usuario>('SELECT id, correo, nombre, rol, estado FROM usuarios WHERE id = ?', [id]);
   if (!u) throw new ErrorApi(404, 'No se encontró a la persona.');
@@ -41,7 +37,7 @@ async function objetivo(id: number): Promise<Usuario> {
 
 /** Crea la cuenta ya aprobada. La contraseña la pone su dueño con un enlace de un solo uso: quien administra nunca la conoce. */
 admin.post('/usuarios', async (c) => {
-  const d = await leerCuerpo(c, z.object({ nombre: texto(80), correo, rol: z.enum(['usuario', 'superadmin']).default('usuario') }));
+  const d = await leerCuerpo(c, z.object({ nombre: nombrePersona, correo, rol: z.enum(['usuario', 'superadmin']).default('usuario') }));
   const id = await transaccion(async (t) => {
     if (await t.uno('SELECT 1 x FROM usuarios WHERE correo = ?', [d.correo])) throw new ErrorApi(409, 'Ya hay una cuenta con ese correo.');
     const { id: nuevo } = await t.correr("INSERT INTO usuarios (correo, nombre, rol, estado, creado) VALUES (?, ?, ?, 'activo', ?)", [d.correo, d.nombre, d.rol, new Date().toISOString()]);
@@ -56,7 +52,7 @@ admin.put('/usuarios/:id', async (c) => {
   const u = await objetivo(idDe(c));
   const yo = c.get('usuario');
   if (u.id === yo.id) throw new ErrorApi(409, 'No puede cambiar su propio acceso.');
-  const d = await leerCuerpo(c, z.object({ estado: z.enum(['activo', 'bloqueado']).optional(), rol: z.enum(['usuario', 'superadmin']).optional(), nombre: texto(80).optional(), correo: correo.optional() }));
+  const d = await leerCuerpo(c, z.object({ estado: z.enum(['activo', 'bloqueado']).optional(), rol: z.enum(['usuario', 'superadmin']).optional(), nombre: nombrePersona.optional(), correo: correo.optional() }));
   if (d.correo && d.correo !== u.correo && await db.uno('SELECT 1 x FROM usuarios WHERE correo = ?', [d.correo])) throw new ErrorApi(409, 'Ya hay una cuenta con ese correo.');
   if (d.rol === 'superadmin' && await db.uno('SELECT 1 x FROM movimientos WHERE user_id = ? UNION ALL SELECT 1 FROM meses WHERE user_id = ? LIMIT 1', [u.id, u.id])) {
     throw new ErrorApi(409, 'Esta persona ya lleva sus finanzas aquí. Cree una cuenta aparte para administrar.');
@@ -72,6 +68,7 @@ admin.put('/usuarios/:id', async (c) => {
     if (d.nombre || d.correo) await t.correr('UPDATE usuarios SET nombre = ?, correo = ? WHERE id = ?', [d.nombre ?? u.nombre, d.correo ?? u.correo, u.id]);
   });
   if (d.estado) await auditar(yo.correo, d.estado === 'activo' ? (u.estado === 'pendiente' ? 'Aprobó la cuenta' : 'Desbloqueó la cuenta') : 'Bloqueó la cuenta', u.correo);
+  if (d.estado === 'activo' && u.estado === 'pendiente' && correoListo()) await avisar(correoAprobada(d.correo ?? u.correo));
   if (d.rol) await auditar(yo.correo, d.rol === 'superadmin' ? 'Nombró superadministrador' : 'Quitó el rol de superadministrador', u.correo);
   if (d.correo && d.correo !== u.correo) await auditar(yo.correo, 'Cambió el correo de una cuenta', `${u.correo} por ${d.correo}`);
   return c.json({ ok: true });

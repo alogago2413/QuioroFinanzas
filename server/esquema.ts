@@ -198,6 +198,11 @@ export const MIGRACIONES: string[][] = [[
 ], [
   // Cuota que paga cada abono: NULL, la más vieja pendiente; 0, es un abono aparte.
   'ALTER TABLE prestamo_abonos ADD COLUMN cuota INTEGER',
+  // Correos por confirmar. Con user_id, una cuenta que cambia de correo; sin él, una cuenta nueva que todavía no existe.
+  `CREATE TABLE confirmaciones (
+    token_hash TEXT PRIMARY KEY, user_id INTEGER REFERENCES usuarios(id) ON DELETE CASCADE, correo TEXT NOT NULL,
+    nombre TEXT NOT NULL DEFAULT '', clave_hash TEXT, vence INTEGER NOT NULL)`,
+  'CREATE INDEX ix_confirmaciones ON confirmaciones(correo)',
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */
@@ -205,4 +210,4 @@ export const TABLAS_USUARIO = [
   'deudor_correos', 'prestamo_abonos', 'prestamos', 'deudores', 'compras_wallet', 'lista_articulos', 'listas', 'deuda_pagos', 'ahorro_movimientos', 'fondo_movimientos', 'reglas_comercio', 'recepciones', 'movimientos', 'partidas', 'meses',
   'ingresos', 'gastos_fijos', 'deudas', 'ahorros', 'fondos', 'salarios', 'rubros', 'cuentas', 'categorias', 'ajustes_usuario', 'recordatorios', 'tasas_usuario',
 ] as const;
-export const TABLAS_ACCESO = ['sesiones', 'enlaces_clave', 'tokens_api'] as const;
+export const TABLAS_ACCESO = ['confirmaciones', 'sesiones', 'enlaces_clave', 'tokens_api'] as const;

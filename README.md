@@ -81,7 +81,14 @@ Caudal avisa antes de cada pago y el día que vence. Hay que indicarle qué corr
 
 ## Personas y permisos
 
-Quien se registra espera la aprobación de un superadministrador. Este aprueba, crea, corrige, bloquea o borra cuentas y genera enlaces para poner la contraseña. No tiene presupuesto propio ni puede ver montos ni movimientos ajenos desde la aplicación. Una cuenta nueva empieza en blanco. Quien administre el servidor sí tiene acceso al archivo de la base.
+Para registrarse, la persona escribe su nombre, su correo y su contraseña dos veces. Le llega un enlace que vence en 24 horas; al abrirlo confirma con esa contraseña y se crea la cuenta. Luego espera la aprobación de un superadministrador, y entra con la contraseña que registró.
+
+- **¿Olvidó su contraseña?** envía un enlace de un solo uso que vence en 1 hora. Al cambiarla se cierran las sesiones abiertas.
+- Todo cambio de contraseña se avisa al correo registrado. Si cambia de correo, el nuevo se confirma antes de usarse y se avisa al anterior.
+- Hay topes de intentos y de correos: 5 registros por hora desde una misma conexión, 3 al día por dirección y 60 al día en total. Los correos de registro no llevan texto escrito por quien llenó el formulario.
+- Sin correo de salida configurado ([docs/RECORDATORIOS.md](docs/RECORDATORIOS.md)), el registro y el olvido no se ofrecen: el superadministrador crea las cuentas y entrega el enlace.
+
+El superadministrador aprueba, crea, corrige, bloquea o borra cuentas y genera enlaces para poner la contraseña. No tiene presupuesto propio ni puede ver montos ni movimientos ajenos desde la aplicación. Una cuenta nueva empieza en blanco. Quien administre el servidor sí tiene acceso al archivo de la base.
 
 ## Estructura
 

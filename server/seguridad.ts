@@ -106,5 +106,10 @@ export async function limitar(clave: string, maximo: number, segundos: number): 
 }
 export const limpiarLimite = (clave: string) => db.correr('DELETE FROM limites WHERE clave = ?', [clave]);
 
+/** Quita lo vencido para que nadie llene la base con intentos. */
+export async function limpiarVencidos(): Promise<void> {
+  for (const tabla of ['limites', 'sesiones', 'enlaces_clave', 'confirmaciones']) await db.correr(`DELETE FROM ${tabla} WHERE vence < ?`, [Date.now()]);
+}
+
 export const auditar = (actor: string, accion: string, detalle = '') =>
   db.correr('INSERT INTO auditoria (fecha, actor, accion, detalle) VALUES (?, ?, ?, ?)', [new Date().toISOString(), actor, accion, detalle]);

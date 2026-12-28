@@ -12,7 +12,7 @@ El mensaje sale desde la cuenta del sistema con el nombre de usted, y la respues
 
 ## Activarlos
 
-Caudal necesita un servidor SMTP que envíe los correos. Defina estas variables, en `.env` si lo usa en su equipo o en el proyecto si está en Vercel. Mientras falten, Caudal no muestra la opción.
+Caudal necesita un servidor SMTP que envíe los correos. Defina estas variables, en `.env` si lo usa en su equipo o en el proyecto si está en Vercel. Mientras falten, Caudal no ofrece los recordatorios, el registro de personas ni el olvido de contraseña.
 
 | Variable | Valor |
 | --- | --- |

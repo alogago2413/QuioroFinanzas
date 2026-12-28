@@ -99,6 +99,7 @@ export interface Campo {
   n: string; e: string;
   t: 'texto' | 'monto' | 'numero' | 'fecha' | 'mes' | 'dia' | 'lista' | 'segmento' | 'si' | 'nota' | 'color' | 'icono' | 'correo' | 'clave' | 'hora' | 'propio';
   op?: Opciones | ((v: Valores) => Opciones); ayuda?: ReactNode; opcional?: boolean; si?: (v: Valores) => boolean; media?: boolean; grande?: boolean; max?: number; paso?: number; auto?: string;
+  /** Debe repetir lo escrito en este otro campo. */ igualA?: string;
   /** Va dentro de «Más detalles». */ mas?: boolean;
   /** Control a la medida, para `t: 'propio'`. */ ver?: (v: Valores, poner: Poner, id: string) => ReactNode;
 }
@@ -128,7 +129,7 @@ export function Formulario({ campos, inicial, guardar, boton, ocupado, cerrar, e
               case 'segmento': return <div className="pestanas llena">{op.map(([k, t]) => <button key={k} type="button" aria-pressed={x === k} onClick={() => poner(c.n, k)}>{t}</button>)}</div>;
               case 'color': return <div className="colores">{[1, 2, 3, 4, 5, 6, 7, 0].map((k) => <button key={k} type="button" className="ficha" data-color={k} aria-pressed={x === k} aria-label={['Gris', 'Azul', 'Naranja', 'Verde', 'Amarillo', 'Rojo', 'Celeste', 'Morado'][k]} onClick={() => poner(c.n, k)} />)}</div>;
               case 'icono': return <div className="colores">{Object.entries(ICONOS).map(([k, I]) => <button key={k} type="button" className="ficha" data-color={x === k ? v.color as number : 'no'} aria-pressed={x === k} aria-label={k} onClick={() => poner(c.n, k)}><I size={17} /></button>)}</div>;
-              default: return <input {...comun} type={{ texto: 'text', correo: 'email', clave: 'password' }[c.t as 'texto']} maxLength={c.max ?? 120} minLength={c.t === 'clave' && c.auto === 'new-password' ? 10 : undefined} autoComplete={c.auto ?? 'off'} value={x as string} onChange={(e) => poner(c.n, e.target.value)} />;
+              default: return <input {...comun} ref={c.igualA ? (el) => el?.setCustomValidity(x && x !== v[c.igualA!] ? 'Las contraseñas no coinciden.' : '') : undefined} type={{ texto: 'text', correo: 'email', clave: 'password' }[c.t as 'texto']} maxLength={c.max ?? 120} minLength={c.t === 'clave' && c.auto === 'new-password' ? 10 : undefined} autoComplete={c.auto ?? 'off'} value={x as string} onChange={(e) => poner(c.n, e.target.value)} />;
             }
           })();
           if (c.t === 'si') return <label key={c.n} className="interruptor"><input type="checkbox" checked={Boolean(x)} onChange={(e) => poner(c.n, e.target.checked)} /><span><b>{c.e}</b>{c.ayuda && <small>{c.ayuda}</small>}</span></label>;

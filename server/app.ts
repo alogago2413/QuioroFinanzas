@@ -27,7 +27,7 @@ import { recordatorios } from './routes/recordatorios.ts';
 import { ahorros, fondos } from './routes/reservas.ts';
 import { salarios } from './routes/salarios.ts';
 import { wallet } from './routes/wallet.ts';
-import { exigirPersonal, exigirSesion, exigirSuperadmin, iguales, protegerCsrf, type Entorno } from './seguridad.ts';
+import { exigirPersonal, exigirSesion, exigirSuperadmin, iguales, limpiarVencidos, protegerCsrf, type Entorno } from './seguridad.ts';
 
 export function crearApp() {
   const app = new Hono();
@@ -46,6 +46,8 @@ export function crearApp() {
     referrerPolicy: 'no-referrer', xFrameOptions: 'DENY',
     strictTransportSecurity: config.produccion ? HSTS : false,
   }));
+  // Lo que se recibe sin haber entrado es siempre pequeño.
+  app.use('/api/acceso/*', bodyLimit({ maxSize: 8 * 1024, onError: (c) => c.json({ error: 'La solicitud es demasiado grande.' }, 413) }));
   app.use('/api/*', bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: 'La solicitud es demasiado grande.' }, 413) }));
   app.use('/api/*', async (c, next) => { await next(); c.header('Cache-Control', 'no-store'); });
 
@@ -53,6 +55,7 @@ export function crearApp() {
   // Tarea diaria para servicios sin proceso permanente. Quien la llama debe conocer CRON_SECRET.
   app.get('/api/tareas/diaria', async (c) => {
     if (!config.claveTareas || !iguales(c.req.header('authorization') ?? '', `Bearer ${config.claveTareas}`)) return c.json({ error: 'No autorizado.' }, 401);
+    await limpiarVencidos();
     const tasas = await actualizarTasas(true);
     return c.json({ tasas: tasas.ok, recordatorios: correoListo() ? await revisarRecordatorios() : 0, cobros: correoListo() ? await revisarCobros() : 0 });
   });
