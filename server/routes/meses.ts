@@ -133,15 +133,39 @@ meses.post('/:mes/partidas', async (c) => {
   return c.json({ id }, 201);
 });
 
+/** Cambia la línea de ese mes y, si viene `pago`, también si ya se pagó, cuánto, cuándo y con qué. `pago` en null la deja pendiente. */
 partidas.put('/:id', async (c) => {
   const uid = c.get('usuario').id;
   const p = await obtener<FilaPartida>(db, 'partidas', uid, idDe(c));
   await exigirAbierto(db, uid, p.mes);
-  const { segunda, ...d } = await leerCuerpo(c, datosPartida.and(segundaParte));
+  const { segunda, pago, ...d } = await leerCuerpo(c, datosPartida.and(segundaParte).and(z.object({ pago: z.object({ fecha: f.fecha, monto: f.montoPositivo, cuenta_id: f.ref }).nullable().optional() })));
   if (segunda && (p.tipo !== 'gasto' || d.sobre)) throw new ErrorApi(422, 'Solo un gasto con fecha se puede dividir en dos quincenas.');
-  await verificarRefs(db, uid, [['categorias', d.categoria_id]]);
+  await verificarRefs(db, uid, [['categorias', d.categoria_id], ['cuentas', pago?.cuenta_id ?? null]]);
+  if (pago && (d.sobre || p.tipo === 'ahorro')) throw new ErrorApi(422, 'Los pagos de esta línea se anotan uno por uno.');
+  const montos = pago ? await montosDePago(uid, p, pago) : null;
   await transaccion(async (t) => {
     await actualizar(t, 'partidas', uid, p.id, d);
+    const movs = await movimientosDe(t, uid, p.id);
+    // Lo que nació en esta línea lleva su mismo nombre y categoría.
+    if (p.tipo !== 'ahorro') await t.correr("UPDATE movimientos SET comercio = ?, categoria_id = ? WHERE partida_id = ? AND user_id = ? AND origen = 'presupuesto'", [d.nombre, d.categoria_id, p.id, uid]);
+    if (pago === null && movs.length) await deshacer(t, uid, p);
+    if (pago && !movs.length) {
+      await registrar(t, uid, { ...p, ...d }, { ...pago, nota: '' }, montos!);
+      await t.correr('UPDATE partidas SET hecho = 1 WHERE id = ? AND user_id = ?', [p.id, uid]);
+    }
+    if (pago && movs.length) {
+      const m = movs[0]!;
+      if (movs.length > 1 || m.moneda !== 'CRC') throw new ErrorApi(409, 'Esta línea tiene varios pagos o uno en otra moneda. Cámbielos uno por uno.');
+      const otroMonto = pago.monto !== m.monto;
+      if (otroMonto || pago.fecha !== m.fecha || pago.cuenta_id !== m.cuenta_id) {
+        // Si solo cambió la fecha se conserva el tipo de cambio con que se registró.
+        await actualizar(t, 'movimientos', uid, m.id, { fecha: pago.fecha, cuenta_id: pago.cuenta_id, ...(otroMonto || pago.cuenta_id !== m.cuenta_id ? { monto: pago.monto, ...montos! } : {}) });
+        if (p.tipo === 'deuda' && p.ref_id && (otroMonto || pago.fecha !== m.fecha)) {
+          await quitarPagosDeMovimientos(t, uid, [m.id]);
+          await pagarDeuda(t, uid, p.ref_id, { fecha: pago.fecha, monto: pago.monto, movimiento_id: m.id, nota: m.nota });
+        }
+      }
+    }
     if (segunda) await insertar(t, 'partidas', uid, { mes: p.mes, tipo: p.tipo, ref_id: p.ref_id, ...d, ...segunda, quincena: 2 });
   });
   return c.json({ ok: true });
@@ -159,6 +183,44 @@ partidas.delete('/:id', async (c) => {
   return c.json({ ok: true });
 });
 
+interface PagoLinea { fecha: string; monto: number; cuenta_id: number | null; nota: string }
+/** Los montos se convierten antes de abrir la transacción. */
+const montosDePago = (uid: number, p: FilaPartida, d: Omit<PagoLinea, 'nota'>) => montosDe(uid, { tipo: p.tipo === 'ingreso' ? 'ingreso' : 'gasto', monto: d.monto, moneda: 'CRC', cuenta_id: d.cuenta_id });
+async function registrar(t: Consultas, uid: number, p: FilaPartida, d: PagoLinea, montos: Awaited<ReturnType<typeof montosDe>>): Promise<void> {
+  if (p.tipo === 'ahorro') {
+    if (mesDe(d.fecha) !== p.mes) throw new ErrorApi(422, 'El depósito debe tener fecha de ese mes.');
+    const ahorro = (await listarAhorros(t, uid)).find((a) => a.id === p.ref_id);
+    if (!ahorro) throw new ErrorApi(409, 'El ahorro de esta partida ya no existe.');
+    // Llena primero las cuotas pendientes de esa parte del mes y deja el resto como abono libre.
+    let resto = d.monto;
+    const { deLinea, deFecha } = calendario(p.mes, await pagoDe(t, uid));
+    for (const q of ahorro.cuotas.filter((x) => x.mes === p.mes && deFecha(x.fecha) === deLinea(p) && x.pagado < x.planeado)) {
+      const parte = Math.min(resto, q.planeado - q.pagado);
+      if (parte <= 0) break;
+      await insertar(t, 'ahorro_movimientos', uid, { ahorro_id: ahorro.id, fecha: d.fecha, monto: parte, fecha_cuota: q.fecha, partida_id: p.id, nota: d.nota });
+      resto -= parte;
+    }
+    if (resto > 0) await insertar(t, 'ahorro_movimientos', uid, { ahorro_id: ahorro.id, fecha: d.fecha, monto: resto, partida_id: p.id, nota: d.nota });
+  } else {
+    const movimiento = await insertar(t, 'movimientos', uid, {
+      tipo: p.tipo === 'ingreso' ? 'ingreso' : 'gasto', fecha: d.fecha, mes: p.mes, monto: d.monto, ...montos, cuenta_id: d.cuenta_id,
+      categoria_id: p.categoria_id, comercio: p.nombre, nota: d.nota, origen: 'presupuesto', partida_id: p.id, creado: new Date().toISOString(),
+    });
+    if (p.tipo === 'deuda' && p.ref_id) await pagarDeuda(t, uid, p.ref_id, { fecha: d.fecha, monto: d.monto, movimiento_id: movimiento, nota: d.nota });
+  }
+}
+/** Borra lo registrado desde el plan; las compras ligadas a mano o por Atajos solo se desligan. */
+async function deshacer(t: Consultas, uid: number, p: FilaPartida): Promise<void> {
+  const propios = await t.todos<{ id: number }>("SELECT id FROM movimientos WHERE partida_id = ? AND user_id = ? AND origen = 'presupuesto'", [p.id, uid]);
+  await quitarPagosDeMovimientos(t, uid, propios.map((m) => m.id));
+  await t.correr("DELETE FROM movimientos WHERE partida_id = ? AND user_id = ? AND origen = 'presupuesto'", [p.id, uid]);
+  await t.correr('UPDATE movimientos SET partida_id = NULL WHERE partida_id = ? AND user_id = ?', [p.id, uid]);
+  await t.correr('DELETE FROM ahorro_movimientos WHERE partida_id = ? AND user_id = ?', [p.id, uid]);
+  await t.correr('UPDATE partidas SET hecho = 0 WHERE id = ? AND user_id = ?', [p.id, uid]);
+}
+interface MovLinea { id: number; fecha: string; monto: number; moneda: string; cuenta_id: number | null; nota: string; origen: string }
+const movimientosDe = (q: Consultas, uid: number, partida: number) => q.todos<MovLinea>('SELECT id, fecha, monto, moneda, cuenta_id, nota, origen FROM movimientos WHERE partida_id = ? AND user_id = ? ORDER BY id', [partida, uid]);
+
 /** Recibir, pagar o depositar una partida. */
 partidas.post('/:id/registro', async (c) => {
   const uid = c.get('usuario').id;
@@ -166,46 +228,18 @@ partidas.post('/:id/registro', async (c) => {
   await exigirAbierto(db, uid, p.mes);
   const d = await leerCuerpo(c, z.object({ fecha: f.fecha, monto: f.montoPositivo, cuenta_id: f.ref, completo: f.si, nota: f.opcional() }));
   await verificarRefs(db, uid, [['cuentas', d.cuenta_id]]);
-  const montos = await montosDe(uid, { tipo: p.tipo === 'ingreso' ? 'ingreso' : 'gasto', monto: d.monto, moneda: 'CRC', cuenta_id: d.cuenta_id });
+  const montos = await montosDePago(uid, p, d);
   await transaccion(async (t) => {
-    if (p.tipo === 'ahorro') {
-      if (mesDe(d.fecha) !== p.mes) throw new ErrorApi(422, 'El depósito debe tener fecha de ese mes.');
-      const ahorro = (await listarAhorros(t, uid)).find((a) => a.id === p.ref_id);
-      if (!ahorro) throw new ErrorApi(409, 'El ahorro de esta partida ya no existe.');
-      // Llena primero las cuotas pendientes de esa parte del mes y deja el resto como abono libre.
-      let resto = d.monto;
-      const { deLinea, deFecha } = calendario(p.mes, await pagoDe(t, uid));
-      for (const q of ahorro.cuotas.filter((x) => x.mes === p.mes && deFecha(x.fecha) === deLinea(p) && x.pagado < x.planeado)) {
-        const parte = Math.min(resto, q.planeado - q.pagado);
-        if (parte <= 0) break;
-        await insertar(t, 'ahorro_movimientos', uid, { ahorro_id: ahorro.id, fecha: d.fecha, monto: parte, fecha_cuota: q.fecha, partida_id: p.id, nota: d.nota });
-        resto -= parte;
-      }
-      if (resto > 0) await insertar(t, 'ahorro_movimientos', uid, { ahorro_id: ahorro.id, fecha: d.fecha, monto: resto, partida_id: p.id, nota: d.nota });
-    } else {
-      const movimiento = await insertar(t, 'movimientos', uid, {
-        tipo: p.tipo === 'ingreso' ? 'ingreso' : 'gasto', fecha: d.fecha, mes: p.mes, monto: d.monto, ...montos, cuenta_id: d.cuenta_id,
-        categoria_id: p.categoria_id, comercio: p.nombre, nota: d.nota, origen: 'presupuesto', partida_id: p.id, creado: new Date().toISOString(),
-      });
-      if (p.tipo === 'deuda' && p.ref_id) await pagarDeuda(t, uid, p.ref_id, { fecha: d.fecha, monto: d.monto, movimiento_id: movimiento, nota: d.nota });
-    }
+    await registrar(t, uid, p, d, montos);
     await t.correr('UPDATE partidas SET hecho = ? WHERE id = ? AND user_id = ?', [d.completo, p.id, uid]);
   });
   return c.json({ ok: true }, 201);
 });
 
-/** Deshacer: borra lo registrado desde el plan; las compras ligadas a mano o por Atajos solo se desligan. */
 partidas.delete('/:id/registro', async (c) => {
   const uid = c.get('usuario').id;
   const p = await obtener<FilaPartida>(db, 'partidas', uid, idDe(c));
   await exigirAbierto(db, uid, p.mes);
-  await transaccion(async (t) => {
-    const propios = await t.todos<{ id: number }>("SELECT id FROM movimientos WHERE partida_id = ? AND user_id = ? AND origen = 'presupuesto'", [p.id, uid]);
-    await quitarPagosDeMovimientos(t, uid, propios.map((m) => m.id));
-    await t.correr("DELETE FROM movimientos WHERE partida_id = ? AND user_id = ? AND origen = 'presupuesto'", [p.id, uid]);
-    await t.correr('UPDATE movimientos SET partida_id = NULL WHERE partida_id = ? AND user_id = ?', [p.id, uid]);
-    await t.correr('DELETE FROM ahorro_movimientos WHERE partida_id = ? AND user_id = ?', [p.id, uid]);
-    await t.correr('UPDATE partidas SET hecho = 0 WHERE id = ? AND user_id = ?', [p.id, uid]);
-  });
+  await transaccion((t) => deshacer(t, uid, p));
   return c.json({ ok: true });
 });

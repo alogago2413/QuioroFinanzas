@@ -12,7 +12,7 @@ import { CompartirPdf } from '../ui/compartir-pdf.tsx';
 import { Barra, CampoMonto, Carga, Confirmar, diaMandaQuincena, Dinero, Encabezado, formasDePago, Formulario, IconoCategoria, MesNav, opcionesCategoria, Pestanas, Vacio, Ventana } from '../ui/base.tsx';
 import { CampoFecha } from '../ui/fecha.tsx';
 import { Cauce } from '../ui/graficos.tsx';
-import { Bloque, BorrarMovimiento, EditarMovimiento, Fila, FilaExtra, HECHO, porCategoria, QuitarLinea, Tipo, VERBO, type Contexto } from './plan-lineas.tsx';
+import { Bloque, BorrarMovimiento, Fila, FilaExtra, HECHO, porCategoria, QuitarLinea, Tipo, VERBO, type Contexto, type Edicion } from './plan-lineas.tsx';
 
 const suma = <T,>(l: T[], f: (x: T) => number) => l.reduce((t, x) => t + f(x), 0);
 
@@ -39,26 +39,27 @@ export function RegistrarPartida({ p, mes, cerrar }: { p: Partida; mes: string; 
   );
 }
 
-export function EditorPartida({ p, mes, tipo, dividida, cerrar }: { p?: Partida; mes: string; tipo: 'ingreso' | 'gasto'; dividida?: boolean; cerrar: () => void }) {
+/** Agregar una línea. Las que ya están se editan en su mismo lugar. */
+function AgregarLinea({ mes, tipo, cerrar }: { mes: string; tipo: 'ingreso' | 'gasto'; cerrar: () => void }) {
   const categorias = usar<Categoria[]>('/categorias');
   const accion = usarAccion();
   const pago = usarPago();
-  const conCategoria = p ? p.tipo === 'gasto' : tipo === 'gasto';
+  const conCategoria = tipo === 'gasto';
   return (
-    <Ventana titulo={p ? 'Ajustar línea del presupuesto' : tipo === 'ingreso' ? 'Agregar ingreso' : 'Agregar gasto'} cerrar={cerrar}>
+    <Ventana titulo={tipo === 'ingreso' ? 'Agregar ingreso' : 'Agregar gasto'} cerrar={cerrar}>
       <Formulario boton="Guardar" cerrar={cerrar} ocupado={accion.isPending} alCambiar={conCategoria ? alDividir('planeado') : diaMandaQuincena}
-        inicial={{ nombre: '', categoria_id: null, sobre: false, planeado: 0, quincena: 1, dia: 1, repetir: false, dia2: 30, ...p }}
+        inicial={{ nombre: '', categoria_id: null, sobre: false, planeado: 0, quincena: 1, dia: 1, repetir: false, dia2: 30 }}
         campos={[
           { n: 'planeado', e: 'Monto', t: 'monto', grande: true }, { n: 'nombre', e: 'Nombre', t: 'texto' },
-          { n: 'categoria_id', e: 'Categoría', t: 'lista', opcional: true, op: opcionesCategoria(categorias.data, p?.categoria_id), si: () => conCategoria },
+          { n: 'categoria_id', e: 'Categoría', t: 'lista', opcional: true, op: opcionesCategoria(categorias.data), si: () => conCategoria },
           { n: 'sobre', e: 'Es un gasto variable', t: 'si', ayuda: 'Las compras de esta categoría se suman solas, como en el súper o la gasolina.', si: () => conCategoria },
-          ...camposCuando(pago, conCategoria ? 'gasto' : 'ingreso', pago.forma === 'quincenal' && conCategoria && !dividida),
-          { n: 'repetir', e: 'Repetir todos los meses', t: 'si', ayuda: 'Se agrega también a sus ingresos y gastos fijos, y saldrá en los presupuestos nuevos.', si: () => !p },
+          ...camposCuando(pago, conCategoria ? 'gasto' : 'ingreso', pago.forma === 'quincenal' && conCategoria),
+          { n: 'repetir', e: 'Repetir todos los meses', t: 'si', ayuda: 'Se agrega también a sus ingresos y gastos fijos, y saldrá en los presupuestos nuevos.' },
         ]}
         guardar={(v) => {
           const x = partes(v, 'planeado');
-          const cuerpo = { nombre: v.nombre, categoria_id: v.categoria_id, sobre: Boolean(v.sobre), planeado: x.monto, quincena: x.quincena, dia: x.dia, segunda: x.monto2 ? { planeado: x.monto2, dia: x.dia2 } : null, ...(p ? {} : { tipo, repetir: Boolean(v.repetir) }) };
-          accion.mutate({ ruta: p ? `/partidas/${p.id}` : `/meses/${mes}/partidas`, metodo: p ? 'PUT' : 'POST', cuerpo, listo: 'Presupuesto actualizado' }, { onSuccess: cerrar });
+          const cuerpo = { nombre: v.nombre, categoria_id: v.categoria_id, sobre: Boolean(v.sobre), planeado: x.monto, quincena: x.quincena, dia: x.dia, segunda: x.monto2 ? { planeado: x.monto2, dia: x.dia2 } : null, tipo, repetir: Boolean(v.repetir) };
+          accion.mutate({ ruta: `/meses/${mes}/partidas`, cuerpo, listo: 'Presupuesto actualizado' }, { onSuccess: cerrar });
         }} />
     </Ventana>
   );
@@ -136,12 +137,12 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
   const cuentas = usar<Cuenta[]>('/cuentas');
   const accion = usarAccion();
   const navegar = useNavigate();
-  const [editarMov, setEditarMov] = useState<number | null>(null);
+  const [enEdicion, setEnEdicion] = useState<Edicion>(null);
   const [borrarMov, setBorrarMov] = useState<MovimientoPlan | null>(null);
   const [quitar, setQuitar] = useState<Partida | null>(null);
   const [vista, setVista] = useState<Vista>('todo');
   const [registrar, setRegistrar] = useState<Partida | null>(null);
-  const [editar, setEditar] = useState<Partida | 'ingreso' | 'gasto' | null>(null);
+  const [agregar, setAgregar] = useState<'ingreso' | 'gasto' | null>(null);
   const [deshacer, setDeshacer] = useState<Partida | null>(null);
   const [inicial, setInicial] = useState(false);
   const [pdf, setPdf] = useState(false);
@@ -166,7 +167,7 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
   const visibles = data.partidas.filter((p) => !p.sobre && (vista === 'todo' || (q ? p.periodo === q.n : pendienteDe(p) > 0)));
   const extras = data.movimientos.filter((m) => !m.partida_id && enVista(m.fecha));
   const gastosExtra = extras.filter((m) => m.tipo === 'gasto');
-  const x: Contexto = { mes, cerrado, cuenta: (id) => cuentas.data?.find((c) => c.id === id)?.nombre, editarMov: setEditarMov, borrarMov: setBorrarMov, quitar: setQuitar, editar: setEditar, registrar: setRegistrar, deshacer: setDeshacer };
+  const x: Contexto = { mes, cerrado, cuenta: (id) => cuentas.data?.find((c) => c.id === id)?.nombre, enEdicion, ponerEdicion: setEnEdicion, dividida: (p) => data.partidas.some((o) => o.id !== p.id && o.tipo === p.tipo && o.nombre === p.nombre), borrarMov: setBorrarMov, quitar: setQuitar, registrar: setRegistrar, deshacer: setDeshacer };
   const fila = (p: Partida, icono?: ReactNode) => <Fila key={p.id} p={p} ver={p.sobre && q ? enParte(p) : undefined} movs={data.movimientos.filter((m) => m.partida_id === p.id && (!p.sobre || !q || enVista(m.fecha)))} x={x} icono={icono} abierta={p.id === linea} />;
   /** Un bloque con sus líneas. Lo que llegó sin estar previsto va al final, marcado como extra. */
   const bloque = (titulo: string, tono: string, lista: Partida[], cuerpo: ReactNode, nota?: string, otros: MovimientoPlan[] = []) => lista.length + otros.length > 0 && (
@@ -189,7 +190,7 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
       {cerrado && <div className="tira"><Lock size={18} aria-hidden /><span><b>{nombreMes(mes)} está cerrado.</b> Se muestra el resultado real y no se puede cambiar.</span><button type="button" className="boton chico" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/meses/${mes}`, metodo: 'PATCH', cuerpo: { cerrado: false }, listo: 'Mes abierto' })}>Volver a abrirlo</button><Link className="boton chico" to={`/plan/${sumarMeses(mes, 1)}`}>Ir a {nombreMes(sumarMeses(mes, 1), false)}</Link></div>}
       <div className="barra-filtros">
         <Pestanas<Vista> etiqueta="Mostrar" valor={vista} cambiar={setVista} opciones={[['todo', 'Todo'], ['pendiente', 'Pendiente'], ...(r.periodos.length > 1 ? r.periodos.map((p): [Vista, string] => [`p${p.n}`, p.nombre]) : [])]} />
-        {!cerrado && <div className="acciones"><button type="button" className="boton" onClick={() => setEditar('ingreso')}><Plus size={16} aria-hidden />Agregar ingreso</button><button type="button" className="boton" onClick={() => setEditar('gasto')}><Plus size={16} aria-hidden />Agregar gasto</button></div>}
+        {!cerrado && <div className="acciones"><button type="button" className="boton" onClick={() => setAgregar('ingreso')}><Plus size={16} aria-hidden />Agregar ingreso</button><button type="button" className="boton" onClick={() => setAgregar('gasto')}><Plus size={16} aria-hidden />Agregar gasto</button></div>}
       </div>
       <div className="kpis" data-impar>
         <div data-tono="heroe"><span className="rot">{q ? `${q.nombre}: ${queda >= 0 ? 'le quedan' : 'le faltan'}` : cerrado ? 'Cerró el mes con' : queda >= 0 ? 'Le quedarán al cierre' : 'Le faltarán al cierre'}</span><span className="valor"><Dinero v={cerrado && !q ? queda : Math.abs(queda)} tono={queda < 0 ? 'negativo' : undefined} /></span><small>{q ? <>Al {fechaCorta(finDe(mes, q))}, con lo que traía: <Dinero v={q.acumulado} /></> : falta ? <>Hoy tiene <Dinero v={r.en_mano} /></> : <>Lo presupuestado era <Dinero v={r.inicial + r.plan.resultado} /></>}</small></div>
@@ -212,11 +213,10 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
       </div>
       {borrarMov && <BorrarMovimiento m={borrarMov} linea={data.partidas.find((p) => p.id === borrarMov.partida_id)} cerrar={() => setBorrarMov(null)} />}
       {quitar && <QuitarLinea p={quitar} cerrar={() => setQuitar(null)} />}
-      {editarMov && <EditarMovimiento id={editarMov} cerrar={() => setEditarMov(null)} />}
       {pdf && <PdfMes d={data} cerrar={() => setPdf(false)} />}
       {inicial && <EditorInicial mes={mes} actual={r.inicial} cerrar={() => setInicial(false)} />}
       {registrar && <RegistrarPartida p={registrar} mes={mes} cerrar={() => setRegistrar(null)} />}
-      {editar && <EditorPartida p={typeof editar === 'string' ? undefined : editar} tipo={typeof editar === 'string' ? editar : 'gasto'} dividida={typeof editar !== 'string' && data.partidas.some((p) => p.id !== editar.id && p.tipo === editar.tipo && p.nombre === editar.nombre)} mes={mes} cerrar={() => setEditar(null)} />}
+      {agregar && <AgregarLinea tipo={agregar} mes={mes} cerrar={() => setAgregar(null)} />}
       {deshacer && <Confirmar titulo="Deshacer registro" boton="Deshacer" cerrar={() => setDeshacer(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/partidas/${deshacer.id}/registro`, metodo: 'DELETE', listo: 'Registro deshecho' }, { onSuccess: () => setDeshacer(null) })}><p>“{deshacer.nombre}” volverá a quedar pendiente y se borrará lo que registró desde el presupuesto.</p></Confirmar>}
       {confirmar === 'cerrar' && <Confirmar titulo="Cerrar el mes" boton="Cerrar el mes" cerrar={() => setConfirmar(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/meses/${mes}`, metodo: 'PATCH', cuerpo: { cerrado: true }, listo: 'Mes cerrado' }, { onSuccess: () => setConfirmar(null) })}><p>El resultado mostrará solo lo que de verdad entró y salió. {r.pendientes.length > 0 && `Hay ${r.pendientes.length} pendientes que dejarán de contar.`} Puede volver a abrirlo cuando quiera.</p></Confirmar>}
       {confirmar === 'borrar' && <Confirmar titulo="Borrar el presupuesto" boton="Borrar" cerrar={() => setConfirmar(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/meses/${mes}`, metodo: 'DELETE', listo: 'Presupuesto borrado' }, { onSuccess: () => setConfirmar(null) })}><p>Se borra el presupuesto de {nombreMes(mes)}. Los pagos e ingresos ya registrados se conservan como movimientos y, si lo crea de nuevo, vuelven a la línea que se llame igual.</p></Confirmar>}

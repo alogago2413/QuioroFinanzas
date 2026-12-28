@@ -102,7 +102,7 @@ movimientos.put('/:id', async (c) => {
   const previo = await obtener<Destino & { id: number; origen: string; monto: number; moneda: string; monto_crc: number; monto_cuenta: number | null; monto_destino: number | null; cuenta_id: number | null; cuenta_destino_id: number | null }>(db, 'movimientos', uid, idDe(c));
   const d = await leerCuerpo(c, esquema);
   if (previo.origen === 'presupuesto' && previo.partida_id && (d.monto !== previo.monto || d.partida_id !== previo.partida_id)) {
-    throw new ErrorApi(409, 'Este pago nació en el presupuesto. Deshágalo ahí para cambiar el monto.');
+    throw new ErrorApi(409, 'Este pago es de una línea del presupuesto. Cambie el monto ahí, con el lápiz de la línea.');
   }
   const datos = await preparar(uid, d, previo);
   // Si no cambió el monto, se respeta el tipo de cambio del día en que se registró.

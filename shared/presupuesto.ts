@@ -1,3 +1,4 @@
+import type { Moneda } from './dinero.ts';
 import { diaDe, diasDelMes, fechaEnMes } from './fechas.ts';
 import { finDe, periodoDeFecha, periodosDe, type Periodo } from './periodos.ts';
 
@@ -24,7 +25,7 @@ export interface ResumenMes {
   periodos: ResumenPeriodo[]; pendientes: Pendiente[]; cauce: SaldoDia[];
 }
 /** Un registro del mes tal como se ve en el presupuesto. Sin `partida_id` es algo extra: no estaba previsto. */
-export interface MovimientoPlan { id: number; tipo: 'ingreso' | 'gasto' | 'ahorro'; fecha: string; nombre: string; monto: number; categoria_id: number | null; cuenta_id: number | null; partida_id: number | null }
+export interface MovimientoPlan { id: number; tipo: 'ingreso' | 'gasto' | 'ahorro'; fecha: string; nombre: string; monto: number; moneda: Moneda; categoria_id: number | null; cuenta_id: number | null; partida_id: number | null }
 /** Movimiento real del mes. `extra` = no está ligado a ninguna partida ni cae en un sobre. */
 export interface MovimientoMes { fecha: string; monto: number; signo: 1 | -1; tipo: 'ingreso' | 'gasto' | 'ahorro'; extra: boolean; periodo?: number }
 
