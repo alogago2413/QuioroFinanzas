@@ -1,1 +1,100 @@
 # Caudal
+
+Finanzas personales para varias personas: presupuesto mensual, cuentas con su saldo, compras por tarjeta desde el iPhone, salarios, ahorros, dinero guardado, deudas y reportes. Cada persona ve solo lo suyo.
+
+## Usarlo en este equipo
+
+Requiere Node.js 24 o superior.
+
+1. Abra `Iniciar Caudal.cmd` (o ejecute `npm ci`, `npm run build` y `npm start`).
+2. La primera vez, la ventana muestra un enlace que termina en `/iniciar#…`. Ábralo y escriba su nombre, correo y contraseña. Esa cuenta es la de superadministrador: gestiona personas y no lleva finanzas. Desde ahí cree su cuenta personal.
+3. Después entre siempre en <http://127.0.0.1:8780>.
+
+El enlace inicial cambia en cada arranque y deja de existir al crear la cuenta.
+
+| Comando | Para qué sirve |
+| --- | --- |
+| `npm run dev` | Desarrollo, con recarga automática en el puerto 5180 |
+| `npm run demo` | Demostración con datos ficticios en el puerto 8790. No toca su base |
+| `npm test` y `npm run typecheck` | Pruebas y tipos |
+| `npm run build` | Compila la interfaz. Hágalo después de cambiar algo en `web/` |
+| `npm run respaldo` | Copia la base en `data/respaldos/`. Conserva las últimas 30 |
+| `npm run importar` | Importa el ControlMensual original. No lo modifica |
+
+Las opciones van en un archivo `.env`; la lista está en [Variables de entorno](docs/PUBLICAR.md#variables-de-entorno). `.env` y `data/` están en `.gitignore`: no los suba a un repositorio.
+
+## Cómo funciona el mes
+
+- En **Planificación** se guardan los ingresos fijos, gastos fijos, ahorros y deudas que se repiten. De ahí se crea el **presupuesto** de cada mes.
+- El **saldo inicial** es el dinero disponible el día 1. Sin él, los saldos solo reflejan lo que entró y salió en el mes.
+- Un gasto fijo se marca al pagarlo. Un **gasto variable**, como el súper, suma las compras que usted le asigna.
+- Una compra que no corresponde a ninguna línea aparece en **Gastos extra**.
+- Al **cerrar el mes** deja de contarse lo pendiente. Se puede volver a abrir.
+
+Las compras históricas importadas aparecen en Movimientos y Tarjetas marcadas como **Aparte** y no suman en el presupuesto: el sistema anterior ya las tenía dentro de los pagos del mes y se contarían dos veces.
+
+## Cómo se crea un presupuesto
+
+En **Presupuesto → Nuevo presupuesto** elija el mes y con qué empezar: sus ingresos y gastos fijos, una copia de otro mes o en blanco. Después agregue, cambie o quite líneas. Si el mes ya existe, el mismo botón ofrece abrirlo o empezarlo de nuevo.
+
+Con el botón **PDF** el presupuesto se descarga, se imprime o se comparte desde el menú del teléfono (WhatsApp, correo u otra aplicación).
+
+## Movimientos y compras de Wallet
+
+- Lo que llega de Apple Wallet queda **por aprobar** y no cuenta en nada hasta que usted lo apruebe. Lo rechazado se puede recuperar.
+- Al aprobar, o al anotar uno a mano, usted escoge en cuál presupuesto cuenta, aunque sea de otro mes, y a qué línea pertenece o si es un gasto extra. También puede dejarlo sin presupuesto, solo para llevar el control.
+- Un mes cerrado no recibe movimientos nuevos.
+
+## Listas de compras
+
+- Arme la lista con cantidad y precio. Caudal recuerda el último precio de cada artículo.
+- En la tienda, marque lo que compró y anote cuánto llevó y cuánto le costó, por unidad o por el total. Arriba ve cuánto lleva y cuánto le queda del presupuesto.
+- Al terminar, el total queda como gasto de una línea del presupuesto del mes que escoja, como **gasto extra** o sin presupuesto. Si la compra ya llegó desde Wallet, elíjala para no contarla dos veces.
+- El botón **PDF** es opcional: sirve para imprimir la lista con casillas o compartirla.
+
+## Monedas
+
+Cada persona agrega las que usa y decide su valor en colones: uno propio o, para el dólar y el euro, el que publica Hacienda. Los totales se muestran en colones. Lo ya registrado conserva el tipo de cambio de su día.
+
+## Recordatorios por correo
+
+Caudal avisa antes de cada pago y el día que vence. Hay que indicarle qué correo los envía: vea [docs/RECORDATORIOS.md](docs/RECORDATORIOS.md).
+
+## Cómo funcionan las tarjetas
+
+- **Tarjetas** muestra lo que sale de cada una: por categoría, comercio y mes.
+- El **efectivo** es una forma de pago, no una cuenta: siempre existe, no lleva saldo y sirve para saber cuánto pagó así.
+
+- Si quiere, defina una vez el **saldo** de cada tarjeta o cuenta, según el banco. Desde ahí se actualiza con cada compra, ingreso y transferencia de esa cuenta. Si se desfasa, corríjalo con el botón del mismo nombre.
+- Lo registrado antes de definirlo se da por incluido, y lo de fecha anterior no lo cambia.
+- Pagar la tarjeta es una **transferencia** desde su cuenta: baja la deuda y no cuenta como gasto, porque las compras ya se sumaron.
+
+## Personas y permisos
+
+Quien se registra espera la aprobación de un superadministrador. Este aprueba, crea, corrige, bloquea o borra cuentas y genera enlaces para poner la contraseña. No tiene presupuesto propio ni puede ver montos ni movimientos ajenos desde la aplicación. Una cuenta nueva empieza en blanco. Quien administre el servidor sí tiene acceso al archivo de la base.
+
+## Estructura
+
+```mermaid
+flowchart LR
+  A[Navegador] -->|cookie de sesión| S[server/ · Hono]
+  I[Atajos del iPhone] -->|llave propia| S
+  S --> D[(SQLite o Turso)]
+  C[shared/ · cálculos] --- S
+  C --- A
+```
+
+| Carpeta | Contenido |
+| --- | --- |
+| `shared/` | Cálculos de dinero, fechas, plan, ahorros y salario. Los usan el servidor y la interfaz |
+| `server/` | API, seguridad y base de datos |
+| `web/` | Interfaz en React |
+| `scripts/` | Importación, demostración y respaldo |
+| `tests/` | Pruebas de cálculos y de la API |
+
+Los montos se guardan como enteros en céntimos. Los cambios de la base van en `server/esquema.ts`, siempre como una migración nueva al final; se aplican al arrancar.
+
+## Más
+
+- [Conectar el iPhone](docs/ATAJOS.md)
+- [Publicarlo en un servidor](docs/PUBLICAR.md)
