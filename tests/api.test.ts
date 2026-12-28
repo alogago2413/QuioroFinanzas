@@ -132,6 +132,24 @@ describe('plan del mes', () => {
     expect(viaje.cuotas[0].pagado).toBe(1000000);
     expect((await ana.pedir('POST', `/ahorros/${viaje.id}/movimientos`, { fecha: hoy(), monto: -1500001 })).estado).toBe(422);
   });
+  it('cada movimiento sale en su línea o como extra, con su detalle', async () => {
+    const anotar = async (d: Json) => (await ana.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: hoy(), monto: 100000, moneda: 'CRC', cuenta_id: null, ...d })).datos.id as number;
+    const ids = [await anotar({ comercio: 'Feria', categoria_id: categoria }), await anotar({ comercio: 'Taxi', categoria_id: null }), await anotar({ comercio: 'Aparte', en_presupuesto: false })];
+    const antes = datos.resumen.extra;
+    await recargar();
+    const [feria, taxi, aparte] = ids.map((id) => datos.movimientos.find((m: Json) => m.id === id && m.tipo === 'gasto'));
+    expect(feria).toMatchObject({ nombre: 'Feria', partida_id: partida('Súper').id });
+    expect(taxi).toMatchObject({ nombre: 'Taxi', monto: 100000, partida_id: null });
+    expect(aparte).toBeUndefined();
+    expect(datos.resumen.extra).toBe(antes + 100000);
+    // Al pasarlo a una línea deja de ser extra.
+    await ana.pedir('PUT', `/movimientos/${taxi.id}`, { tipo: 'gasto', fecha: hoy(), monto: 100000, moneda: 'CRC', cuenta_id: null, comercio: 'Taxi', partida_id: partida('Alquiler').id });
+    await recargar();
+    expect(datos.movimientos.find((m: Json) => m.id === taxi.id).partida_id).toBe(partida('Alquiler').id);
+    expect(datos.resumen.extra).toBe(antes);
+    for (const id of ids) await ana.pedir('DELETE', `/movimientos/${id}`);
+    await recargar();
+  });
   it('mes cerrado no se toca', async () => {
     await ana.pedir('PATCH', `/meses/${mes}`, { cerrado: true });
     expect((await ana.pedir('POST', `/partidas/${partida('Alquiler').id}/registro`, { fecha: hoy(), monto: 100, completo: true })).estado).toBe(409);
