@@ -5,6 +5,7 @@ export const TRABAJOS = [
   { clave: 'ccss', nombre: 'Caja Costarricense de Seguro Social (CCSS)', alias: ['ccss', 'caja', 'cajacostarricensedesegurosocial', 'cajacostarricensedelsegurosocial'] },
 ] as const;
 
-const simple = (t: string) => t.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+/** Texto para comparar: sin mayúsculas, tildes, espacios ni signos. */
+export const simple = (t: string) => t.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
 /** El lugar conocido al que se refiere el texto, sin importar mayúsculas, tildes ni espacios. */
 export const trabajoConocido = (texto: string) => TRABAJOS.find((t) => simple(t.nombre) === simple(texto) || (t.alias as readonly string[]).includes(simple(texto)));

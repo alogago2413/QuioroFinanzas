@@ -1,6 +1,7 @@
 import { aplicarDepositos, calendarioAhorro, type Cuota, type Frecuencia } from '../shared/ahorros.ts';
 import { diaDe, hoy } from '../shared/fechas.ts';
 import { resumirMes, type MovimientoMes, type MovimientoPlan, type Partida, type ResumenMes, type TipoPartida } from '../shared/presupuesto.ts';
+import { simple } from '../shared/trabajo.ts';
 import { db, type Consultas } from './db.ts';
 import { insertar } from './crud.ts';
 
@@ -64,6 +65,31 @@ export async function traerCatalogo(q: Consultas, uid: number, mes: string): Pro
     cantidad += 1;
   }
   return cantidad;
+}
+
+/** Al crear el presupuesto de un mes que ya tenía pagos, cada uno vuelve a la línea que se llama igual. Sin esto
+ *  contarían dos veces: como extra y como pendiente. Una deuda se reconoce por el pago que anotó, y un ahorro por su depósito. */
+export async function ligarSueltos(q: Consultas, uid: number, mes: string): Promise<void> {
+  const lineas = await q.todos<FilaPartida>('SELECT * FROM partidas WHERE user_id = ? AND mes = ? ORDER BY quincena, dia, id', [uid, mes]);
+  const usadas = new Set<number>();
+  const elegir = (suyas: FilaPartida[], fecha: string): number | undefined => {
+    const quincena = diaDe(fecha) <= 15 ? 1 : 2;
+    // Con dos líneas iguales, una por quincena, se llena primero la de su fecha y luego la que siga libre.
+    const p = suyas.find((x) => !usadas.has(x.id) && x.quincena === quincena) ?? suyas.find((x) => !usadas.has(x.id)) ?? suyas.find((x) => x.quincena === quincena) ?? suyas[0];
+    if (p) usadas.add(p.id);
+    return p?.id;
+  };
+  for (const m of await q.todos<{ id: number; tipo: TipoPartida; fecha: string; comercio: string; deuda_id: number | null }>(
+    `SELECT m.id, m.tipo, m.fecha, m.comercio, (SELECT d.deuda_id FROM deuda_pagos d WHERE d.movimiento_id = m.id AND d.user_id = m.user_id) deuda_id
+     FROM movimientos m WHERE m.user_id = ? AND m.mes = ? AND m.partida_id IS NULL AND m.en_presupuesto = 1 AND m.tipo <> 'transferencia' ORDER BY m.fecha, m.id`, [uid, mes])) {
+    const nombre = simple(m.comercio);
+    const id = elegir(lineas.filter((p) => (m.deuda_id ? p.tipo === 'deuda' && p.ref_id === m.deuda_id : nombre && p.tipo === m.tipo && simple(p.nombre) === nombre)), m.fecha);
+    if (id) await q.correr('UPDATE movimientos SET partida_id = ? WHERE id = ? AND user_id = ?', [id, m.id, uid]);
+  }
+  for (const a of await q.todos<AhorroMovimiento>('SELECT * FROM ahorro_movimientos WHERE user_id = ? AND substr(fecha, 1, 7) = ? AND partida_id IS NULL AND monto > 0 ORDER BY fecha, id', [uid, mes])) {
+    const id = elegir(lineas.filter((p) => p.tipo === 'ahorro' && p.ref_id === a.ahorro_id), a.fecha_cuota ?? a.fecha);
+    if (id) await q.correr('UPDATE ahorro_movimientos SET partida_id = ? WHERE id = ? AND user_id = ?', [id, a.id, uid]);
+  }
 }
 
 export interface DatosMes {

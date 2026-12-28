@@ -6,7 +6,7 @@ import { actualizar, insertar, obtener, verificarRefs } from '../crud.ts';
 import { db, transaccion, type Consultas } from '../db.ts';
 import { montosDe } from '../cuentas.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
-import { cargarMes, listarAhorros, traerCatalogo, type FilaPartida } from '../mes.ts';
+import { cargarMes, ligarSueltos, listarAhorros, traerCatalogo, type FilaPartida } from '../mes.ts';
 import type { Entorno } from '../seguridad.ts';
 import { pagarDeuda, quitarPagosDeMovimientos } from './deudas.ts';
 
@@ -61,12 +61,12 @@ meses.post('/', async (c) => {
     const r = await t.correr('INSERT INTO meses (user_id, mes, inicial) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', [uid, mes, inicial]);
     if (!r.filas) throw new ErrorApi(409, 'Ese mes ya tiene presupuesto.');
     if (vacio) return;
-    if (!origen) { await traerCatalogo(t, uid, mes); return; }
     // Copiar otro mes: mismas partidas y montos, sin lo registrado. Los ahorros salen de su calendario.
-    await t.correr(`INSERT INTO partidas (user_id, mes, tipo, ref_id, sobre, nombre, categoria_id, planeado, quincena, dia)
+    if (origen) await t.correr(`INSERT INTO partidas (user_id, mes, tipo, ref_id, sobre, nombre, categoria_id, planeado, quincena, dia)
       SELECT user_id, ?, tipo, ref_id, sobre, nombre, categoria_id, planeado, quincena, dia FROM partidas
       WHERE user_id = ? AND mes = ? AND tipo <> 'ahorro'`, [mes, uid, origen]);
     await traerCatalogo(t, uid, mes);
+    await ligarSueltos(t, uid, mes);
   });
   return c.json({ ok: true }, 201);
 });
