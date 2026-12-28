@@ -6,7 +6,7 @@ Cada pago con Apple Pay puede llegar solo a Caudal mediante una automatización 
 
 ## Crear la automatización
 
-Los pasos completos, con botones para copiar, están en Caudal en **Apple Wallet**. Ábralos en el mismo iPhone.
+Los pasos completos, con botones para copiar, están en Caudal en **Conectar iPhone**. Ábralos en el mismo iPhone.
 
 En **iOS 27** la automatización va dentro del atajo; ya no se crea desde una pestaña aparte:
 
@@ -31,12 +31,12 @@ Para comprobarlo sin comprar nada, ejecute el atajo a mano: llega sin datos de c
 ## Qué hace Caudal
 
 - Busca la tarjeta por su nombre en Wallet. Si no existe, la crea. Si quedó duplicada, edite la tarjeta original y escriba ahí el nombre de Wallet.
-- Deja la compra en **Movimientos > Por aprobar**. No cuenta en nada hasta que usted la apruebe. Si ya conoce el comercio, al escoger un presupuesto propone la línea.
+- Deja la compra en **Wallet**. No cuenta en nada hasta que usted la apruebe. Si ya conoce el comercio, al escoger un presupuesto propone la línea.
 - Convierte otras monedas con el tipo de cambio que usted definió en **Monedas**.
 - Ignora una compra idéntica recibida en menos de dos minutos. Dos compras reales iguales en ese lapso cuentan como una; anote la segunda a mano.
 
 - Actualiza el saldo de la tarjeta al aprobar la compra, si usted ya lo definió en **Tarjetas**.
-- Muestra en **Apple Wallet** las últimas compras recibidas y las que fallaron, con el motivo y un botón para anotarlas a mano. Lo que nunca salió del teléfono no puede aparecer ahí.
+- Muestra en **Conectar iPhone** las últimas compras recibidas y las que fallaron, con el motivo y un botón para anotarlas a mano. Lo que nunca salió del teléfono no puede aparecer ahí.
 
 También acepta los campos en inglés: `amount`, `merchant` y `card`.
 

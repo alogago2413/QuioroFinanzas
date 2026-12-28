@@ -42,7 +42,7 @@ Con el botón **PDF** el presupuesto se descarga, se imprime o se comparte desde
 
 ## Movimientos y compras de Wallet
 
-- Lo que llega de Apple Wallet queda **por aprobar** y no cuenta en nada hasta que usted lo apruebe. Lo rechazado se puede recuperar.
+- Lo que llega de Apple Wallet queda en su propia pantalla, **Wallet**, y no aparece en Movimientos ni cuenta en nada hasta que usted lo apruebe. Lo rechazado se puede recuperar.
 - Al aprobar, o al anotar uno a mano, usted escoge en cuál presupuesto cuenta, aunque sea de otro mes, y a qué línea pertenece o si es un gasto extra. Si no escoge nada, queda sin presupuesto y sin categoría, solo para llevar el control.
 - Un mes cerrado no recibe movimientos nuevos.
 
