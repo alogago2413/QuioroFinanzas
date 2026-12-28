@@ -52,20 +52,30 @@ const conCorreo = (d: Deudor) => {
   if (!d.correo) throw new ErrorApi(422, 'Agregue primero el correo de la persona.');
 };
 
+/** El PDF lo arma el navegador; aquí solo se acepta un PDF y se adjunta. */
+const PDF = z.string().max(480_000).default('');
+function leerPdf(pdf: string): Buffer | null {
+  if (!pdf) return null;
+  const contenido = Buffer.from(pdf, 'base64');
+  if (!contenido.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new ErrorApi(422, 'El archivo adjunto no es un PDF válido.');
+  return contenido;
+}
 /** Con `enviar` en falso solo devuelve cómo quedaría, para revisarlo antes. */
 prestamos.post('/deudores/:id/correo', async (c) => {
   const u = c.get('usuario');
   const d = await obtener<Deudor>(db, 'deudores', u.id, idDe(c));
-  const p = await leerCuerpo(c, z.object({ tipo: z.enum(['recordatorio', 'estado']), prestamo_id: f.ref, mensaje: f.opcional(1000), enviar: z.boolean() }));
+  const p = await leerCuerpo(c, z.object({ tipo: z.enum(['recordatorio', 'estado']), prestamo_id: f.ref, mensaje: f.opcional(1000), enviar: z.boolean(), pdf: PDF }));
+  const adjunto = p.tipo === 'estado' && p.enviar ? leerPdf(p.pdf) : null;
   const suyos = (await prestamosDe(u.id)).filter((x) => x.deudor_id === d.id && (p.prestamo_id ? x.id === p.prestamo_id : x.activo && x.estado.total > 0));
   if (!suyos.length) throw new ErrorApi(422, 'Esta persona no tiene préstamos pendientes.');
   const correo = await correoDeudor(u, d, suyos, p.tipo, p.mensaje);
   if (p.enviar) {
     conCorreo(d);
+    if (p.tipo === 'estado' && !adjunto) throw new ErrorApi(422, 'Falta el PDF del estado de cuenta. Cargue la página de nuevo e intente otra vez.');
     await limitarCorreos(u.id, d.id);
-    await enviarOFallar(enviarADeudor(u, d, p.tipo, correo));
+    await enviarOFallar(enviarADeudor(u, d, p.tipo, adjunto ? { ...correo, adjunto: { nombre: `Estado-de-cuenta-${hoy()}.pdf`, contenido: adjunto } } : correo));
   }
-  return c.json({ asunto: correo.asunto, texto: correo.texto, mensaje: correo.mensaje });
+  return c.json({ asunto: correo.asunto, texto: correo.texto, mensaje: correo.mensaje, html: correo.html });
 });
 
 const FORMA = Object.keys(FORMAS) as [Forma, ...Forma[]];
@@ -123,16 +133,14 @@ async function guardarAbono(uid: number, prestamoId: number, d: z.infer<typeof e
     return nuevo;
   });
 }
-/** El PDF lo arma el navegador; aquí solo se acepta un PDF y se adjunta. */
 async function enviarComprobante(u: Entorno['Variables']['usuario'], abonoId: number, pdf: string): Promise<void> {
-  const contenido = Buffer.from(pdf, 'base64');
-  if (pdf && !contenido.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new ErrorApi(422, 'El comprobante no es un PDF válido.');
+  const contenido = leerPdf(pdf);
   const a = await obtener<Abono>(db, 'prestamo_abonos', u.id, abonoId);
   const p = (await prestamosDe(u.id)).find((x) => x.id === a.prestamo_id)!;
   const d = await obtener<Deudor>(db, 'deudores', u.id, p.deudor_id);
   conCorreo(d);
   await limitarCorreos(u.id, d.id);
-  await enviarOFallar(correoComprobante(u, d, p, a).then((x) => enviarADeudor(u, d, 'comprobante', pdf ? { ...x, adjunto: { nombre: `Comprobante-${a.id}.pdf`, contenido } } : x)));
+  await enviarOFallar(correoComprobante(u, d, p, a).then((x) => enviarADeudor(u, d, 'comprobante', contenido ? { ...x, adjunto: { nombre: `Comprobante-${a.id}.pdf`, contenido } } : x)));
 }
 prestamos.post('/:id/abonos', async (c) => {
   return c.json({ id: await guardarAbono(c.get('usuario').id, idDe(c), await leerCuerpo(c, esquemaAbono)) }, 201);
@@ -150,6 +158,6 @@ prestamos.delete('/abonos/:id', async (c) => {
   return c.json({ ok: true });
 });
 prestamos.post('/abonos/:id/correo', async (c) => {
-  await enviarComprobante(c.get('usuario'), idDe(c), (await leerCuerpo(c, z.object({ pdf: z.string().max(480_000).default('') }))).pdf);
+  await enviarComprobante(c.get('usuario'), idDe(c), (await leerCuerpo(c, z.object({ pdf: PDF }))).pdf);
   return c.json({ ok: true });
 });

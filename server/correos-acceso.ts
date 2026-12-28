@@ -1,5 +1,6 @@
 import { config } from './config.ts';
-import { enviarCorreo, escapar, plantilla, type Correo } from './correo.ts';
+import { boton as enlace, parrafo, plantilla } from './correo-html.ts';
+import { enviarCorreo, type Correo } from './correo.ts';
 import { db } from './db.ts';
 import { limitar } from './seguridad.ts';
 
@@ -10,7 +11,7 @@ const NO_FUE = 'Si usted no lo pidió, no haga nada: sin su contraseña no se cr
 /** Estos correos van a direcciones sin comprobar: nunca llevan texto escrito por quien llenó el formulario. */
 function armar(para: string, asunto: string, parrafos: string[], boton: { texto: string; ruta: string }, pie: string): Correo {
   const url = `${BASE}${boton.ruta}`;
-  const html = plantilla(`${parrafos.map((p) => `<p style="margin:0 0 14px">${escapar(p)}</p>`).join('')}<p style="margin:20px 0"><a href="${escapar(url)}" style="display:inline-block;background:#0b7a75;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px">${escapar(boton.texto)}</a></p><p style="margin:0 0 14px;color:#51666a;font-size:13px">Si el botón no abre, copie esta dirección en su navegador:<br>${escapar(url)}</p><p style="margin:0;color:#51666a;font-size:13px">${escapar(pie)}</p>`);
+  const html = plantilla({ titulo: asunto, bajada: 'Caudal, sus finanzas personales', avance: parrafos[0]!, contenido: [...parrafos.map((p) => parrafo(p)), enlace(boton.texto, url), parrafo(`Si el botón no abre, copie esta dirección en su navegador:\n${url}`, true)].join(''), pie });
   return { para, asunto, texto: [...parrafos, `${boton.texto}: ${url}`, pie].join('\n\n'), html };
 }
 export const correoConfirmar = (para: string, token: string) => armar(para, 'Confirme su correo en Caudal', ['Recibimos una solicitud para usar este correo en Caudal.', 'Abra el enlace y escriba la contraseña de la cuenta. Sirve una sola vez y vence en 24 horas.'], { texto: 'Confirmar mi correo', ruta: `/confirmar#${token}` }, NO_FUE);

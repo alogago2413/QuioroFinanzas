@@ -82,6 +82,7 @@ function DetalleDeudor({ d, datos }: { d: Deudor; datos: DatosPrestado }) {
   const yo = usar<Estado>('/acceso/estado').data?.usuario?.nombre ?? '';
   const [ventana, setVentana] = useState<'editar' | 'borrar' | 'prestamo' | 'correo' | 'pdf' | null>(null);
   const cerrar = () => setVentana(null);
+  const [tipo, setTipo] = useState<'recordatorio' | 'estado'>('recordatorio');
   const suyos = datos.prestamos.filter((p) => p.deudor_id === d.id);
   const vivos = suyos.filter(pendiente);
   const correos = datos.correos.filter((x) => x.deudor_id === d.id);
@@ -94,7 +95,7 @@ function DetalleDeudor({ d, datos }: { d: Deudor; datos: DatosPrestado }) {
         <button type="button" className="boton texto-peligro" onClick={() => setVentana('borrar')}><Trash2 size={15} aria-hidden />Borrar</button>
         <button type="button" className="boton" onClick={() => setVentana('editar')}><Pencil size={15} aria-hidden />Editar</button>
         {vivos.length > 0 && <button type="button" className="boton" onClick={() => setVentana('pdf')}><FileText size={16} aria-hidden />Estado de cuenta</button>}
-        {vivos.length > 0 && <button type="button" className="boton" onClick={() => setVentana('correo')}><Mail size={16} aria-hidden />Enviar recordatorio</button>}
+        {vivos.length > 0 && <button type="button" className="boton" onClick={() => { setTipo('recordatorio'); setVentana('correo'); }}><Mail size={16} aria-hidden />Enviar recordatorio</button>}
         <button type="button" className="boton primario" onClick={() => setVentana('prestamo')}><Plus size={17} aria-hidden />Nuevo préstamo</button>
       </Encabezado>
       <div className="kpis">
@@ -115,8 +116,9 @@ function DetalleDeudor({ d, datos }: { d: Deudor; datos: DatosPrestado }) {
       {ventana === 'editar' && <FormaDeudor d={d} cerrar={cerrar} />}
       {ventana === 'borrar' && <BorrarDeudor d={d} cerrar={cerrar} borrado={() => navegar('/prestado')} />}
       {ventana === 'prestamo' && <FormaPrestamo parte="todo" deudor={d.id} datos={datos} cerrar={cerrar} listo={(n) => navegar(`/prestado/prestamo/${n}`)} />}
-      {ventana === 'correo' && <EnviarCorreo d={d} prestamos={vivos} correoListo={datos.correo_listo} cerrar={cerrar} />}
-      {ventana === 'pdf' && <CompartirPdf titulo={`Estado de cuenta de ${d.nombre}`} cerrar={cerrar} preparar={async () => (await import('../../pdf-prestamos.ts')).pdfEstadoCuenta(vivos, d, yo)} />}
+      {ventana === 'correo' && <EnviarCorreo d={d} prestamos={vivos} yo={yo} tipo={tipo} correoListo={datos.correo_listo} cerrar={cerrar} />}
+      {ventana === 'pdf' && <CompartirPdf titulo={`Estado de cuenta de ${d.nombre}`} cerrar={cerrar} preparar={async () => (await import('../../pdf-prestamos.ts')).pdfEstadoCuenta(vivos, d, yo)}
+        botones={() => <button type="button" className="boton primario" onClick={() => { setTipo('estado'); setVentana('correo'); }}><Send size={16} aria-hidden />Enviárselo</button>} />}
     </>
   );
 }
@@ -134,11 +136,12 @@ function DetallePrestamo({ p, datos }: { p: Prestamo; datos: DatosPrestado }) {
   const [quitar, setQuitar] = useState<Abono | null>(null);
   const [comprobante, setComprobante] = useState(0);
   const recibo = p.abonos.find((a) => a.id === comprobante);
-  const [pdf, setPdf] = useState<{ titulo: string; preparar: () => Promise<Blob> } | null>(null);
+  const [pdf, setPdf] = useState<{ titulo: string; estado: boolean; preparar: () => Promise<Blob> } | null>(null);
+  const [tipo, setTipo] = useState<'recordatorio' | 'estado'>('recordatorio');
   const cerrar = () => { setVentana(null); setAbono(null); setCuota(0); };
   const siguiente = e.cuotas.find((x) => x.estado !== 'pagada');
   const falta = [...(datos.prestamista.cedula ? [] : ['su cédula']), ...(d.cedula ? [] : [`la cédula de ${d.nombre.split(' ')[0]}`])];
-  const documento = (cual: Documento, titulo: string) => { cerrar(); setPdf({ titulo: `${titulo} ${p.concepto}`, preparar: async () => {
+  const documento = (cual: Documento, titulo: string) => { cerrar(); setPdf({ titulo: `${titulo} ${p.concepto}`, estado: cual === 'estado' && e.total > 0, preparar: async () => {
     const x = await import('../../pdf-prestamos.ts');
     return cual === 'estado' ? x.pdfEstadoCuenta([p], d, yo) : cual === 'pagare' ? x.pdfPagare(p, d, datos.prestamista, yo) : x.pdfContrato(p, d, datos.prestamista, yo);
   } }); };
@@ -150,7 +153,7 @@ function DetallePrestamo({ p, datos }: { p: Prestamo; datos: DatosPrestado }) {
         <button type="button" className="boton texto-peligro" onClick={() => setVentana('borrar')}><Trash2 size={15} aria-hidden />Borrar</button>
         <button type="button" className="boton" onClick={() => setVentana('datos')}><Pencil size={15} aria-hidden />Editar</button>
         <button type="button" className="boton" onClick={() => setVentana('documentos')}><FileText size={16} aria-hidden />Documentos</button>
-        {e.total > 0 && <button type="button" className="boton" onClick={() => setVentana('correo')}><Mail size={16} aria-hidden />Enviar recordatorio</button>}
+        {e.total > 0 && <button type="button" className="boton" onClick={() => { setTipo('recordatorio'); setVentana('correo'); }}><Mail size={16} aria-hidden />Enviar recordatorio</button>}
         {e.total > 0 && <button type="button" className="boton primario" onClick={() => setVentana('abono')}>Registrar pago</button>}
       </Encabezado>
       <section className="deuda-alto">
@@ -192,7 +195,7 @@ function DetallePrestamo({ p, datos }: { p: Prestamo; datos: DatosPrestado }) {
       {ventana === 'abono' && <FormaAbono p={p} cuota={cuota} deudor={d} cerrar={cerrar} listo={setComprobante} />}
       {abono && <FormaAbono p={p} a={abono} deudor={d} cerrar={cerrar} />}
       {(ventana === 'datos' || ventana === 'pago') && <FormaPrestamo parte={ventana} p={p} datos={datos} cerrar={cerrar} />}
-      {ventana === 'correo' && <EnviarCorreo d={d} prestamos={[p]} elegido={p.id} correoListo={datos.correo_listo} cerrar={cerrar} />}
+      {ventana === 'correo' && <EnviarCorreo d={d} prestamos={[p]} elegido={p.id} yo={yo} tipo={tipo} correoListo={datos.correo_listo} cerrar={cerrar} />}
       {ventana === 'persona' && <FormaDeudor d={d} cerrar={cerrar} />}
       {ventana === 'documentos' && <Ventana titulo="Documentos" cerrar={cerrar}><div className="cuerpo opciones">
         <button type="button" className="boton primario" onClick={() => documento('estado', 'Estado de cuenta')}>Estado de cuenta</button>
@@ -203,7 +206,8 @@ function DetallePrestamo({ p, datos }: { p: Prestamo; datos: DatosPrestado }) {
       {ventana === 'borrar' && <Confirmar titulo="Borrar préstamo" boton="Borrar" cerrar={cerrar} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/prestamos/${p.id}`, metodo: 'DELETE', listo: 'Préstamo borrado' }, { onSuccess: () => navegar(`/prestado/persona/${d.id}`) })}><p>Se borrará “{p.concepto}” con sus {p.abonos.length} abonos. No se puede deshacer.</p></Confirmar>}
       {quitar && <Confirmar titulo="Borrar abono" boton="Borrar" cerrar={() => setQuitar(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/prestamos/abonos/${quitar.id}`, metodo: 'DELETE', listo: 'Abono borrado' }, { onSettled: () => setQuitar(null) })}><p>Se borrará el abono de <Dinero v={quitar.monto} m={m} /> del {fechaLarga(quitar.fecha)} y la deuda vuelve a subir.</p></Confirmar>}
       {recibo && <Comprobante key={recibo.id} p={p} a={recibo} d={d} yo={yo} correoListo={datos.correo_listo} cerrar={() => setComprobante(0)} />}
-      {pdf && <CompartirPdf titulo={pdf.titulo} preparar={pdf.preparar} cerrar={() => setPdf(null)} />}
+      {pdf && <CompartirPdf titulo={pdf.titulo} preparar={pdf.preparar} cerrar={() => setPdf(null)}
+        botones={pdf.estado ? () => <button type="button" className="boton primario" onClick={() => { setPdf(null); setTipo('estado'); setVentana('correo'); }}><Send size={16} aria-hidden />Enviárselo</button> : undefined} />}
     </>
   );
 }

@@ -2,7 +2,8 @@ import { formatoDinero } from '../shared/dinero.ts';
 import { fechaEnMes, fechaLarga, horaLocal, hoy, sumarDias, sumarMeses } from '../shared/fechas.ts';
 import { pendienteDe } from '../shared/presupuesto.ts';
 import { config } from './config.ts';
-import { correoListo, enviarCorreo, escapar, plantilla, type Correo, type Enviar } from './correo.ts';
+import { boton, destacado, ficha, parrafo, plantilla } from './correo-html.ts';
+import { correoListo, enviarCorreo, type Correo, type Enviar } from './correo.ts';
 import { db } from './db.ts';
 import { cargarMes } from './mes.ts';
 
@@ -62,8 +63,12 @@ export function armarCorreo(para: string, nombre: string, pagos: Pago[], hoyIso 
   const pie = 'Cuando lo pague, regístrelo en Caudal y no se le vuelve a recordar. Puede cambiar o apagar estos avisos en Mi perfil.';
   const monto = (p: Pago) => (p.monto == null ? 'Revise el monto en su banco' : formatoDinero(p.monto));
   const texto = [saludo, '', ...pagos.map((p) => `- ${p.nombre} (${p.detalle}): ${monto(p)}. ${cuando(p.fecha, hoyIso)}.`), '', ...(total ? [`Total: ${formatoDinero(total)}`, ''] : []), pie, ...(base ? ['', base] : [])].join('\n');
-  const filas = pagos.map((p) => `<tr><td style="padding:14px 0;border-top:1px solid #dfe7e6"><b style="font-size:16px">${base ? `<a href="${escapar(base + p.ruta)}" style="color:#0c3440;text-decoration:none">${escapar(p.nombre)}</a>` : escapar(p.nombre)}</b><br><span style="color:#51666a">${p.detalle}</span><br><span style="color:${p.fecha <= hoyIso ? '#b3361a' : '#0b6560'};font-weight:600">${cuando(p.fecha, hoyIso)}</span></td><td align="right" style="padding:14px 0 14px 12px;border-top:1px solid #dfe7e6;font-weight:600;${p.monto == null ? 'font-size:13px;color:#51666a' : 'white-space:nowrap'}">${monto(p)}</td></tr>`).join('');
-  const html = plantilla(`<p style="margin:0 0 14px">${escapar(saludo)}</p><table role="presentation" width="100%" style="border-collapse:collapse">${filas}${total ? `<tr><td style="padding:14px 0;border-top:2px solid #0c3440;font-weight:700">Total</td><td align="right" style="padding:14px 0;border-top:2px solid #0c3440;font-weight:700;white-space:nowrap">${formatoDinero(total)}</td></tr>` : ''}</table>${base ? `<p style="margin:18px 0"><a href="${escapar(base)}" style="background:#0b7a75;color:#fff;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:600">Abrir Caudal</a></p>` : ''}<p style="margin:16px 0 0;color:#51666a;font-size:13px">${pie}</p>`);
+  const html = plantilla({
+    titulo: pagos.length === 1 ? 'Tiene un pago pendiente' : `Tiene ${pagos.length} pagos pendientes`, bajada: `Caudal, ${fechaLarga(hoyIso)}`, avance: pagos.map((p) => `${p.nombre}: ${cuando(p.fecha, hoyIso).toLowerCase()}`).join('. '), pie,
+    contenido: [parrafo(saludo), total ? destacado({ rot: 'Total por pagar', valor: formatoDinero(total) }) : '',
+      ...pagos.map((p) => ficha({ titulo: p.nombre, url: base ? base + p.ruta : undefined, estado: { texto: cuando(p.fecha, hoyIso), tono: p.fecha <= hoyIso ? 'alerta' : 'aviso' }, monto: p.monto == null ? undefined : formatoDinero(p.monto), detalle: [p.detalle, ...(p.monto == null ? ['Revise el monto en su banco.'] : [])] })),
+      base ? boton('Abrir Caudal', base) : ''].join(''),
+  });
   return { para, asunto, texto, html };
 }
 

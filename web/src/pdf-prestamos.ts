@@ -12,41 +12,46 @@ const celda = (v: number, p: Prestamo, extra: object = {}): TableCell => ({ text
 const numerica = (f: string) => f.split('-').reverse().join('/');
 const pct = (n: number) => `${n.toLocaleString('es-CR', { maximumFractionDigits: 2 })} %`;
 const datos = (filas: [string, string][]): Content => ({ table: { widths: [130, '*'], body: filas.map(([k, v]): TableCell[] => [{ text: k, color: SUAVE }, { text: v, bold: true }]) }, layout: LINEAS, margin: [0, 0, 0, 14] });
-const ESTADO = { pagada: 'Pagado', atrasada: 'Atrasado', parcial: 'Una parte', pendiente: 'Pendiente' } as const;
-
 const situacion = ({ estado: e }: Prestamo): TableCell => (e.total === 0 ? { text: 'Pagado', color: PRIMARIO } : e.vencido ? { text: 'Atrasado', color: ROJO, bold: true } : { text: e.proxima ? 'Al día' : 'Sin fecha fija' });
 
-/** Mismo orden que el Control Mensual: persona, resumen, detalle de cuentas e historial de abonos. */
+const CUADRO_TOTAL = { ...CUADRO, fillColor: (fila: number, nodo: { table: { body: unknown[] } }) => (fila === nodo.table.body.length - 1 ? '#e6f4f1' : CUADRO.fillColor(fila)) };
+/** Un préstamo con sus propios movimientos, en orden y con lo que quedó debiendo. No se dice por qué medio pagó: a la persona no le hace falta. */
+function detallePrestamo(p: Prestamo, n: number, cuantos: number): Content[] {
+  const { estado: e } = p;
+  const conInteres = p.tasa > 0;
+  const abonos = p.abonos.toSorted((x, y) => x.fecha.localeCompare(y.fecha) || x.id - y.id);
+  const pendientes = e.cuotas.filter((x) => x.estado !== 'pagada');
+  const interesDe = (a: Abono) => e.reparto[a.id]!.interes + e.reparto[a.id]!.mora;
+  const dato = (rot: string, valor: string, color?: string): TableCell => ({ stack: [{ text: rot, color: SUAVE, fontSize: 8 }, { text: valor, bold: true, fontSize: 11.5, ...(color ? { color } : {}) }] });
+  const vacia: TableCell = { text: '' };
+  return [
+    { stack: [
+      { columns: [{ text: `${cuantos > 1 ? `${n}. ` : ''}${p.concepto}`, bold: true, fontSize: 13 }, { ...(situacion(p) as { text: string }), width: 'auto' }], margin: [0, n > 1 ? 10 : 0, 0, 1] },
+      { text: [`Prestado el ${fechaLarga(p.inicio)}. ${describirForma(p)}.`, conInteres ? ` Interés del ${pct(p.tasa)} anual${p.tasa_mora ? `, y ${pct(p.tasa_mora)} por atraso` : ''}.` : ''].join(''), color: SUAVE, fontSize: 8.5, margin: [0, 0, 0, 6] },
+      { table: { widths: conInteres ? ['*', '*', '*', '*'] : ['*', '*', '*'], body: [[dato('Monto prestado', plata(p.monto, p)), dato('Total abonado', plata(e.abonado, p)), ...(conInteres ? [dato('Intereses a hoy', plata(e.interes + e.mora, p))] : []), dato('Saldo actual', plata(e.total, p), PRIMARIO)]] }, layout: { ...CUADRO, fillColor: () => FONDO }, margin: [0, 0, 0, 6] },
+      ...(e.vencido ? [{ text: `Para ponerse al día: ${plata(e.al_dia, p)}, pendiente desde el ${fechaLarga(e.atrasado_desde)}.`, color: ROJO, bold: true, margin: [0, 0, 0, 6] } as Content] : []),
+      ...(e.proxima ? [{ text: `Próximo pago: ${plata(e.proxima.monto, p)}, el ${fechaLarga(e.proxima.fecha)}.`, margin: [0, 0, 0, 6] } as Content] : []),
+    ], unbreakable: true },
+    { table: { headerRows: 1, dontBreakRows: true, widths: [58, '*', ...(conInteres ? [78] : []), 88, 88], body: [
+      cabecera(['Fecha', 'Movimiento'], [...(conInteres ? ['A intereses'] : []), 'Monto', 'Saldo']),
+      [{ text: numerica(p.inicio) }, { text: 'Préstamo' }, ...(conInteres ? [vacia] : []), celda(p.monto, p), celda(p.monto, p)],
+      ...abonos.map((a): TableCell[] => [{ text: numerica(a.fecha) }, { text: describirAbono(e, a.id) }, ...(conInteres ? [celda(interesDe(a), p)] : []), celda(-a.monto, p), celda(e.reparto[a.id]!.saldo, p)]),
+      [vacia, { text: `Total abonado (${abonos.length} ${abonos.length === 1 ? 'abono' : 'abonos'})`, bold: true }, ...(conInteres ? [celda(abonos.reduce((t, a) => t + interesDe(a), 0), p, { bold: true })] : []), celda(e.abonado, p, { bold: true }), celda(e.total, p, { bold: true })],
+    ] }, layout: CUADRO_TOTAL, margin: [0, 0, 0, 10] },
+    ...(e.cuotas.length > 1 && pendientes.length ? [{ text: 'Pagos que faltan', bold: true, margin: [0, 0, 0, 4] } as Content, { table: { headerRows: 1, dontBreakRows: true, widths: [58, '*', 88, 88], body: [cabecera(['Fecha', 'Cuota'], ['Monto', 'Falta']),
+      ...pendientes.map((x): TableCell[] => [{ text: numerica(x.fecha) }, { text: `${x.numero} de ${e.cuotas.length}${x.estado === 'atrasada' ? ', atrasada' : ''}`, ...(x.estado === 'atrasada' ? { color: ROJO } : {}) }, celda(x.pago, p), celda(x.falta, p)])] }, layout: CUADRO, margin: [0, 0, 0, 10] } as Content] : []),
+  ];
+}
+/** Como en el Control Mensual: la persona, el resumen y cada préstamo aparte con sus movimientos. */
 export function pdfEstadoCuenta(ps: Prestamo[], d: Deudor, yo: string): Promise<Blob> {
   const monedas = [...new Set(ps.map((p) => p.moneda))];
-  const abonos = ps.flatMap((p) => p.abonos.map((a) => ({ a, p }))).sort((x, y) => y.a.fecha.localeCompare(x.a.fecha) || y.a.id - x.a.id);
-  const conInteres = ps.some((p) => p.tasa > 0);
   const dato = (text: string): TableCell => ({ text, bold: true });
-  const cuadro = (widths: (string | number)[], body: TableCell[][], abajo = 14): Content => ({ table: { headerRows: 1, dontBreakRows: true, widths, body }, layout: CUADRO, margin: [0, 0, 0, abajo] });
   return crear('Estado de cuenta', `Al ${fechaLarga(hoy())}`, [
-    { table: { widths: [62, '*', 62, 120], body: [
-      [{ text: 'Persona', color: SUAVE }, dato(d.nombre), { text: 'Cédula', color: SUAVE }, dato(d.cedula || 'Sin indicar')],
-      [{ text: 'Le debe a', color: SUAVE }, dato(yo), { text: 'Teléfono', color: SUAVE }, dato(d.telefono || 'Sin indicar')]] }, layout: { ...CUADRO, fillColor: () => FONDO }, margin: [0, 0, 0, 12] },
-    cuadro([70, '*', '*', '*'], [cabecera(['Préstamos'], ['Monto original', 'Total abonado', 'Saldo pendiente']), ...monedas.map((m): TableCell[] => {
-      const suyos = ps.filter((p) => p.moneda === m);
-      const suma = (f: (p: Prestamo) => number, extra = {}) => celda(suyos.reduce((t, p) => t + f(p), 0), suyos[0]!, { bold: true, fontSize: 11.5, ...extra });
-      return [{ text: String(suyos.length), bold: true, fontSize: 11.5 }, suma((p) => p.monto), suma((p) => p.estado.abonado), suma((p) => p.estado.total, { color: PRIMARIO })];
-    })]),
-    subtitulo('Detalle de cuentas'),
-    cuadro(['*', 62, 88, 88, 88], [cabecera(['Referencia', 'Estado'], ['Original', 'Abonado', 'Saldo']), ...ps.map((p): TableCell[] => {
-      const { estado: e } = p;
-      const lineas = [`Prestado el ${numerica(p.inicio)}. ${describirForma(p)}.`,
-        ...(p.tasa ? [`Interés del ${pct(p.tasa)} anual${p.tasa_mora ? `, y ${pct(p.tasa_mora)} por atraso` : ''}. Intereses a hoy: ${plata(e.interes + e.mora, p)}.`] : []),
-        ...(e.proxima ? [`Próximo pago: ${plata(e.proxima.monto, p)}, el ${numerica(e.proxima.fecha)}.`] : [])];
-      return [{ stack: [{ text: p.concepto, bold: true }, ...lineas.map((text) => ({ text, color: SUAVE, fontSize: 8 })), ...(e.vencido ? [{ text: `Atrasado: ${plata(e.al_dia, p)}, desde el ${numerica(e.atrasado_desde)}.`, color: ROJO, fontSize: 8 }] : [])] },
-        situacion(p), celda(p.monto, p), celda(e.abonado, p), celda(e.total, p, { bold: true })];
-    })]),
-    subtitulo('Historial de abonos'),
-    abonos.length ? cuadro([54, '*', 70, 28, ...(conInteres ? [78] : []), 82, 82], [cabecera(['Fecha', 'Referencia', 'Método', 'N.º'], [...(conInteres ? ['A intereses'] : []), 'Monto', 'Quedó en']),
-      ...abonos.map(({ a, p }): TableCell[] => { const r = p.estado.reparto[a.id]!; return [{ text: numerica(a.fecha) }, { stack: [{ text: p.concepto }, ...(r.destino === 'libre' ? [] : [{ text: describirAbono(p.estado, a.id), color: SUAVE, fontSize: 8 }])] }, { text: a.medio || 'Sin indicar' }, { text: String(a.id) }, ...(conInteres ? [celda(r.interes + r.mora, p)] : []), celda(a.monto, p, { bold: true }), celda(r.saldo, p)]; })]) : { text: 'Sin abonos.', color: SUAVE, margin: [0, 0, 0, 14] },
-    ...ps.filter((p) => p.estado.cuotas.length > 1 && p.estado.total).flatMap((p): Content[] => [subtitulo(ps.length > 1 ? `Plan de pagos: ${p.concepto}` : 'Plan de pagos'),
-      cuadro([40, '*', ...(p.tasa ? [84] : []), 88, 88, 88, 62], [cabecera(['Cuota', 'Fecha'], [...(p.tasa ? ['Interés'] : []), 'Monto', 'Pagado', 'Falta', 'Estado']),
-        ...p.estado.cuotas.map((x): TableCell[] => [{ text: String(x.numero) }, { text: numerica(x.fecha) }, ...(p.tasa ? [celda(x.interes, p)] : []), celda(x.pago, p), celda(x.pagado, p), celda(x.falta, p), { text: ESTADO[x.estado], alignment: 'right', color: x.estado === 'atrasada' ? ROJO : SUAVE }])])]),
+    { table: { widths: [62, '*', 62, 120], body: [[{ text: 'Persona', color: SUAVE }, dato(d.nombre), { text: 'Cédula', color: SUAVE }, dato(d.cedula || 'Sin indicar')], [{ text: 'Le debe a', color: SUAVE }, dato(yo), { text: 'Teléfono', color: SUAVE }, dato(d.telefono || 'Sin indicar')]] }, layout: { ...CUADRO, fillColor: () => FONDO }, margin: [0, 0, 0, 14] },
+    ...(ps.length > 1 ? [subtitulo('Resumen'), { table: { headerRows: 1, dontBreakRows: true, widths: ['*', 62, 88, 88, 88], body: [cabecera(['Préstamo', 'Estado'], ['Prestado', 'Abonado', 'Saldo']),
+      ...ps.map((p, i): TableCell[] => [{ text: `${i + 1}. ${p.concepto}` }, situacion(p), celda(p.monto, p), celda(p.estado.abonado, p), celda(p.estado.total, p, { bold: true })]),
+      ...monedas.map((m): TableCell[] => { const suyos = ps.filter((p) => p.moneda === m); const suma = (f: (p: Prestamo) => number) => celda(suyos.reduce((t, p) => t + f(p), 0), suyos[0]!, { bold: true }); return [{ text: monedas.length > 1 ? `Total en ${MONEDAS[m][0].toLowerCase()}` : 'Total', bold: true }, { text: '' }, suma((p) => p.monto), suma((p) => p.estado.abonado), suma((p) => p.estado.total)]; })] }, layout: CUADRO, margin: [0, 0, 0, 16] } as Content] : []),
+    ...ps.flatMap((p, i) => detallePrestamo(p, i + 1, ps.length)),
   ]);
 }
 
