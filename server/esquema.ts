@@ -1,0 +1,167 @@
+// Migraciones en orden. Nunca edite una ya publicada: agregue otra al final.
+const dueno = 'user_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE';
+
+export const MIGRACIONES: string[][] = [[
+  `CREATE TABLE usuarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, correo TEXT NOT NULL UNIQUE, nombre TEXT NOT NULL,
+    clave_hash TEXT, rol TEXT NOT NULL DEFAULT 'usuario' CHECK (rol IN ('usuario','superadmin')),
+    estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','activo','bloqueado')),
+    creado TEXT NOT NULL, ultimo_ingreso TEXT)`,
+  `CREATE TABLE sesiones (
+    token_hash TEXT PRIMARY KEY, ${dueno}, creada TEXT NOT NULL, vence INTEGER NOT NULL, equipo TEXT NOT NULL DEFAULT '')`,
+  'CREATE INDEX ix_sesiones_user ON sesiones(user_id)',
+  `CREATE TABLE enlaces_clave (token_hash TEXT PRIMARY KEY, ${dueno}, vence INTEGER NOT NULL)`,
+  `CREATE TABLE tokens_api (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, nombre TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+    pista TEXT NOT NULL, creado TEXT NOT NULL, ultimo_uso TEXT, usos INTEGER NOT NULL DEFAULT 0)`,
+  'CREATE TABLE limites (clave TEXT PRIMARY KEY, cuenta INTEGER NOT NULL, vence INTEGER NOT NULL)',
+  `CREATE TABLE auditoria (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, actor TEXT NOT NULL, accion TEXT NOT NULL, detalle TEXT NOT NULL DEFAULT '')`,
+  'CREATE TABLE ajustes_sistema (clave TEXT PRIMARY KEY, valor TEXT NOT NULL)',
+  'CREATE TABLE tasas (moneda TEXT PRIMARY KEY, colones REAL NOT NULL, fecha TEXT NOT NULL, consultada TEXT NOT NULL)',
+  `CREATE TABLE ajustes_usuario (${dueno}, clave TEXT NOT NULL, valor TEXT NOT NULL, PRIMARY KEY (user_id, clave))`,
+
+  `CREATE TABLE categorias (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, nombre TEXT NOT NULL, icono TEXT NOT NULL DEFAULT 'etiqueta',
+    color INTEGER NOT NULL DEFAULT 0, activo INTEGER NOT NULL DEFAULT 1)`,
+  `CREATE TABLE cuentas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, nombre TEXT NOT NULL,
+    tipo TEXT NOT NULL CHECK (tipo IN ('credito','debito','cuenta','efectivo','sinpe')),
+    institucion TEXT NOT NULL DEFAULT '', ultimos4 TEXT NOT NULL DEFAULT '', alias_wallet TEXT NOT NULL DEFAULT '',
+    alias_norm TEXT NOT NULL DEFAULT '', color INTEGER NOT NULL DEFAULT 1, limite INTEGER NOT NULL DEFAULT 0,
+    dia_corte INTEGER NOT NULL DEFAULT 0, dia_pago INTEGER NOT NULL DEFAULT 0, activo INTEGER NOT NULL DEFAULT 1)`,
+  `CREATE TABLE ingresos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, nombre TEXT NOT NULL, fuente TEXT NOT NULL DEFAULT '',
+    monto INTEGER NOT NULL, quincena INTEGER NOT NULL DEFAULT 1, dia INTEGER NOT NULL DEFAULT 15,
+    desde TEXT NOT NULL, hasta TEXT, activo INTEGER NOT NULL DEFAULT 1, nota TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE gastos_fijos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, nombre TEXT NOT NULL, categoria_id INTEGER REFERENCES categorias(id),
+    sobre INTEGER NOT NULL DEFAULT 0, monto INTEGER NOT NULL, quincena INTEGER NOT NULL DEFAULT 1, dia INTEGER NOT NULL DEFAULT 1,
+    monto2 INTEGER NOT NULL DEFAULT 0, dia2 INTEGER NOT NULL DEFAULT 0, activo INTEGER NOT NULL DEFAULT 1, nota TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE deudas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, nombre TEXT NOT NULL, acreedor TEXT NOT NULL DEFAULT '',
+    moneda TEXT NOT NULL DEFAULT 'CRC', monto_inicial INTEGER NOT NULL, saldo INTEGER NOT NULL, tasa REAL NOT NULL DEFAULT 0,
+    cuota INTEGER NOT NULL DEFAULT 0, dia INTEGER NOT NULL DEFAULT 1, inicio TEXT NOT NULL,
+    en_presupuesto INTEGER NOT NULL DEFAULT 1, activo INTEGER NOT NULL DEFAULT 1, nota TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE ahorros (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, nombre TEXT NOT NULL, meta INTEGER NOT NULL DEFAULT 0, inicial INTEGER NOT NULL DEFAULT 0,
+    cuota INTEGER NOT NULL DEFAULT 0, frecuencia TEXT NOT NULL DEFAULT 'mensual' CHECK (frecuencia IN ('mensual','quincenal','semanal')),
+    dia1 INTEGER NOT NULL DEFAULT 14, dia2 INTEGER NOT NULL DEFAULT 28, inicio TEXT NOT NULL, fin TEXT NOT NULL,
+    color INTEGER NOT NULL DEFAULT 3, activo INTEGER NOT NULL DEFAULT 1, nota TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE fondos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, nombre TEXT NOT NULL, lugar TEXT NOT NULL DEFAULT '',
+    moneda TEXT NOT NULL DEFAULT 'CRC', color INTEGER NOT NULL DEFAULT 4, activo INTEGER NOT NULL DEFAULT 1, nota TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE fondo_movimientos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, fondo_id INTEGER NOT NULL REFERENCES fondos(id) ON DELETE CASCADE,
+    fecha TEXT NOT NULL, monto INTEGER NOT NULL, categoria_id INTEGER REFERENCES categorias(id), nota TEXT NOT NULL DEFAULT '')`,
+  'CREATE INDEX ix_fondo_mov ON fondo_movimientos(user_id, fondo_id, fecha)',
+
+  `CREATE TABLE meses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, mes TEXT NOT NULL, cerrado INTEGER NOT NULL DEFAULT 0,
+    nota TEXT NOT NULL DEFAULT '', UNIQUE (user_id, mes))`,
+  `CREATE TABLE partidas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, mes TEXT NOT NULL,
+    tipo TEXT NOT NULL CHECK (tipo IN ('ingreso','gasto','ahorro','deuda')), ref_id INTEGER, sobre INTEGER NOT NULL DEFAULT 0,
+    nombre TEXT NOT NULL, categoria_id INTEGER REFERENCES categorias(id), planeado INTEGER NOT NULL,
+    quincena INTEGER NOT NULL DEFAULT 1, dia INTEGER NOT NULL DEFAULT 1, hecho INTEGER NOT NULL DEFAULT 0)`,
+  'CREATE INDEX ix_partidas_mes ON partidas(user_id, mes)',
+  `CREATE TABLE movimientos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, tipo TEXT NOT NULL CHECK (tipo IN ('gasto','ingreso','transferencia')),
+    fecha TEXT NOT NULL, hora TEXT NOT NULL DEFAULT '', mes TEXT NOT NULL, monto INTEGER NOT NULL CHECK (monto > 0),
+    moneda TEXT NOT NULL DEFAULT 'CRC', monto_crc INTEGER NOT NULL, cuenta_id INTEGER REFERENCES cuentas(id),
+    categoria_id INTEGER REFERENCES categorias(id), comercio TEXT NOT NULL DEFAULT '', nota TEXT NOT NULL DEFAULT '',
+    origen TEXT NOT NULL DEFAULT 'manual' CHECK (origen IN ('manual','atajo','presupuesto','importado')),
+    id_externo TEXT, partida_id INTEGER REFERENCES partidas(id), en_presupuesto INTEGER NOT NULL DEFAULT 1,
+    revisado INTEGER NOT NULL DEFAULT 1, creado TEXT NOT NULL)`,
+  'CREATE INDEX ix_mov_fecha ON movimientos(user_id, fecha DESC, id DESC)',
+  'CREATE INDEX ix_mov_mes ON movimientos(user_id, mes)',
+  'CREATE INDEX ix_mov_cuenta ON movimientos(user_id, cuenta_id, fecha)',
+  'CREATE INDEX ix_mov_partida ON movimientos(partida_id) WHERE partida_id IS NOT NULL',
+  'CREATE UNIQUE INDEX ux_mov_externo ON movimientos(user_id, id_externo) WHERE id_externo IS NOT NULL',
+  `CREATE TABLE reglas_comercio (
+    ${dueno}, comercio_norm TEXT NOT NULL, categoria_id INTEGER NOT NULL REFERENCES categorias(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, comercio_norm))`,
+  `CREATE TABLE ahorro_movimientos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, ahorro_id INTEGER NOT NULL REFERENCES ahorros(id) ON DELETE CASCADE,
+    fecha TEXT NOT NULL, monto INTEGER NOT NULL, fecha_cuota TEXT, partida_id INTEGER REFERENCES partidas(id), nota TEXT NOT NULL DEFAULT '')`,
+  'CREATE INDEX ix_ahorro_mov ON ahorro_movimientos(user_id, ahorro_id, fecha)',
+  `CREATE TABLE deuda_pagos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, deuda_id INTEGER NOT NULL REFERENCES deudas(id) ON DELETE CASCADE,
+    fecha TEXT NOT NULL, monto INTEGER NOT NULL, interes INTEGER NOT NULL DEFAULT 0, capital INTEGER NOT NULL DEFAULT 0,
+    movimiento_id INTEGER REFERENCES movimientos(id), nota TEXT NOT NULL DEFAULT '')`,
+  'CREATE INDEX ix_deuda_pagos ON deuda_pagos(user_id, deuda_id, fecha)',
+
+  `CREATE TABLE rubros (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, nombre TEXT NOT NULL, clase TEXT NOT NULL CHECK (clase IN ('ingreso','deduccion')),
+    calculo TEXT NOT NULL CHECK (calculo IN ('porcentaje','fijo')), valor REAL NOT NULL DEFAULT 0, de_ley INTEGER NOT NULL DEFAULT 0,
+    es_base INTEGER NOT NULL DEFAULT 0, orden INTEGER NOT NULL DEFAULT 100, activo INTEGER NOT NULL DEFAULT 1)`,
+  `CREATE TABLE salarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, anio INTEGER NOT NULL, mes INTEGER NOT NULL, fecha_pago TEXT NOT NULL,
+    bruto INTEGER NOT NULL, de_ley INTEGER NOT NULL, voluntarias INTEGER NOT NULL, renta INTEGER NOT NULL DEFAULT 0, neto INTEGER NOT NULL,
+    primera INTEGER NOT NULL, segunda INTEGER NOT NULL, componentes TEXT NOT NULL, entrada TEXT, nota TEXT NOT NULL DEFAULT '')`,
+  'CREATE INDEX ix_salarios ON salarios(user_id, anio, mes)',
+], [
+  // Dinero con el que se empieza el mes.
+  'ALTER TABLE meses ADD COLUMN inicial INTEGER NOT NULL DEFAULT 0',
+], [
+  // Saldo por cuenta: lo que había al declararlo (saldo_ref) más lo registrado después (id mayor que saldo_mov).
+  'ALTER TABLE cuentas ADD COLUMN saldo_ref INTEGER',
+  "ALTER TABLE cuentas ADD COLUMN saldo_fecha TEXT NOT NULL DEFAULT ''",
+  'ALTER TABLE cuentas ADD COLUMN saldo_mov INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE movimientos ADD COLUMN cuenta_destino_id INTEGER REFERENCES cuentas(id)',
+  'CREATE INDEX ix_mov_destino ON movimientos(cuenta_destino_id) WHERE cuenta_destino_id IS NOT NULL',
+  // Lo que llegó desde Wallet, incluso lo que no se pudo registrar.
+  `CREATE TABLE recepciones (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, creado TEXT NOT NULL, ok INTEGER NOT NULL, detalle TEXT NOT NULL,
+    comercio TEXT NOT NULL DEFAULT '', tarjeta TEXT NOT NULL DEFAULT '', monto TEXT NOT NULL DEFAULT '')`,
+  'CREATE INDEX ix_recepciones ON recepciones(user_id, id)',
+], [
+  // Listas de compras. `cerrada` vacía = todavía sin pagar; `propio` = el gasto lo creó la lista.
+  `CREATE TABLE listas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, nombre TEXT NOT NULL, partida_id INTEGER REFERENCES partidas(id) ON DELETE SET NULL,
+    categoria_id INTEGER REFERENCES categorias(id) ON DELETE SET NULL, creada TEXT NOT NULL, cerrada TEXT NOT NULL DEFAULT '',
+    total INTEGER NOT NULL DEFAULT 0, movimiento_id INTEGER REFERENCES movimientos(id) ON DELETE SET NULL, propio INTEGER NOT NULL DEFAULT 0)`,
+  'CREATE INDEX ix_listas ON listas(user_id, id)',
+  `CREATE TABLE lista_articulos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, lista_id INTEGER NOT NULL REFERENCES listas(id) ON DELETE CASCADE, nombre TEXT NOT NULL,
+    cantidad REAL NOT NULL DEFAULT 1, precio INTEGER NOT NULL DEFAULT 0, en_canasto INTEGER NOT NULL DEFAULT 0)`,
+  'CREATE INDEX ix_lista_articulos ON lista_articulos(lista_id)',
+  // El efectivo es una forma de pago que siempre existe, no una cuenta con saldo.
+  "UPDATE cuentas SET activo = 1, saldo_ref = NULL WHERE tipo = 'efectivo'",
+  `INSERT INTO cuentas (user_id, nombre, tipo, color) SELECT u.id, 'Efectivo', 'efectivo', 3 FROM usuarios u
+    WHERE EXISTS (SELECT 1 FROM categorias c WHERE c.user_id = u.id) AND NOT EXISTS (SELECT 1 FROM cuentas x WHERE x.user_id = u.id AND x.tipo = 'efectivo')`,
+], [
+  // Avisos de pago ya enviados, para no repetirlos.
+  `CREATE TABLE recordatorios (${dueno}, clave TEXT NOT NULL, enviado TEXT NOT NULL, PRIMARY KEY (user_id, clave))`,
+], [
+  // Lo que manda Apple Wallet espera aquí hasta que la persona lo aprueba o lo rechaza.
+  `CREATE TABLE compras_wallet (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, tipo TEXT NOT NULL DEFAULT 'gasto' CHECK (tipo IN ('gasto','ingreso')),
+    fecha TEXT NOT NULL, hora TEXT NOT NULL DEFAULT '', monto INTEGER NOT NULL CHECK (monto > 0), moneda TEXT NOT NULL DEFAULT 'CRC',
+    cuenta_id INTEGER REFERENCES cuentas(id) ON DELETE SET NULL, categoria_id INTEGER REFERENCES categorias(id) ON DELETE SET NULL,
+    comercio TEXT NOT NULL DEFAULT '', id_externo TEXT, estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','aprobada','rechazada')),
+    movimiento_id INTEGER REFERENCES movimientos(id) ON DELETE SET NULL, creado TEXT NOT NULL)`,
+  'CREATE INDEX ix_compras_wallet ON compras_wallet(user_id, estado, fecha)',
+  'CREATE UNIQUE INDEX ux_compras_externo ON compras_wallet(user_id, id_externo) WHERE id_externo IS NOT NULL',
+  `INSERT INTO compras_wallet (user_id, tipo, fecha, hora, monto, moneda, cuenta_id, categoria_id, comercio, id_externo, creado)
+    SELECT user_id, tipo, fecha, hora, monto, moneda, cuenta_id, categoria_id, comercio, id_externo, creado FROM movimientos
+    WHERE revisado = 0 AND origen = 'atajo' AND tipo <> 'transferencia' AND partida_id IS NULL`,
+  "DELETE FROM movimientos WHERE revisado = 0 AND origen = 'atajo' AND tipo <> 'transferencia' AND partida_id IS NULL",
+  // Mes del presupuesto al que se carga la lista. Vacío = no se asigna a ninguno.
+  "ALTER TABLE listas ADD COLUMN mes TEXT NOT NULL DEFAULT ''",
+  // Lo que de verdad costó el artículo al comprarlo; vacío mientras solo sea un estimado.
+  'ALTER TABLE lista_articulos ADD COLUMN costo INTEGER',
+  "UPDATE listas SET mes = COALESCE((SELECT mes FROM partidas WHERE partidas.id = listas.partida_id), '')",
+  // Cada persona decide qué monedas usa y a cuánto. Quien ya usaba Caudal sigue con dólar y euro de Hacienda.
+  `CREATE TABLE tasas_usuario (${dueno}, moneda TEXT NOT NULL, colones REAL NOT NULL DEFAULT 0, automatica INTEGER NOT NULL DEFAULT 0,
+    fecha TEXT NOT NULL, PRIMARY KEY (user_id, moneda))`,
+  `INSERT INTO tasas_usuario (user_id, moneda, automatica, fecha) SELECT u.id, m.moneda, 1, '' FROM usuarios u, (SELECT 'USD' moneda UNION ALL SELECT 'EUR') m
+    WHERE EXISTS (SELECT 1 FROM cuentas x WHERE x.user_id = u.id)`,
+]];
+
+/** Tablas con datos de la persona, en orden seguro para borrar. */
+export const TABLAS_USUARIO = [
+  'compras_wallet', 'lista_articulos', 'listas', 'deuda_pagos', 'ahorro_movimientos', 'fondo_movimientos', 'reglas_comercio', 'recepciones', 'movimientos', 'partidas', 'meses',
+  'ingresos', 'gastos_fijos', 'deudas', 'ahorros', 'fondos', 'salarios', 'rubros', 'cuentas', 'categorias', 'ajustes_usuario', 'recordatorios', 'tasas_usuario',
+] as const;
+export const TABLAS_ACCESO = ['sesiones', 'enlaces_clave', 'tokens_api'] as const;

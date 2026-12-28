@@ -1,0 +1,76 @@
+import '@fontsource-variable/hanken-grotesk';
+import './estilos.css';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { lazy, StrictMode, Suspense } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { consultas, usar } from './api.ts';
+import { Marco } from './marco.tsx';
+import { Acceso } from './pages/acceso.tsx';
+import { Inicio } from './pages/inicio.tsx';
+import { Plan } from './pages/plan.tsx';
+import type { Estado } from './tipos.ts';
+import { Avisos, Carga } from './ui/base.tsx';
+
+// Si se publicó otra versión, las páginas viejas ya no existen: se recarga una vez.
+window.addEventListener('vite:preloadError', (e) => {
+  if (Date.now() - Number(sessionStorage.getItem('recarga') ?? 0) < 10_000) return;
+  e.preventDefault();
+  sessionStorage.setItem('recarga', String(Date.now()));
+  window.location.reload();
+});
+
+const Movimientos = lazy(() => import('./pages/movimientos.tsx'));
+const Movimiento = lazy(() => import('./pages/movimiento.tsx'));
+const Tarjetas = lazy(() => import('./pages/tarjetas.tsx'));
+const Listas = lazy(() => import('./pages/listas.tsx'));
+const Catalogos = lazy(() => import('./pages/catalogos.tsx'));
+const Salarios = lazy(() => import('./pages/salarios.tsx'));
+const Ahorros = lazy(() => import('./pages/ahorros.tsx'));
+const Fondos = lazy(() => import('./pages/fondos.tsx'));
+const Deudas = lazy(() => import('./pages/deudas.tsx'));
+const Reportes = lazy(() => import('./pages/reportes.tsx'));
+const Atajos = lazy(() => import('./pages/atajos.tsx'));
+const Cuenta = lazy(() => import('./pages/cuenta.tsx'));
+const Monedas = lazy(() => import('./pages/monedas.tsx'));
+const Admin = lazy(() => import('./pages/admin.tsx'));
+
+function App() {
+  const { data, error } = usar<Estado>('/acceso/estado');
+  if (!data) return <main className="centro"><Carga error={error} /></main>;
+  if (!data.usuario) return <Acceso estado={data} />;
+  if (data.usuario.rol === 'superadmin') return (
+    <Marco usuario={data.usuario}><Suspense fallback={<Carga />}><Routes>
+      <Route path="/admin" element={<Admin yo={data.usuario.id} />} />
+      <Route path="/cuenta" element={<Cuenta usuario={data.usuario} />} />
+      <Route path="*" element={<Navigate to="/admin" replace />} />
+    </Routes></Suspense></Marco>
+  );
+  return (
+    <Marco usuario={data.usuario}>
+      <Suspense fallback={<Carga />}>
+        <Routes>
+          <Route path="/" element={<Inicio nombre={data.usuario.nombre} />} />
+          <Route path="/plan/:mes?/:linea?" element={<Plan />} />
+          <Route path="/movimientos" element={<Movimientos />} />
+          <Route path="/movimientos/:id" element={<Movimiento />} />
+          <Route path="/tarjetas/:id?" element={<Tarjetas />} />
+          <Route path="/listas/:id?" element={<Listas />} />
+          <Route path="/catalogos/:cual?" element={<Catalogos />} />
+          <Route path="/salarios/:vista?/:id?" element={<Salarios />} />
+          <Route path="/ahorros/:id?" element={<Ahorros />} />
+          <Route path="/guardado/:id?" element={<Fondos />} />
+          <Route path="/deudas/:id?" element={<Deudas />} />
+          <Route path="/reportes" element={<Reportes />} />
+          <Route path="/iphone" element={<Atajos />} />
+          <Route path="/cuenta" element={<Cuenta usuario={data.usuario} />} />
+          <Route path="/monedas" element={<Monedas />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </Marco>
+  );
+}
+createRoot(document.getElementById('raiz')!).render(
+  <StrictMode><QueryClientProvider client={consultas}><BrowserRouter><App /><Avisos /></BrowserRouter></QueryClientProvider></StrictMode>,
+);

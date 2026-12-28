@@ -1,0 +1,119 @@
+import { aplicarDepositos, calendarioAhorro, type Cuota, type Frecuencia } from '../shared/ahorros.ts';
+import { diaDe, hoy } from '../shared/fechas.ts';
+import { resumirMes, type MovimientoMes, type Partida, type ResumenMes, type TipoPartida } from '../shared/presupuesto.ts';
+import { db, type Consultas } from './db.ts';
+import { insertar } from './crud.ts';
+
+export interface Ahorro {
+  id: number; nombre: string; meta: number; inicial: number; cuota: number; frecuencia: Frecuencia; dia1: number; dia2: number;
+  inicio: string; fin: string; color: number; activo: number; nota: string;
+}
+export interface AhorroMovimiento { id: number; ahorro_id: number; fecha: string; monto: number; fecha_cuota: string | null; partida_id: number | null; nota: string }
+export interface AhorroCompleto extends Ahorro { saldo: number; cuotas: Cuota[]; movimientos: AhorroMovimiento[] }
+
+export async function listarAhorros(q: Consultas, uid: number): Promise<AhorroCompleto[]> {
+  const ahorros = await q.todos<Ahorro>('SELECT * FROM ahorros WHERE user_id = ? ORDER BY activo DESC, fin, id', [uid]);
+  const movs = await q.todos<AhorroMovimiento>('SELECT * FROM ahorro_movimientos WHERE user_id = ? ORDER BY fecha DESC, id DESC', [uid]);
+  return ahorros.map((a) => {
+    const movimientos = movs.filter((m) => m.ahorro_id === a.id);
+    return { ...a, movimientos, saldo: a.inicial + movimientos.reduce((t, m) => t + m.monto, 0), cuotas: aplicarDepositos(calendarioAhorro(a), movimientos) };
+  });
+}
+
+export interface FilaPartida { id: number; mes: string; tipo: TipoPartida; ref_id: number | null; sobre: number; nombre: string; categoria_id: number | null; planeado: number; quincena: 1 | 2; dia: number; hecho: number }
+type Nueva = Omit<FilaPartida, 'id' | 'mes' | 'hecho'>;
+
+/** Partidas que corresponden al mes según los catálogos. */
+async function partidasDeCatalogo(q: Consultas, uid: number, mes: string): Promise<Nueva[]> {
+  const nuevas: Nueva[] = [];
+  const base = { sobre: 0, categoria_id: null };
+  for (const i of await q.todos<{ id: number; nombre: string; monto: number; quincena: 1 | 2; dia: number }>(
+    'SELECT * FROM ingresos WHERE user_id = ? AND activo = 1 AND desde <= ? AND (hasta IS NULL OR hasta >= ?) ORDER BY quincena, dia', [uid, mes, mes])) {
+    nuevas.push({ ...base, tipo: 'ingreso', ref_id: i.id, nombre: i.nombre, planeado: i.monto, quincena: i.quincena, dia: i.dia });
+  }
+  for (const g of await q.todos<{ id: number; nombre: string; categoria_id: number | null; sobre: number; monto: number; quincena: 1 | 2; dia: number; monto2: number; dia2: number }>(
+    'SELECT * FROM gastos_fijos WHERE user_id = ? AND activo = 1 ORDER BY quincena, dia', [uid])) {
+    const comun = { tipo: 'gasto' as const, ref_id: g.id, nombre: g.nombre, categoria_id: g.categoria_id, sobre: g.sobre };
+    nuevas.push({ ...comun, planeado: g.monto, quincena: g.quincena, dia: g.dia });
+    if (g.monto2 > 0 && !g.sobre) nuevas.push({ ...comun, planeado: g.monto2, quincena: 2, dia: g.dia2 || 30 });
+  }
+  for (const d of await q.todos<{ id: number; nombre: string; cuota: number; saldo: number; dia: number; moneda: string }>(
+    "SELECT * FROM deudas WHERE user_id = ? AND activo = 1 AND en_presupuesto = 1 AND cuota > 0 AND saldo > 0 AND moneda = 'CRC' AND substr(inicio, 1, 7) <= ? ORDER BY dia", [uid, mes])) {
+    nuevas.push({ ...base, tipo: 'deuda', ref_id: d.id, nombre: d.nombre, planeado: d.cuota, quincena: d.dia <= 15 ? 1 : 2, dia: d.dia });
+  }
+  for (const a of (await listarAhorros(q, uid)).filter((x) => x.activo && x.cuota > 0)) {
+    for (const quincena of [1, 2] as const) {
+      const cuotas = a.cuotas.filter((c) => c.mes === mes && c.quincena === quincena);
+      if (cuotas.length) nuevas.push({ ...base, tipo: 'ahorro', ref_id: a.id, nombre: a.nombre, planeado: cuotas.length * a.cuota, quincena, dia: diaDe(cuotas[0]!.fecha) });
+    }
+  }
+  return nuevas;
+}
+
+/** Agrega al mes lo que falte del catálogo. No toca lo que ya está. */
+export async function traerCatalogo(q: Consultas, uid: number, mes: string): Promise<number> {
+  const clave = (p: { tipo: string; ref_id: number | null; quincena: number }) => `${p.tipo}:${p.ref_id}:${p.quincena}`;
+  const actuales = await q.todos<FilaPartida>('SELECT * FROM partidas WHERE user_id = ? AND mes = ?', [uid, mes]);
+  const conRef = new Set(actuales.filter((p) => p.ref_id).map((p) => `${p.tipo}:${p.ref_id}`));
+  const vistas = new Set(actuales.map(clave));
+  let cantidad = 0;
+  for (const p of await partidasDeCatalogo(q, uid, mes)) {
+    // Un ingreso o gasto que la persona movió de quincena no se vuelve a agregar.
+    if (vistas.has(clave(p)) || (p.tipo !== 'ahorro' && conRef.has(`${p.tipo}:${p.ref_id}`))) continue;
+    await insertar(q, 'partidas', uid, { mes, ...p });
+    cantidad += 1;
+  }
+  return cantidad;
+}
+
+export interface DatosMes {
+  mes: string; existe: boolean; cerrado: boolean; nota: string; partidas: Partida[]; resumen: ResumenMes;
+  fuera_de_plan: { categoria_id: number | null; monto: number; cantidad: number }[];
+}
+interface FilaMov { id: number; tipo: 'gasto' | 'ingreso'; fecha: string; monto_crc: number; categoria_id: number | null; partida_id: number | null }
+
+/** Une el plan con lo ocurrido. Una compra cuenta en su partida si está ligada; si no, en el sobre de su
+ *  categoría; y si no hay sobre, queda como gasto fuera del plan. */
+export async function cargarMes(uid: number, mes: string, hoyIso = hoy()): Promise<DatosMes> {
+  const [cabecera, filas, movs, ahorros] = await Promise.all([
+    db.uno<{ cerrado: number; nota: string; inicial: number }>('SELECT cerrado, nota, inicial FROM meses WHERE user_id = ? AND mes = ?', [uid, mes]),
+    db.todos<FilaPartida>('SELECT * FROM partidas WHERE user_id = ? AND mes = ? ORDER BY quincena, dia, id', [uid, mes]),
+    db.todos<FilaMov>("SELECT id, tipo, fecha, monto_crc, categoria_id, partida_id FROM movimientos WHERE user_id = ? AND mes = ? AND en_presupuesto = 1 AND tipo <> 'transferencia'", [uid, mes]),
+    db.todos<AhorroMovimiento>('SELECT * FROM ahorro_movimientos WHERE user_id = ? AND substr(fecha, 1, 7) = ?', [uid, mes]),
+  ]);
+  const partidas = new Map<number, Partida>(filas.map((f) => [f.id, {
+    id: f.id, tipo: f.tipo, sobre: Boolean(f.sobre), nombre: f.nombre, categoria_id: f.categoria_id, ref_id: f.ref_id,
+    planeado: f.planeado, quincena: f.quincena, dia: f.dia, hecho: Boolean(f.hecho), real: 0, real_q1: 0, registros: 0,
+  }]));
+  const sobres = new Map<number, Partida>();
+  for (const p of partidas.values()) if (p.sobre && p.categoria_id && !sobres.has(p.categoria_id)) sobres.set(p.categoria_id, p);
+  const sumar = (p: Partida, monto: number, fecha: string) => {
+    p.real += monto;
+    p.registros += 1;
+    if (diaDe(fecha) <= 15) p.real_q1 += monto;
+  };
+  const fuera = new Map<number | null, { categoria_id: number | null; monto: number; cantidad: number }>();
+  const movimientos: MovimientoMes[] = [];
+  for (const m of movs) {
+    const partida = (m.partida_id ? partidas.get(m.partida_id) : undefined) ?? (m.tipo === 'gasto' && m.categoria_id ? sobres.get(m.categoria_id) : undefined);
+    if (partida) sumar(partida, m.monto_crc, m.fecha);
+    else if (m.tipo === 'gasto') {
+      const g = fuera.get(m.categoria_id) ?? { categoria_id: m.categoria_id, monto: 0, cantidad: 0 };
+      g.monto += m.monto_crc;
+      g.cantidad += 1;
+      fuera.set(m.categoria_id, g);
+    }
+    movimientos.push({ fecha: m.fecha, monto: m.monto_crc, signo: m.tipo === 'ingreso' ? 1 : -1, tipo: m.tipo, extra: !partida });
+  }
+  for (const a of ahorros) {
+    const partida = a.partida_id ? partidas.get(a.partida_id) : undefined;
+    if (partida) sumar(partida, a.monto, a.fecha);
+    movimientos.push({ fecha: a.fecha, monto: Math.abs(a.monto), signo: a.monto > 0 ? -1 : 1, tipo: 'ahorro', extra: !partida });
+  }
+  const lista = [...partidas.values()];
+  return {
+    mes, existe: Boolean(cabecera), cerrado: Boolean(cabecera?.cerrado), nota: cabecera?.nota ?? '', partidas: lista,
+    resumen: resumirMes(mes, hoyIso, lista, movimientos, Boolean(cabecera?.cerrado), cabecera?.inicial ?? 0),
+    fuera_de_plan: [...fuera.values()].sort((a, b) => b.monto - a.monto),
+  };
+}
