@@ -508,6 +508,15 @@ it('salario: el servidor recalcula y lo lleva al plan', async () => {
   expect((await ana.pedir('POST', `/salarios/${id}/al-plan`)).estado).toBe(200);
   await ana.pedir('POST', `/salarios/${id}/al-plan`);
   expect((await ana.pedir('GET', `/meses/${mes}`)).datos.partidas.filter((p: Json) => p.nombre.includes('planilla'))).toHaveLength(2);
+  // Con otra forma de pago el neto se reparte entre los pagos del mes, sin dejar las líneas de antes.
+  const enPlan = async () => (await ana.pedir('GET', `/meses/${mes}`)).datos.partidas.filter((p: Json) => p.nombre.includes('planilla'));
+  for (const [forma, cuantos] of [['semanal', [4, 5]], ['mensual', [1]], ['quincenal', [2]]] as const) {
+    await ana.pedir('PUT', '/perfil/pago', { forma, fecha: forma === 'semanal' ? `${mes}-04` : '' });
+    await ana.pedir('POST', `/salarios/${id}/al-plan`);
+    const lineas = await enPlan();
+    expect(cuantos).toContain(lineas.length);
+    expect(lineas.reduce((t: number, p: Json) => t + p.planeado, 0)).toBe(s.neto);
+  }
 });
 
 it('listas de compras: se arman, se pagan contra el presupuesto y se reabren', async () => {
@@ -570,6 +579,50 @@ it('un gasto fijo se divide en las dos quincenas y el cambio llega a los presupu
   expect([await ver(a), await ver(b), await ver(c)]).toEqual([[[3000000, 1, 5]], [], []]);
   for (const x of (await ana.pedir('GET', `/meses/${a}`)).datos.movimientos) await ana.pedir('DELETE', `/movimientos/${x.id}`);
   for (const m of [a, b, c]) await ana.pedir('DELETE', `/meses/${m}`);
+});
+
+it('el presupuesto se divide según cómo le pagan a cada persona', async () => {
+  const poner = (forma: string, fecha = '') => ana.pedir('PUT', '/perfil/pago', { forma, fecha });
+  expect((await ana.pedir('GET', '/perfil')).datos.pago).toEqual({ forma: 'quincenal', fecha: '' });
+  expect((await poner('semanal')).estado).toBe(422);
+  expect((await poner('diario')).estado).toBe(422);
+  // Mayo de 2035 tiene cinco martes: 1, 8, 15, 22 y 29. Junio tiene cuatro.
+  const [mes, otro] = ['2035-05', '2035-06'];
+  await poner('semanal', '2035-05-08');
+  const id = (await ana.pedir('POST', '/ingresos', { nombre: 'Planilla semanal', fuente: '', monto: 5000000, quincena: 1, dia: 15, cada_pago: true, desde: mes, activo: true })).datos.id;
+  const ahorro = (await ana.pedir('POST', '/ahorros', { nombre: 'Cada dos semanas', meta: 0, cuota: 100000, frecuencia: 'bisemanal', dia1: 1, dia2: 28, inicio: '2035-05-08', fin: '2035-06-30', activo: true })).datos.id;
+  expect((await ana.pedir('GET', '/ahorros')).datos.find((x: Json) => x.id === ahorro)).toMatchObject({ frecuencia: 'bisemanal', cuotas: [{ fecha: '2035-05-08' }, { fecha: '2035-05-22' }, { fecha: '2035-06-05' }, { fecha: '2035-06-19' }] });
+  await ana.pedir('POST', '/meses', { mes });
+  await ana.pedir('POST', '/meses', { mes: otro, copiar_de: mes });
+  const ver = async (m: string) => (await ana.pedir('GET', `/meses/${m}`)).datos;
+  const lineas = (d: Json, nombre: string) => d.partidas.filter((p: Json) => p.nombre === nombre).map((p: Json) => [p.dia, p.periodo]);
+  const d = await ver(mes);
+  expect(d.forma).toBe('semanal');
+  expect(lineas(d, 'Planilla semanal')).toEqual([[1, 1], [8, 2], [15, 3], [22, 4], [29, 5]]);
+  expect(lineas(d, 'Cada dos semanas')).toEqual([[8, 2], [22, 4]]);
+  expect(d.resumen.periodos).toHaveLength(5);
+  expect(d.resumen.periodos.reduce((t: number, p: Json) => t + p.queda, 0) + d.resumen.inicial).toBe(d.resumen.al_cierre);
+  expect(d.resumen.periodos.reduce((t: number, p: Json) => t + p.plan.gastos, 0)).toBe(d.resumen.plan.gastos);
+  // Al copiar otro mes, lo semanal sigue los días de pago del mes nuevo.
+  expect(lineas(await ver(otro), 'Planilla semanal')).toEqual([[5, 1], [12, 2], [19, 3], [26, 4]]);
+  // Un pago atrasado cuenta en la semana de su línea, no en la del día en que se pagó.
+  const primera = d.partidas.find((p: Json) => p.nombre === 'Planilla semanal' && p.dia === 1);
+  await ana.pedir('POST', `/partidas/${primera.id}/registro`, { fecha: '2035-05-10', monto: 5000000, cuenta_id: null, completo: true });
+  expect((await ver(mes)).resumen.periodos.map((p: Json) => p.real.ingresos)).toEqual([5000000, 0, 0, 0, 0]);
+  // El depósito de una cuota queda en la línea de su semana.
+  await ana.pedir('POST', `/ahorros/${ahorro}/movimientos`, { fecha: '2035-05-22', monto: 100000, fecha_cuota: '2035-05-22' });
+  expect((await ver(mes)).partidas.filter((p: Json) => p.nombre === 'Cada dos semanas').map((p: Json) => p.real)).toEqual([0, 100000]);
+  // Al cambiar la forma de pago las líneas no cambian, solo cómo se agrupan; y traer del catálogo no las repite.
+  await poner('quincenal');
+  expect((await ana.pedir('POST', `/meses/${mes}/catalogo`, {})).datos.cantidad).toBe(0);
+  expect(lineas(await ver(mes), 'Planilla semanal')).toEqual([[1, 1], [8, 1], [15, 1], [22, 2], [29, 2]]);
+  await poner('mensual');
+  expect((await ver(mes)).resumen.periodos).toHaveLength(1);
+  await poner('quincenal');
+  for (const x of (await ver(mes)).movimientos) await ana.pedir('DELETE', x.tipo === 'ahorro' ? `/ahorros/movimientos/${x.id}` : `/movimientos/${x.id}`);
+  for (const m of [mes, otro]) await ana.pedir('DELETE', `/meses/${m}`);
+  await ana.pedir('DELETE', `/ahorros/${ahorro}`);
+  await ana.pedir('DELETE', `/ingresos/${id}`);
 });
 
 it('al rehacer un presupuesto, lo ya pagado vuelve a su línea', async () => {

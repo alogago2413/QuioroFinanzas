@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { calendarioAhorro, aplicarDepositos } from '../shared/ahorros.ts';
 import { formatoDinero, leerMonto } from '../shared/dinero.ts';
 import { esFecha, fechaEnMes, hoy, sumarMeses } from '../shared/fechas.ts';
+import { pagosDeSalario, periodosDe } from '../shared/periodos.ts';
 import { estadoPartida, resumirMes, type Partida } from '../shared/presupuesto.ts';
 
 describe('montos', () => {
@@ -34,13 +35,13 @@ it('ahorro quincenal: calendario y cuotas pagadas', () => {
 });
 
 describe('resumen del mes', () => {
-  const p = (x: Partial<Partida>): Partida => ({ id: 1, tipo: 'gasto', sobre: false, nombre: '', categoria_id: null, ref_id: null, planeado: 0, quincena: 1, dia: 1, real: 0, real_q1: 0, registros: 0, hecho: false, ...x });
+  const p = (x: Partial<Partida>): Partida => ({ id: 1, tipo: 'gasto', sobre: false, nombre: '', categoria_id: null, ref_id: null, planeado: 0, quincena: 1, dia: 1, real: 0, periodo: 1, real_en: [0, 0], registros: 0, hecho: false, ...x });
   const partidas = [
     p({ id: 1, tipo: 'ingreso', planeado: 100000, dia: 15, real: 100000, hecho: true }),
-    p({ id: 2, tipo: 'ingreso', planeado: 80000, dia: 30, quincena: 2 }),
+    p({ id: 2, tipo: 'ingreso', planeado: 80000, dia: 30, quincena: 2, periodo: 2 }),
     p({ id: 3, planeado: 30000, dia: 5 }),
-    p({ id: 4, planeado: 40000, sobre: true, categoria_id: 9, real: 25000, real_q1: 25000 }),
-    p({ id: 5, tipo: 'ahorro', planeado: 10000, dia: 28, quincena: 2 }),
+    p({ id: 4, planeado: 40000, sobre: true, categoria_id: 9, real: 25000, real_en: [25000, 0] }),
+    p({ id: 5, tipo: 'ahorro', planeado: 10000, dia: 28, quincena: 2, periodo: 2 }),
   ];
   const movs = [
     { fecha: '2026-06-15', monto: 100000, signo: 1 as const, tipo: 'ingreso' as const, extra: false },
@@ -55,7 +56,7 @@ describe('resumen del mes', () => {
     expect(r.al_cierre).toBe(93000);
     expect(r.extra).toBe(7000);
     expect(r.pendientes.at(-1)!.saldo).toBe(r.al_cierre);
-    expect(r.quincenas[0].queda + r.quincenas[1].queda).toBe(r.al_cierre);
+    expect(r.periodos.reduce((t, q) => t + q.queda, 0)).toBe(r.al_cierre);
   });
   it('el cauce termina en el cierre y pasa por el saldo de hoy', () => {
     expect(r.cauce).toHaveLength(30);
@@ -65,7 +66,7 @@ describe('resumen del mes', () => {
   it.each(['2026-05-10', '2026-06-01', '2026-06-29', '2026-06-30', '2026-07-08'])('cierre consistente visto el %s', (dia) => {
     const x = resumirMes('2026-06', dia, partidas, movs);
     expect(x.cauce.at(-1)!.saldo).toBe(x.al_cierre);
-    expect(x.quincenas[0].queda + x.quincenas[1].queda).toBe(x.al_cierre);
+    expect(x.periodos.reduce((t, q) => t + q.queda, 0)).toBe(x.al_cierre);
   });
   it('cerrado: lo pendiente ya no cuenta', () => expect(resumirMes('2026-06', '2026-07-08', partidas, movs, true).al_cierre).toBe(68000));
   it('el saldo inicial mueve lo que hay en mano, el cierre y el cauce', () => {
@@ -77,5 +78,44 @@ describe('resumen del mes', () => {
   it('estados', () => {
     expect(partidas.map((x) => estadoPartida(x, '2026-06', '2026-06-20'))).toEqual(['hecho', 'pendiente', 'atrasado', 'parcial', 'pendiente']);
     expect(estadoPartida(p({ planeado: 10, real: 12 }), '2026-06', '2026-06-20')).toBe('excedido');
+  });
+});
+
+describe('cómo le pagan', () => {
+  const dias = (mes: string, forma: 'semanal' | 'bisemanal' | 'quincenal' | 'mensual', fecha = '') => periodosDe(mes, { forma, fecha }).map((p) => [p.desde, p.hasta, p.paga]);
+  it('divide el mes por quincenas o lo deja entero', () => {
+    expect(dias('2026-02', 'quincenal')).toEqual([[1, 15, 15], [16, 28, 28]]);
+    expect(dias('2026-12', 'mensual')).toEqual([[1, 31, 31]]);
+  });
+  it('por semanas va de un día de pago al siguiente, sin importar si la fecha dada es de antes o después', () => {
+    const viernes = [[1, 10, 4], [11, 17, 11], [18, 24, 18], [25, 31, 25]];
+    for (const f of ['2026-12-18', '2025-01-03', '2027-03-05']) expect(dias('2026-12', 'semanal', f)).toEqual(viernes);
+    expect(dias('2027-01', 'semanal', '2026-12-18')).toHaveLength(5);
+    expect(dias('2026-12', 'bisemanal', '2026-12-18')).toEqual([[1, 17, 4], [18, 31, 18]]);
+    expect(dias('2027-01', 'bisemanal', '2026-12-18')).toEqual([[1, 14, 1], [15, 28, 15], [29, 31, 29]]);
+  });
+  it('cada parte cubre todos los días del mes, una sola vez', () => {
+    for (let m = 1; m <= 12; m += 1) for (const forma of ['semanal', 'bisemanal'] as const) for (const f of ['2026-01-05', '2026-06-30', '2027-12-31']) {
+      const mes = `2026-${String(m).padStart(2, '0')}`;
+      const l = dias(mes, forma, f).flatMap(([a, b]) => Array.from({ length: b! - a! + 1 }, (_, i) => a! + i));
+      expect(l).toEqual(Array.from({ length: new Date(Date.UTC(2026, m, 0)).getUTCDate() }, (_, i) => i + 1));
+    }
+  });
+  it('el salario se reparte sin perder un céntimo', () => {
+    const s = { neto: 100001, primera: 40000, segunda: 60001, fecha_pago: '2027-01-28' };
+    const de = (forma: 'semanal' | 'quincenal' | 'mensual') => pagosDeSalario(s, '2027-01', { forma, fecha: '2027-01-01' });
+    expect(de('semanal')).toHaveLength(5);
+    expect(de('semanal').reduce((x, p) => x + p.monto, 0)).toBe(100001);
+    expect(de('quincenal').map((p) => [p.dia, p.monto])).toEqual([[15, 40000], [28, 60001]]);
+    expect(de('mensual')).toEqual([{ nombre: '', dia: 28, monto: 100001 }]);
+  });
+  it('un gasto variable se reparte entre las semanas que faltan y todo suma el cierre', () => {
+    const periodos = periodosDe('2026-12', { forma: 'semanal', fecha: '2026-12-04' });
+    const sobre: Partida = { id: 1, tipo: 'gasto', sobre: true, nombre: 'Súper', categoria_id: 1, ref_id: null, planeado: 40000, quincena: 1, dia: 1, real: 13000, periodo: 1, real_en: [13000, 0, 0, 0], registros: 1, hecho: false };
+    const r = resumirMes('2026-12', '2026-12-12', [sobre], [{ fecha: '2026-12-03', monto: 13000, signo: -1, tipo: 'gasto', extra: false }], false, 90000, periodos);
+    expect(r.pendientes.map((p) => [p.periodo, p.monto])).toEqual([[2, 7000], [3, 10000], [4, 10000]]);
+    expect(r.periodos.map((p) => p.plan.gastos)).toEqual([10000, 10000, 10000, 10000]);
+    expect(r.periodos.at(-1)!.acumulado).toBe(r.al_cierre);
+    expect(r.al_cierre).toBe(50000);
   });
 });
