@@ -45,6 +45,16 @@ En **Mi perfil → Datos personales** cada persona dice si le pagan **semanal, b
 
 Un gasto fijo puede dividirse entre las dos quincenas, o repetirse en cada pago si es semanal o bisemanal. Al editar o borrar un ingreso o gasto fijo se puede llevar el cambio a los presupuestos abiertos, del mes en curso en adelante: no toca donde ya hay algo pagado y, al editar, tampoco lo ajustado a mano.
 
+## Dónde trabaja
+
+En **Salarios → Empresas** se agregan una o varias. Cada una lleva sus rebajos, sus ajustes, sus colillas y sus incentivos.
+
+- **Pública o privada.** Las dos tienen aguinaldo; el salario escolar solo sale en las públicas.
+- **Pensión.** En las públicas se escoge JUPEMA o CCSS. Las universidades empiezan con JUPEMA, pero se puede cambiar. En las privadas siempre es la CCSS.
+- **Rebajos con los que empieza.** Todas: Enfermedad y Maternidad (5,5 %) y Banco Popular (1 %). Con la CCSS se suma IVM (4,33 %, vigente del 2026 al 2028); con JUPEMA, el 8 % del Régimen de Capitalización Colectiva y la póliza de vida del Magisterio. La Junta de la UCR (2,5 %) solo sale en la UCR. Todos se corrigen en **Ajustes**: manda la colilla.
+- Al cambiar de pensión cambian los rebajos de los salarios nuevos; las colillas guardadas quedan igual.
+- Un préstamo que le rebajan se liga a la empresa que lo rebaja.
+
 ## Cómo se crea un presupuesto
 
 En **Presupuesto → Nuevo presupuesto** elija el mes y con qué empezar: sus ingresos y gastos fijos, una copia de otro mes o en blanco. Después agregue, cambie o quite líneas. Si el mes ya existe, el mismo botón ofrece abrirlo o empezarlo de nuevo. Al rehacerlo, lo ya pagado o recibido vuelve a la línea que se llame igual; lo que no tenga línea queda como gasto extra.
