@@ -7,7 +7,7 @@ import { TRABAJOS } from '../../../shared/trabajo.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Perfil, Tasa, Usuario } from '../tipos.ts';
 import { avisar } from '../ui/avisos.ts';
-import { salir } from '../marco.tsx';
+import { salir } from '../ui/inactividad.tsx';
 import { Recorrido } from '../ui/recorrido.tsx';
 import { CONFIRMAR } from './acceso.tsx';
 import { Carga, Dinero, Encabezado, Formulario, opcionesMoneda, Pestanas } from '../ui/base.tsx';
@@ -102,7 +102,7 @@ function Contrasena() {
   return (
     <section className="panel"><h2>Cambiar contraseña</h2>
       <Formulario key={n} boton="Cambiar contraseña" ocupado={accion.isPending} inicial={{ actual: '', clave: '', confirmar: '' }}
-        campos={[{ n: 'actual', e: 'Contraseña actual', t: 'clave', auto: 'current-password' }, { n: 'clave', e: 'Contraseña nueva', t: 'clave', auto: 'new-password', ayuda: 'Al menos 10 caracteres. Se cerrarán sus otras sesiones y le llegará un aviso por correo.' }, CONFIRMAR]}
+        campos={[{ n: 'actual', e: 'Contraseña actual', t: 'clave', auto: 'current-password' }, { n: 'clave', e: 'Contraseña nueva', t: 'clave', auto: 'new-password', ayuda: 'Se cerrarán sus otras sesiones y le llegará un aviso por correo.' }, CONFIRMAR]}
         guardar={(v) => accion.mutate({ ruta: '/acceso/clave', metodo: 'PUT', cuerpo: v, listo: 'Contraseña cambiada' }, { onSuccess: () => setN(n + 1) })} />
     </section>
   );
@@ -127,7 +127,7 @@ export default function CuentaPagina({ usuario }: { usuario: Usuario }) {
   const actual = secciones.find(([k]) => k === seccion) ?? secciones[0]!;
   return (
     <>
-      <Encabezado titulo="Mi perfil" bajada={usuario.correo}><button type="button" className="boton texto-peligro" onClick={salir}><LogOut size={16} aria-hidden />Salir</button></Encabezado>
+      <Encabezado titulo="Mi perfil" bajada={usuario.correo}><button type="button" className="boton texto-peligro" onClick={() => salir()}><LogOut size={16} aria-hidden />Salir</button></Encabezado>
       <div className="perfil">
         <nav aria-label="Secciones del perfil">{secciones.map(([k, t, I]) => <NavLink key={k} end to={k ? `/cuenta/${k}` : '/cuenta'}><I size={17} aria-hidden />{t}</NavLink>)}</nav>
         <div className="pila" key={actual[0]}>{actual[3]}</div>

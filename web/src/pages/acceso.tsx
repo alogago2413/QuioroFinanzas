@@ -1,19 +1,20 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { consultas, pedir } from '../api.ts';
 import { Logo } from '../marco.tsx';
 import type { Estado } from '../tipos.ts';
 import { Formulario, type Campo, type Valores } from '../ui/base.tsx';
+import { MOTIVO } from '../ui/inactividad.tsx';
 
 type Modo = 'entrar' | 'registro' | 'inicial' | 'restablecer' | 'olvido' | 'confirmar';
 const CORREO: Campo = { n: 'correo', e: 'Correo', t: 'correo', auto: 'username' };
-const NUEVA: Campo = { n: 'clave', e: 'Contraseña', t: 'clave', auto: 'new-password', ayuda: 'Al menos 10 caracteres. Una frase corta funciona bien.' };
+const NUEVA: Campo = { n: 'clave', e: 'Contraseña', t: 'clave', auto: 'new-password' };
 export const CONFIRMAR: Campo = { n: 'confirmar', e: 'Confirmar contraseña', t: 'clave', auto: 'new-password', igualA: 'clave' };
 const NOMBRE: Campo = { n: 'nombre', e: 'Nombre', t: 'texto', max: 80, auto: 'name' };
 const TEXTOS: Record<Modo, { titulo: string; bajada: string; boton: string; campos: Campo[] }> = {
   entrar: { titulo: 'Entrar', bajada: 'Use el correo con el que creó su cuenta.', boton: 'Entrar', campos: [CORREO, { n: 'clave', e: 'Contraseña', t: 'clave', auto: 'current-password' }] },
-  registro: { titulo: 'Crear cuenta', bajada: 'Le enviaremos un correo para confirmar que es suyo. Después el administrador revisa la solicitud.', boton: 'Crear cuenta', campos: [NOMBRE, CORREO, NUEVA, CONFIRMAR] },
+  registro: { titulo: 'Crear cuenta', bajada: 'Le enviaremos un correo para confirmar que es suyo. Después el administrador revisa la solicitud. Por seguridad, de cada ingreso se guarda la fecha, la IP, el lugar aproximado y el equipo.', boton: 'Crear cuenta', campos: [NOMBRE, CORREO, NUEVA, CONFIRMAR] },
   inicial: { titulo: 'Configurar Caudal', bajada: 'Esta primera cuenta será la del superadministrador.', boton: 'Crear superadministrador', campos: [{ n: 'codigo', e: 'Código inicial', t: 'texto', ayuda: 'Aparece en la ventana donde inició el servidor.' }, NOMBRE, CORREO, NUEVA, CONFIRMAR] },
   restablecer: { titulo: 'Nueva contraseña', bajada: 'El enlace sirve una sola vez.', boton: 'Guardar contraseña', campos: [{ ...NUEVA, e: 'Contraseña nueva' }, CONFIRMAR] },
   olvido: { titulo: '¿Olvidó su contraseña?', bajada: 'Escriba el correo de su cuenta y le enviaremos un enlace para poner una nueva.', boton: 'Enviar enlace', campos: [CORREO] },
@@ -26,7 +27,8 @@ export function Acceso({ estado }: { estado: Estado }) {
   const secreto = hash.slice(1); // va después del #, así nunca llega a los registros del servidor
   const [modo, setModo] = useState<Modo>(estado.falta_superadmin ? 'inicial' : pathname === '/restablecer' && secreto ? 'restablecer' : pathname === '/confirmar' && secreto ? 'confirmar' : 'entrar');
   const [sitio, setSitio] = useState(''); // trampa para programas: las personas no ven este campo
-  const [mensaje, setMensaje] = useState('');
+  const [mensaje, setMensaje] = useState(() => (sessionStorage.getItem(MOTIVO) ? 'La sesión se cerró porque pasó un rato sin usarse. Entre de nuevo para continuar.' : ''));
+  useEffect(() => sessionStorage.removeItem(MOTIVO), []);
   const enviar = useMutation({
     mutationFn: (v: Valores) => pedir<{ mensaje?: string }>(`/acceso/${modo}`, 'POST', modo === 'restablecer' || modo === 'confirmar' ? { ...v, token: secreto } : modo === 'registro' || modo === 'olvido' ? { ...v, sitio } : v),
     onSuccess: async (r) => {

@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   Banknote, BookOpen, Car, ChevronDown, ChevronLeft, ChevronRight, CreditCard, Dumbbell, Gift, HeartPulse, House, Landmark, PawPrint, Plane, ReceiptText, Repeat, Shirt, ShoppingBag, ShoppingCart,
-  Pencil, Smartphone, Tag, Ticket, Trash2, Utensils, X, type LucideIcon, Eye, EyeOff } from 'lucide-react';
+  Check, Circle, Pencil, Smartphone, Tag, Ticket, Trash2, Utensils, X, type LucideIcon, Eye, EyeOff } from 'lucide-react';
+import { fuerzaDe, REQUISITOS } from '../../../shared/clave.ts';
 import { formatoDinero, leerMonto, MONEDAS, simbolo, type Moneda } from '../../../shared/dinero.ts';
 import { CampoFecha } from './fecha.tsx';
 import { nombreMes, sumarMeses } from '../../../shared/fechas.ts';
@@ -150,12 +151,18 @@ export function CampoSugerido({ valor, cambiar, sugerencias, ...resto }: { valor
 const sinTildes = (t: string) => t.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
 type Poner = (n: string, x: unknown) => void;
 /** Contraseña con botón para verla. Con `igual` dice, mientras se escribe, si coincide con la otra. */
-function CampoClave({ id, valor, igual, cambiar, ...resto }: { id: string; valor: string; igual?: string; cambiar: (v: string) => void; autoComplete: string; minLength?: number; maxLength: number; required: boolean; 'aria-describedby'?: string }) {
+function CampoClave({ id, valor, igual, cambiar, ...resto }: { id: string; valor: string; igual?: string; cambiar: (v: string) => void; autoComplete: string; maxLength: number; required: boolean; 'aria-describedby'?: string }) {
   const [ver, setVer] = useState(false);
   const distinta = igual !== undefined && valor !== igual;
+  const nueva = resto.autoComplete === 'new-password' && igual === undefined;
+  const fuerza = fuerzaDe(valor);
   return <>
-    <span className="clave"><input {...resto} id={id} type={ver ? 'text' : 'password'} value={valor} ref={(el) => el?.setCustomValidity(valor && distinta ? 'Las contraseñas no coinciden.' : '')} aria-invalid={valor && distinta ? true : undefined} autoCapitalize="none" spellCheck={false} onChange={(e) => cambiar(e.target.value)} />
+    <span className="clave"><input {...resto} id={id} type={ver ? 'text' : 'password'} value={valor} ref={(el) => el?.setCustomValidity(valor && distinta ? 'Las contraseñas no coinciden.' : nueva && valor && fuerza === 'débil' ? `La contraseña ${REQUISITOS.find((r) => !r.cumple(valor))!.falta}.` : '')} aria-invalid={valor && distinta ? true : undefined} autoCapitalize="none" spellCheck={false} onChange={(e) => cambiar(e.target.value)} />
       <button type="button" className="icono" onClick={() => setVer(!ver)} aria-label={ver ? 'Ocultar la contraseña' : 'Ver la contraseña'} aria-pressed={ver}>{ver ? <EyeOff size={17} /> : <Eye size={17} />}</button></span>
+    {nueva && <div className="fuerza" data-fuerza={valor ? fuerza : undefined}>
+      <span className="fuerza-barra" aria-hidden><i /><i /><i /></span>
+      <small role="status">{valor ? <>Contraseña <b>{fuerza}</b>{fuerza === 'regular' && '. Con 14 caracteres o más queda fuerte.'}</> : 'Debe llevar:'}</small>
+      <ul>{REQUISITOS.map((r) => { const si = r.cumple(valor); return <li key={r.texto} data-cumple={si || undefined}>{si ? <Check size={14} aria-hidden /> : <Circle size={10} aria-hidden />}{r.texto}<span className="oculto">{si ? ', cumple' : ', falta'}</span></li>; })}</ul></div>}
     {igual !== undefined && valor && <small role="status" className={distinta ? 'negativo' : 'positivo'}>{distinta ? 'Las contraseñas no coinciden' : 'Las contraseñas coinciden'}</small>}
   </>;
 }
@@ -186,7 +193,7 @@ export function Formulario({ campos, inicial, guardar, boton, ocupado, cerrar, e
               case 'segmento': return <div className="pestanas llena">{op.map(([k, t]) => <button key={k} type="button" aria-pressed={x === k} onClick={() => poner(c.n, k)}>{t}</button>)}</div>;
               case 'color': return <div className="colores">{[1, 2, 3, 4, 5, 6, 7, 0].map((k) => <button key={k} type="button" className="ficha" data-color={k} aria-pressed={x === k} aria-label={['Gris', 'Azul', 'Naranja', 'Verde', 'Amarillo', 'Rojo', 'Celeste', 'Morado'][k]} onClick={() => poner(c.n, k)} />)}</div>;
               case 'icono': return <div className="colores">{Object.entries(ICONOS).map(([k, I]) => <button key={k} type="button" className="ficha" data-color={x === k ? v.color as number : 'no'} aria-pressed={x === k} aria-label={k} onClick={() => poner(c.n, k)}><I size={17} /></button>)}</div>;
-              case 'clave': return <CampoClave {...comun} valor={x as string} igual={c.igualA ? v[c.igualA] as string : undefined} autoComplete={c.auto ?? 'off'} minLength={c.auto === 'new-password' ? 10 : undefined} maxLength={c.max ?? 120} cambiar={(t) => poner(c.n, t)} />;
+              case 'clave': return <CampoClave {...comun} valor={x as string} igual={c.igualA ? v[c.igualA] as string : undefined} autoComplete={c.auto ?? 'off'}  maxLength={c.max ?? 120} cambiar={(t) => poner(c.n, t)} />;
               default: return c.sugerencias ? <CampoSugerido {...comun} sugerencias={c.sugerencias} maxLength={c.max ?? 120} valor={x as string} cambiar={(t) => poner(c.n, t)} /> : <input {...comun} type={c.t === 'correo' ? 'email' : 'text'} maxLength={c.max ?? 120} autoComplete={c.auto ?? 'off'} value={x as string} onChange={(e) => poner(c.n, e.target.value)} />;
             }
           })();

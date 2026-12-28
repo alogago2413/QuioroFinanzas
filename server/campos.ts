@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { REQUISITOS } from '../shared/clave.ts';
 import { esFecha } from '../shared/fechas.ts';
 import { CODIGOS } from '../shared/dinero.ts';
 
@@ -24,5 +25,4 @@ export const MENSAJE_NUMERO = 'no debe llevar el número completo de la tarjeta 
 export const correo = z.string().trim().toLowerCase().pipe(z.email('no es un correo válido')).pipe(z.string().max(200));
 /** Sin enlaces ni etiquetas: el nombre sale en correos y no debe servir para publicidad ni engaños. */
 export const nombrePersona = z.string().trim().min(1, 'es obligatorio').max(80).refine((t) => !/[<>@/\\\p{Cc}]|:|www\.|\.(com|net|org|info|xyz|ru|cn|top)\b/iu.test(t), 'solo puede llevar el nombre, sin enlaces ni símbolos');
-const COMUNES = /^(?:(.)\1+|0?123456789\d*|9876543210|qwerty(?:uiop)?\d*|contrase[ñn]a\d*|password\d*|administrador\d*|caudal\d*|costarica\d*|teamo\d*)[.!*]*$/iu;
-export const claveNueva = z.string().min(10, 'debe tener al menos 10 caracteres').max(200).refine((t) => !COMUNES.test(t.replace(/\s/g, '')), 'es muy fácil de adivinar');
+export const claveNueva = z.string().max(200).superRefine((t, c) => { const r = REQUISITOS.find((x) => !x.cumple(t)); if (r) c.addIssue({ code: 'custom', message: r.falta }); });

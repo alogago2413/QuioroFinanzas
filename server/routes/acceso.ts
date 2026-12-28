@@ -1,13 +1,14 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { claveNueva, correo, nombrePersona, texto } from '../campos.ts';
+import { anotarAcceso } from '../accesos.ts';
 import { config } from '../config.ts';
 import { correoListo, enviarCorreo } from '../correo.ts';
 import { avisar, avisarAdministracion, correoCambioDireccion, correoClaveCambiada, correoConfirmar, correoOlvido, correoYaExiste, limitarCorreosAcceso } from '../correos-acceso.ts';
 import { db, transaccion } from '../db.ts';
 import { ErrorApi, leerCuerpo } from '../errores.ts';
 import {
-  abrirSesion, auditar, cerrarSesion, crearHash, exigirSesion, huella, iguales, ipDe, limitar, limpiarLimite,
+  alargarSesion, abrirSesion, auditar, cerrarSesion, crearHash, exigirSesion, huella, iguales, ipDe, limitar, limpiarLimite,
   nuevoToken, usuarioDeSesion, verificarClave, type Entorno, type Usuario,
 } from '../seguridad.ts';
 
@@ -153,7 +154,9 @@ acceso.post('/entrar', async (c) => {
   await limitar(`entrar-ip:${ipDe(c)}`, 60, 900);
   await limitar(claveLimite, 10, 900);
   const u = await db.uno<Usuario & { clave_hash: string | null }>('SELECT * FROM usuarios WHERE correo = ?', [d.correo]);
-  if (!await verificarClave(d.clave, u?.clave_hash) || !u) throw new ErrorApi(401, 'El correo o la contraseña no coinciden.');
+  const correcta = await verificarClave(d.clave, u?.clave_hash);
+  await anotarAcceso(c, d.correo, u?.id ?? null, !correcta || !u ? 'clave' : u.estado === 'activo' ? 'entro' : u.estado);
+  if (!correcta || !u) throw new ErrorApi(401, 'El correo o la contraseña no coinciden.');
   if (u.estado === 'pendiente') throw new ErrorApi(403, 'Su cuenta todavía espera la aprobación del administrador.');
   if (u.estado === 'bloqueado') throw new ErrorApi(403, 'Su cuenta está bloqueada. Contacte al administrador.');
   await limpiarLimite(claveLimite);
@@ -161,6 +164,7 @@ acceso.post('/entrar', async (c) => {
   return c.json({ ok: true });
 });
 
+acceso.post('/seguir', exigirSesion, async (c) => { await alargarSesion(c.get('sesion')); return c.json({ ok: true }); });
 acceso.post('/salir', async (c) => { await cerrarSesion(c); return c.json({ ok: true }); });
 
 acceso.post('/restablecer', async (c) => {

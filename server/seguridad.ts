@@ -5,6 +5,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { config } from './config.ts';
 import { db, transaccion } from './db.ts';
 import { ErrorApi } from './errores.ts';
+import { INACTIVIDAD } from '../shared/sesion.ts';
 
 export interface Usuario { id: number; correo: string; nombre: string; rol: 'usuario' | 'superadmin'; estado: 'pendiente' | 'activo' | 'bloqueado' }
 export type Entorno = { Variables: { usuario: Usuario; sesion: string } };
@@ -31,16 +32,17 @@ export const huella = (token: string) => createHash('sha256').update(token).dige
 export const iguales = (a: string, b: string) => timingSafeEqual(Buffer.from(huella(a)), Buffer.from(huella(b)));
 
 const COOKIE = config.produccion ? '__Host-caudal' : 'caudal';
-const DURACION = 30 * 24 * 60 * 60 * 1000;
 
 export async function abrirSesion(c: Context, userId: number): Promise<void> {
   const token = nuevoToken();
   await db.correr('DELETE FROM sesiones WHERE vence < ?', [Date.now()]);
   await db.correr('INSERT INTO sesiones (token_hash, user_id, creada, vence, equipo) VALUES (?, ?, ?, ?, ?)',
-    [huella(token), userId, new Date().toISOString(), Date.now() + DURACION, (c.req.header('user-agent') ?? '').slice(0, 200)]);
+    [huella(token), userId, new Date().toISOString(), Date.now() + INACTIVIDAD, (c.req.header('user-agent') ?? '').slice(0, 200)]);
   await db.correr('UPDATE usuarios SET ultimo_ingreso = ? WHERE id = ?', [new Date().toISOString(), userId]);
-  setCookie(c, COOKIE, token, { httpOnly: true, sameSite: 'Lax', secure: config.produccion, path: '/', maxAge: DURACION / 1000 });
+  setCookie(c, COOKIE, token, { httpOnly: true, sameSite: 'Lax', secure: config.produccion, path: '/' }); // sin fecha: se borra al cerrar el navegador
 }
+/** Solo la persona usando el sistema alarga la sesión; las consultas automáticas no la mantienen abierta. */
+export const alargarSesion = (sesion: string) => db.correr('UPDATE sesiones SET vence = ? WHERE token_hash = ? AND vence > ?', [Date.now() + INACTIVIDAD, sesion, Date.now()]);
 export async function cerrarSesion(c: Context): Promise<void> {
   const token = getCookie(c, COOKIE);
   if (token) await db.correr('DELETE FROM sesiones WHERE token_hash = ?', [huella(token)]);
@@ -53,7 +55,7 @@ export async function usuarioDeSesion(c: Context): Promise<{ usuario: Usuario; s
   const sesion = huella(token);
   const usuario = await db.uno<Usuario>(
     `SELECT u.id, u.correo, u.nombre, u.rol, u.estado FROM sesiones s JOIN usuarios u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.vence > ? AND u.estado = 'activo'`, [sesion, Date.now()]);
+     WHERE s.token_hash = ? AND s.vence BETWEEN ? AND ? AND u.estado = 'activo'`, [sesion, Date.now(), Date.now() + INACTIVIDAD + 60_000]); // el tope deja sin efecto las sesiones viejas de 30 días; el minuto es por si los relojes de dos servidores difieren
   return usuario ? { usuario, sesion } : null;
 }
 

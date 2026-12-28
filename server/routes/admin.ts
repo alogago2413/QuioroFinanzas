@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { correo, nombrePersona } from '../campos.ts';
 import { db, transaccion } from '../db.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
+import { INACTIVIDAD } from '../../shared/sesion.ts';
 import { TABLAS_ACCESO, TABLAS_USUARIO } from '../esquema.ts';
 import { auditar, type Entorno, type Usuario } from '../seguridad.ts';
 import { sembrarUsuario } from '../semillas.ts';
@@ -16,11 +17,11 @@ export const admin = new Hono<Entorno>();
 admin.get('/', async (c) => c.json({
   registro: await modoRegistro(),
   usuarios: await db.todos(`SELECT u.id, u.correo, u.nombre, u.rol, u.estado, u.creado, u.ultimo_ingreso,
-      (SELECT COUNT(*) FROM movimientos m WHERE m.user_id = u.id) movimientos,
-      (SELECT COUNT(*) FROM tokens_api t WHERE t.user_id = u.id) tokens
-    FROM usuarios u ORDER BY CASE u.estado WHEN 'pendiente' THEN 0 ELSE 1 END, u.nombre`),
-  auditoria: await db.todos('SELECT id, fecha, actor, accion, detalle FROM auditoria ORDER BY id DESC LIMIT 60'),
+      EXISTS (SELECT 1 FROM sesiones s WHERE s.user_id = u.id AND s.vence BETWEEN ? AND ?) en_uso
+    FROM usuarios u ORDER BY u.creado DESC, u.id DESC`, [Date.now(), Date.now() + INACTIVIDAD]),
 }));
+admin.get('/accesos', async (c) => c.json(await db.todos(`SELECT a.id, a.correo, u.nombre, a.fecha, a.resultado, a.ip, a.lugar, a.equipo FROM accesos a LEFT JOIN usuarios u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 500`)));
+admin.get('/bitacora', async (c) => c.json(await db.todos('SELECT id, fecha, actor, accion, detalle FROM auditoria ORDER BY id DESC LIMIT 500')));
 
 admin.put('/registro', async (c) => {
   const { modo } = await leerCuerpo(c, z.object({ modo: z.enum(['aprobacion', 'cerrado']) }));

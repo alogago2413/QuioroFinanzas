@@ -37,6 +37,8 @@ const Atajos = lazy(() => import('./pages/atajos.tsx'));
 const Cuenta = lazy(() => import('./pages/cuenta.tsx'));
 const Monedas = lazy(() => import('./pages/monedas.tsx'));
 const Admin = lazy(() => import('./pages/admin.tsx'));
+const Accesos = lazy(() => import('./pages/admin-registros.tsx').then((m) => ({ default: m.Accesos })));
+const Bitacora = lazy(() => import('./pages/admin-registros.tsx').then((m) => ({ default: m.Bitacora })));
 
 function App() {
   const { data, error } = usar<Estado>('/acceso/estado');
@@ -46,6 +48,8 @@ function App() {
   if (data.usuario.rol === 'superadmin') return (
     <Marco usuario={data.usuario}><Suspense fallback={<Carga />}><Routes>
       <Route path="/admin" element={<Admin yo={data.usuario.id} />} />
+      <Route path="/admin/accesos" element={<Accesos />} />
+      <Route path="/admin/bitacora" element={<Bitacora />} />
       <Route path="/cuenta/:seccion?" element={<Cuenta usuario={data.usuario} />} />
       <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes></Suspense></Marco>

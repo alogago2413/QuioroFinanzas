@@ -2,10 +2,13 @@ import { useState } from 'react';
 import { Copy, Plus } from 'lucide-react';
 import { usar, usarAccion } from '../api.ts';
 import { avisar } from '../ui/avisos.ts';
-import { Carga, Encabezado, Formulario, Ventana } from '../ui/base.tsx';
+import { Carga, Encabezado, Formulario, Pestanas, Ventana } from '../ui/base.tsx';
+import { Version } from '../ui/version.tsx';
 
-interface Persona { id: number; correo: string; nombre: string; rol: 'usuario' | 'superadmin'; estado: 'pendiente' | 'activo' | 'bloqueado'; creado: string; ultimo_ingreso: string | null; movimientos: number; tokens: number }
-interface Panel { registro: 'aprobacion' | 'cerrado'; usuarios: Persona[]; auditoria: { id: number; fecha: string; actor: string; accion: string; detalle: string }[] }
+interface Persona { id: number; correo: string; nombre: string; rol: 'usuario' | 'superadmin'; estado: 'pendiente' | 'activo' | 'bloqueado'; creado: string; ultimo_ingreso: string | null; en_uso: number }
+interface Panel { registro: 'aprobacion' | 'cerrado'; usuarios: Persona[] }
+const ESTADOS = { activo: 'Activa', pendiente: 'Espera aprobación', bloqueado: 'Bloqueada' } as const;
+const sinTildes = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const f = (x: string | null) => (x ? new Date(x).toLocaleString('es-CR', { dateStyle: 'medium', timeStyle: 'short' }) : 'Nunca');
 
 export default function Admin({ yo }: { yo: number }) {
@@ -16,22 +19,34 @@ export default function Admin({ yo }: { yo: number }) {
   const [enlace, setEnlace] = useState('');
   const [nueva, setNueva] = useState(false);
   const [editar, setEditar] = useState(false);
+  const [filtro, setFiltro] = useState<'todas' | Persona['estado']>('todas');
+  const [busca, setBusca] = useState('');
   if (!data) return <Carga error={error} />;
   const cerrar = () => { setPersona(null); setBorrar(false); setEnlace(''); setNueva(false); setEditar(false); };
   const enlaceDe = (token: unknown) => `${window.location.origin}/restablecer#${token as string}`;
   const verEnlace = <div className="nota-ok"><p>Envíele este enlace para que ponga su contraseña. Sirve una vez y vence en 24 horas.</p><div className="copiar"><code>{enlace}</code><button type="button" className="icono" aria-label="Copiar enlace" onClick={() => navigator.clipboard.writeText(enlace).then(() => avisar('Copiado'), () => avisar('No se pudo copiar.', 'error'))}><Copy size={17} /></button></div></div>;
   const cambiar = (u: Persona, cuerpo: object, listo: string) => accion.mutate({ ruta: `/admin/usuarios/${u.id}`, metodo: 'PUT', cuerpo, listo }, { onSuccess: cerrar });
   const pendientes = data.usuarios.filter((u) => u.estado === 'pendiente');
+  const cuantas = (e: Persona['estado']) => data.usuarios.filter((u) => u.estado === e).length;
+  const ultimos30 = data.usuarios.filter((u) => Date.now() - Date.parse(u.creado) < 30 * 86_400_000).length;
+  const visibles = data.usuarios.filter((u) => (filtro === 'todas' || u.estado === filtro) && sinTildes(`${u.nombre} ${u.correo}`).includes(sinTildes(busca.trim())));
   return (
     <>
-      <Encabezado titulo="Administración" bajada="Gestiona quién entra. Los montos y movimientos de cada persona son privados y no se ven aquí."><button type="button" className="boton primario" onClick={() => setNueva(true)}><Plus size={17} aria-hidden />Crear usuario</button></Encabezado>
-      {pendientes.length > 0 && <section className="panel"><h2>Esperan aprobación</h2><ul className="lista">{pendientes.map((u) => <li key={u.id}><span className="crece"><b>{u.nombre}</b><small>{u.correo}, {f(u.creado)}</small></span><button type="button" className="boton chico" onClick={() => { setPersona(u); setBorrar(true); }}>Rechazar</button><button type="button" className="boton primario chico" disabled={accion.isPending} onClick={() => cambiar(u, { estado: 'activo' }, `${u.nombre} ya puede entrar`)}>Aprobar</button></li>)}</ul></section>}
-      <section className="panel"><div className="panel-alto"><h2>Personas</h2><span className="suave">{data.usuarios.filter((u) => u.estado === 'activo').length} activas</span></div>
-        <ul className="lista">{data.usuarios.filter((u) => u.estado !== 'pendiente').map((u) => <li key={u.id}><span className="crece"><b>{u.nombre}</b><small>{u.correo}. Último ingreso: {f(u.ultimo_ingreso)}</small></span>{u.rol === 'superadmin' && <span className="estado">Superadministrador</span>}{u.estado === 'bloqueado' && <span className="estado" data-estado="excedido">Bloqueada</span>}{u.id !== yo && <button type="button" className="boton chico" onClick={() => setPersona(u)}>Gestionar</button>}</li>)}</ul></section>
-      <div className="dos">
-        <section className="panel"><h2>Registro de personas nuevas</h2><label className="interruptor"><input type="checkbox" checked={data.registro === 'aprobacion'} disabled={accion.isPending} onChange={(e) => accion.mutate({ ruta: '/admin/registro', metodo: 'PUT', cuerpo: { modo: e.target.checked ? 'aprobacion' : 'cerrado' }, listo: e.target.checked ? 'Registro abierto con aprobación' : 'Registro cerrado' })} /><span><b>Aceptar solicitudes</b><small>Cada cuenta nueva espera su aprobación.</small></span></label></section>
-        <section className="panel"><h2>Bitácora</h2>{data.auditoria.length === 0 && <p className="suave">Aquí quedan las acciones de administración.</p>}<ul className="lista alta">{data.auditoria.map((a) => <li key={a.id}><span className="crece"><b>{a.accion}</b><small>{a.actor}{a.detalle && `, ${a.detalle}`}. {f(a.fecha)}</small></span></li>)}</ul></section>
+      <Encabezado titulo="Personas" bajada="Gestiona quién entra. Los montos y movimientos de cada persona son privados y no se ven aquí."><button type="button" className="boton primario" onClick={() => setNueva(true)}><Plus size={17} aria-hidden />Crear usuario</button></Encabezado>
+      <div className="kpis">
+        <div data-tono="heroe"><span className="rot">Personas registradas</span><span className="valor">{data.usuarios.length}</span><small>{ultimos30} en los últimos 30 días</small></div>
+        <div data-tono="entra"><span className="rot">Activas</span><span className="valor">{cuantas('activo')}</span><small>{data.usuarios.filter((u) => u.en_uso).length} usando el sistema ahora</small></div>
+        <div data-tono="sale"><span className="rot">Bloqueadas</span><span className="valor">{cuantas('bloqueado')}</span></div>
       </div>
+      {pendientes.length > 0 && <section className="panel"><h2>Esperan aprobación</h2><ul className="lista">{pendientes.map((u) => <li key={u.id}><span className="crece"><b>{u.nombre}</b><small>{u.correo}, {f(u.creado)}</small></span><button type="button" className="boton chico" onClick={() => { setPersona(u); setBorrar(true); }}>Rechazar</button><button type="button" className="boton primario chico" disabled={accion.isPending} onClick={() => cambiar(u, { estado: 'activo' }, `${u.nombre} ya puede entrar`)}>Aprobar</button></li>)}</ul></section>}
+      <section className="panel"><div className="panel-alto"><h2>Personas registradas</h2><input type="search" className="buscar-persona" aria-label="Buscar por nombre o correo" placeholder="Buscar por nombre o correo" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>
+        <Pestanas etiqueta="Mostrar" valor={filtro} cambiar={setFiltro} opciones={[['todas', 'Todas'], ['activo', 'Activas'], ['pendiente', 'Esperan'], ['bloqueado', 'Bloqueadas']]} />
+        {visibles.length === 0 ? <p className="suave">Nadie coincide con esta búsqueda.</p> : <ul className="personas">
+          <li className="personas-cab" aria-hidden><span>Persona</span><span>Se registró</span><span>Último ingreso</span><span>Estado</span><span /></li>
+          {visibles.map((u) => <li key={u.id}><span><b>{u.nombre}</b><small>{u.correo}</small>{u.rol === 'superadmin' && <small>Superadministrador</small>}</span><span data-rot="Se registró">{f(u.creado)}</span><span data-rot="Último ingreso">{u.en_uso ? 'En uso ahora' : f(u.ultimo_ingreso)}</span><span><span className="estado" data-estado={{ activo: 'hecho', pendiente: 'pendiente', bloqueado: 'excedido' }[u.estado]}>{ESTADOS[u.estado]}</span></span><span>{u.id !== yo && u.estado !== 'pendiente' && <button type="button" className="boton chico" onClick={() => setPersona(u)}>Gestionar</button>}</span></li>)}
+        </ul>}</section>
+      <section className="panel"><h2>Registro de personas nuevas</h2><label className="interruptor"><input type="checkbox" checked={data.registro === 'aprobacion'} disabled={accion.isPending} onChange={(e) => accion.mutate({ ruta: '/admin/registro', metodo: 'PUT', cuerpo: { modo: e.target.checked ? 'aprobacion' : 'cerrado' }, listo: e.target.checked ? 'Registro abierto con aprobación' : 'Registro cerrado' })} /><span><b>Aceptar solicitudes</b><small>Cada cuenta nueva espera su aprobación.</small></span></label></section>
+      <Version />
       {nueva && <Ventana titulo="Crear usuario" cerrar={cerrar}>{enlace ? <><div className="cuerpo">{verEnlace}</div><footer><button type="button" className="boton primario" onClick={cerrar}>Listo</button></footer></> : <Formulario boton="Crear" cerrar={cerrar} ocupado={accion.isPending} inicial={{ nombre: '', correo: '', rol: 'usuario' }}
         campos={[{ n: 'nombre', e: 'Nombre', t: 'texto', max: 80 }, { n: 'correo', e: 'Correo', t: 'correo', max: 200 }, { n: 'rol', e: 'Tipo de cuenta', t: 'segmento', op: [['usuario', 'Personal'], ['superadmin', 'Administración']], ayuda: 'La personal lleva su propio presupuesto y empieza en blanco. La de administración solo gestiona cuentas.' }]}
         guardar={(v) => accion.mutate({ ruta: '/admin/usuarios', cuerpo: v, listo: 'Cuenta creada' }, { onSuccess: (r) => setEnlace(enlaceDe(r.token)) })} />}</Ventana>}

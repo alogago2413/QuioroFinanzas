@@ -242,6 +242,12 @@ export const MIGRACIONES: string[][] = [[
   'ALTER TABLE gastos_fijos ADD COLUMN cada_pago INTEGER NOT NULL DEFAULT 0',
   // Un ahorro por semanas puede ser cada una o cada dos.
   'ALTER TABLE ahorros ADD COLUMN semanas INTEGER NOT NULL DEFAULT 1',
+], [
+  // Cada intento de entrar al sistema, con o sin cuenta.
+  `CREATE TABLE accesos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER REFERENCES usuarios(id) ON DELETE CASCADE, correo TEXT NOT NULL, fecha TEXT NOT NULL,
+    resultado TEXT NOT NULL, ip TEXT NOT NULL, lugar TEXT NOT NULL DEFAULT '', equipo TEXT NOT NULL DEFAULT '')`,
+  'CREATE INDEX ix_accesos_fecha ON accesos(fecha)',
+  'CREATE INDEX ix_accesos_user ON accesos(user_id)',
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */
@@ -249,4 +255,4 @@ export const TABLAS_USUARIO = [
   'deudor_correos', 'prestamo_abonos', 'prestamos', 'deudores', 'compras_wallet', 'lista_articulos', 'listas', 'deuda_pagos', 'ahorro_movimientos', 'fondo_movimientos', 'reglas_comercio', 'recepciones', 'movimientos', 'partidas', 'meses',
   'ingresos', 'gastos_fijos', 'deudas', 'ahorros', 'fondos', 'salarios', 'rubros', 'cuentas', 'categorias', 'ajustes_usuario', 'recordatorios', 'tasas_usuario',
 ] as const;
-export const TABLAS_ACCESO = ['confirmaciones', 'sesiones', 'enlaces_clave', 'tokens_api'] as const;
+export const TABLAS_ACCESO = ['confirmaciones', 'sesiones', 'enlaces_clave', 'tokens_api', 'accesos'] as const;
