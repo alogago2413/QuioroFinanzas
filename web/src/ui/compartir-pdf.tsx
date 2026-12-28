@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Download, Printer, Share2 } from 'lucide-react';
+import { Download, FileText, Share2 } from 'lucide-react';
 import { avisar } from './avisos.ts';
 import { Carga, Ventana } from './base.tsx';
 
@@ -28,7 +28,7 @@ export function CompartirPdf({ titulo, preparar, cerrar, ventana = 'Compartir en
         {antes?.(pdf.archivo)}
         {puede && <button type="button" className={antes ? 'boton' : 'boton primario'} onClick={() => void compartir()}><Share2 size={16} aria-hidden />{antes ? 'Compartir el PDF por WhatsApp u otra app' : 'Compartir por WhatsApp, correo u otra app'}</button>}
         <a className={puede || antes ? 'boton' : 'boton primario'} href={pdf.url} download={pdf.archivo.name}><Download size={16} aria-hidden />Descargar{antes && ' el PDF'}</a>
-        <a className="boton" href={pdf.url} target="_blank" rel="noreferrer"><Printer size={16} aria-hidden />Abrir para imprimir</a>
+        <a className="boton" href={pdf.url} target="_blank" rel="noreferrer"><FileText size={16} aria-hidden />Ver PDF</a>
         {!puede && <small>Este navegador no abre el menú de compartir. Descárguelo y adjúntelo, o entre desde su celular.</small>}</>}
     </div></Ventana>
   );

@@ -1,14 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ChevronLeft, Pencil, Plus, Printer } from 'lucide-react';
+import { ChevronLeft, FileText, Pencil, Plus } from 'lucide-react';
 import { aCentimos } from '../../../shared/dinero.ts';
 import { fechaLarga, hoy, nombreMes } from '../../../shared/fechas.ts';
 import { calcularSalario, type AjustesPlanilla, type Componente, type DeudaPlanilla, type EntradaSalario, type Incentivo, type ResultadoIncentivo, type Rubro } from '../../../shared/planilla.ts';
 import { usar, usarAccion } from '../api.ts';
+import type { Estado, Perfil } from '../tipos.ts';
+import { avisar } from '../ui/avisos.ts';
 import { CampoMonto, Carga, Confirmar, Dinero, Encabezado, Formulario, Pestanas, Vacio, Ventana, type Valores } from '../ui/base.tsx';
 import { CampoFecha } from '../ui/fecha.tsx';
 
-interface Salario { id: number; anio: number; mes: number; fecha_pago: string; bruto: number; de_ley: number; voluntarias: number; neto: number; primera: number; segunda: number; componentes: Componente[]; entrada: EntradaSalario | null; nota: string }
+export interface Salario { id: number; anio: number; mes: number; fecha_pago: string; bruto: number; de_ley: number; voluntarias: number; neto: number; primera: number; segunda: number; componentes: Componente[]; entrada: EntradaSalario | null; nota: string }
 interface DeudaRebajada { id: number; nombre: string; acreedor: string; cuota: number; cargo: number; saldo: number; tasa: number }
 interface Datos { deudas: DeudaRebajada[]; anio: number; rubros: Rubro[]; ajustes: AjustesPlanilla; en_plan: string[]; salarios: Salario[]; incentivos: ResultadoIncentivo[] }
 const mesIso = (s: { anio: number; mes: number }) => `${s.anio}-${String(s.mes).padStart(2, '0')}`;
@@ -16,6 +18,21 @@ const mesIso = (s: { anio: number; mes: number }) => `${s.anio}-${String(s.mes).
 const rebajo = (d: DeudaRebajada) => Math.min(d.cuota, d.saldo + d.cargo + Math.round(d.saldo * d.tasa / 1200)) / 100;
 const nombreDeuda = (d: DeudaRebajada) => (d.acreedor ? `${d.nombre}, ${d.acreedor}` : d.nombre);
 const C = ({ v }: { v: number }) => <Dinero v={aCentimos(v)} />;
+
+/** La colilla en PDF, en su propia pestaña: de ahí se guarda, se imprime o se envía. Se prepara antes para que abra con un toque. */
+function VerPdf({ s }: { s: Salario }) {
+  const perfil = usar<Perfil>('/perfil').data;
+  const nombre = usar<Estado>('/acceso/estado').data?.usuario?.nombre;
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!perfil || !nombre) return;
+    let [vivo, creada] = [true, ''];
+    import('../pdf-colilla.ts').then(({ pdfColilla }) => pdfColilla(s, nombre, perfil)).then((b) => { if (vivo) { creada = URL.createObjectURL(b); setUrl(creada); } })
+      .catch((e: unknown) => { console.error(e); if (vivo) avisar('No se pudo preparar el PDF. Cargue la página de nuevo.', 'error'); });
+    return () => { vivo = false; setUrl(''); if (creada) setTimeout(() => URL.revokeObjectURL(creada), 60_000); };
+  }, [s, nombre, perfil]);
+  return <a className="boton" href={url || undefined} aria-disabled={!url} target="_blank" rel="noreferrer"><FileText size={16} aria-hidden />{url ? 'Ver PDF' : 'Preparando PDF'}</a>;
+}
 
 /** La colilla completa, en su propia página. */
 function Colilla({ s, editar }: { s: Salario; editar: () => void }) {
@@ -26,7 +43,7 @@ function Colilla({ s, editar }: { s: Salario; editar: () => void }) {
   return (
     <>
       <Link to={`/salarios?anio=${s.anio}`} className="volver no-imprimir"><ChevronLeft size={16} aria-hidden />Salarios</Link>
-      <Encabezado titulo={`Salario de ${nombreMes(mesIso(s))}`} bajada={<>Pago del {fechaLarga(s.fecha_pago)}{s.nota && `. ${s.nota}`}</>}><div className="acciones no-imprimir"><button type="button" className="boton texto-peligro" onClick={() => setBorrar(true)}>Borrar</button><button type="button" className="boton" onClick={() => window.print()}><Printer size={16} aria-hidden />Imprimir</button><button type="button" className="boton" onClick={editar}><Pencil size={16} aria-hidden />{s.entrada ? 'Editar' : 'Recalcular'}</button>
+      <Encabezado titulo={`Salario de ${nombreMes(mesIso(s))}`} bajada={<>Pago del {fechaLarga(s.fecha_pago)}{s.nota && `. ${s.nota}`}</>}><div className="acciones no-imprimir"><button type="button" className="boton texto-peligro" onClick={() => setBorrar(true)}>Borrar</button><VerPdf s={s} /><button type="button" className="boton" onClick={editar}><Pencil size={16} aria-hidden />{s.entrada ? 'Editar' : 'Recalcular'}</button>
         <button type="button" className="boton primario" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/salarios/${s.id}/al-plan`, listo: 'Las dos quincenas están en el presupuesto' })}>Llevar al presupuesto</button></div></Encabezado>
       <div className="kpis">
         <div data-tono="heroe"><span className="rot">Neto</span><span className="valor"><Dinero v={s.neto} /></span><small>Lo que recibe</small></div>
