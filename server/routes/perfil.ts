@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { porSemanas } from '../../shared/periodos.ts';
-import { trabajoConocido } from '../../shared/trabajo.ts';
 import * as f from '../campos.ts';
 import { monedaPrincipal } from '../cuentas.ts';
 import { db } from '../db.ts';
@@ -19,7 +18,7 @@ perfil.get('/', async (c) => {
   return c.json({ ...datos, moneda, pago, colones: moneda === 'CRC' || Boolean(colones) });
 });
 const esquema = z.object({
-  cedula: f.opcional(30), telefono: f.opcional(30), direccion: f.opcional(200), estado_civil: f.opcional(40), ocupacion: f.opcional(80), trabajo: f.opcional(120).transform((t) => trabajoConocido(t)?.nombre ?? t), lugar: f.opcional(80), como_pagar: f.opcional(300),
+  cedula: f.opcional(30), telefono: f.opcional(30), direccion: f.opcional(200), estado_civil: f.opcional(40), ocupacion: f.opcional(80), lugar: f.opcional(80), como_pagar: f.opcional(300),
 });
 perfil.put('/', async (c) => {
   const uid = c.get('usuario').id;

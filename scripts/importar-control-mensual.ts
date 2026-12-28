@@ -41,7 +41,7 @@ await transaccion(async (t) => {
   for (const tabla of ['meses', 'movimientos', 'salarios', 'ahorros', 'fondos', 'deudas', 'ingresos', 'gastos_fijos']) {
     if (await t.uno(`SELECT 1 x FROM ${tabla} WHERE user_id = ? LIMIT 1`, [u])) throw new Error(`La cuenta ya tiene datos en "${tabla}". Para no duplicar, no se importó nada.`);
   }
-  for (const tabla of ['categorias', 'cuentas', 'rubros']) await t.correr(`DELETE FROM ${tabla} WHERE user_id = ?`, [u]);
+  for (const tabla of ['categorias', 'cuentas', 'rubros', 'empresas']) await t.correr(`DELETE FROM ${tabla} WHERE user_id = ?`, [u]);
 
   const categorias = new Map<string, number>();
   const categoria = async (nombre: string): Promise<number | null> => {
@@ -182,10 +182,11 @@ await transaccion(async (t) => {
     }
   }
 
+  const empresa_id = await insertar(t, 'empresas', u, { nombre: 'Mi trabajo', sector: 'publica', pension: leer("SELECT 1 x FROM payroll_items WHERE name LIKE '%jupema%'").length ? 'jupema' : 'ccss' });
   const rubros = new Map<number, number>();
   for (const x of leer('SELECT * FROM payroll_items ORDER BY sort_order, id')) {
     rubros.set(Number(x.id), await insertar(t, 'rubros', u, {
-      nombre: txt(x.name), clase: txt(x.item_kind) === 'income' ? 'ingreso' : 'deduccion', calculo: txt(x.calculation_type).startsWith('percentage') ? 'porcentaje' : 'fijo',
+      empresa_id,      nombre: txt(x.name), clase: txt(x.item_kind) === 'income' ? 'ingreso' : 'deduccion', calculo: txt(x.calculation_type).startsWith('percentage') ? 'porcentaje' : 'fijo',
       valor: Number(x.value) || 0, de_ley: Number(x.is_law) ? 1 : 0, es_base: Number(x.is_base_salary) ? 1 : 0, orden: Number(x.sort_order) || 100, activo: Number(x.enabled) ? 1 : 0,
     }));
     suma('rubros de planilla');
@@ -205,7 +206,7 @@ await transaccion(async (t) => {
         rubros_deduccion: ((i.deduction_item_ids ?? []) as number[]).flatMap((id) => rubros.get(id) ?? []), mes_pago: i.system_key === 'salario_escolar' ? 1 : 12,
       })),
     };
-    await t.correr("INSERT INTO ajustes_usuario (user_id, clave, valor) VALUES (?, 'planilla', ?) ON CONFLICT(user_id, clave) DO UPDATE SET valor = excluded.valor", [u, JSON.stringify(ajustes)]);
+    await t.correr('UPDATE empresas SET ajustes = ? WHERE id = ?', [JSON.stringify(ajustes), empresa_id]);
   }
   for (const x of leer('SELECT * FROM salary_records ORDER BY salary_year, salary_month, id')) {
     const originales = JSON.parse(txt(x.components_json) || '[]') as { name: string; kind: string; amount: number; is_law: number; rate?: number }[];
@@ -213,7 +214,7 @@ await transaccion(async (t) => {
     const neto = cent(Number(x.total_net_salary) || x.net_salary);
     const primera = cent(x.first_quincena_amount);
     await insertar(t, 'salarios', u, {
-      anio: Number(x.salary_year), mes: Number(x.salary_month), fecha_pago: txt(x.pay_date), bruto: cent(x.gross_salary), de_ley: cent(x.legal_total), voluntarias: cent(x.voluntary_total),
+      empresa_id,      anio: Number(x.salary_year), mes: Number(x.salary_month), fecha_pago: txt(x.pay_date), bruto: cent(x.gross_salary), de_ley: cent(x.legal_total), voluntarias: cent(x.voluntary_total),
       renta: cent(x.income_tax_amount), neto, primera, segunda: neto - primera, componentes: JSON.stringify(componentes), nota: txt(x.notes),
     });
     suma('salarios');

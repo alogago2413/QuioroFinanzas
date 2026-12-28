@@ -63,8 +63,8 @@ meses.post('/', async (c) => {
     if (!r.filas) throw new ErrorApi(409, 'Ese mes ya tiene presupuesto.');
     if (vacio) return;
     // Copiar otro mes: mismas partidas y montos, sin lo registrado. Los ahorros y lo que se repite en cada pago salen de su calendario.
-    if (origen) await t.correr(`INSERT INTO partidas (user_id, mes, tipo, ref_id, sobre, nombre, categoria_id, planeado, quincena, dia)
-      SELECT user_id, ?, tipo, ref_id, sobre, nombre, categoria_id, planeado, quincena, dia FROM partidas
+    if (origen) await t.correr(`INSERT INTO partidas (user_id, mes, tipo, ref_id, sobre, nombre, categoria_id, planeado, quincena, dia, empresa_id)
+      SELECT user_id, ?, tipo, ref_id, sobre, nombre, categoria_id, planeado, quincena, dia, empresa_id FROM partidas
       WHERE user_id = ? AND mes = ? AND tipo <> 'ahorro'
         AND NOT (tipo = 'ingreso' AND COALESCE(ref_id, 0) IN (SELECT id FROM ingresos WHERE user_id = ? AND cada_pago = 1 AND activo = 1))
         AND NOT (tipo = 'gasto' AND COALESCE(ref_id, 0) IN (SELECT id FROM gastos_fijos WHERE user_id = ? AND cada_pago = 1 AND activo = 1))`, [mes, uid, origen, uid, uid]);

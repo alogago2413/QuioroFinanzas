@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ChevronLeft, FileText, Pencil, Plus, Trash2 } from 'lucide-react';
 import { aCentimos } from '../../../shared/dinero.ts';
@@ -13,10 +13,18 @@ import { Borrar } from '../ui/borrar.tsx';
 import { CompartirPdf } from '../ui/compartir-pdf.tsx';
 import { Acciones, CampoMonto, Carga, Dinero, Encabezado, Formulario, Pestanas, Vacio, Ventana, type Valores } from '../ui/base.tsx';
 import { CampoFecha } from '../ui/fecha.tsx';
+import { EditorEmpresa, Empresas, type Empresa } from './empresas.tsx';
 
-export interface Salario { id: number; anio: number; mes: number; fecha_pago: string; bruto: number; de_ley: number; voluntarias: number; neto: number; primera: number; segunda: number; componentes: Componente[]; entrada: EntradaSalario | null; nota: string }
-interface DeudaRebajada { id: number; nombre: string; acreedor: string; cuota: number; cargo: number; saldo: number; tasa: number }
-interface Datos { deudas: DeudaRebajada[]; anio: number; rubros: Rubro[]; ajustes: AjustesPlanilla; en_plan: string[]; salarios: Salario[]; incentivos: ResultadoIncentivo[] }
+export interface Salario { id: number; anio: number; mes: number; fecha_pago: string; bruto: number; de_ley: number; voluntarias: number; neto: number; primera: number; segunda: number; componentes: Componente[]; entrada: EntradaSalario | null; nota: string; empresa_id: number }
+interface DeudaRebajada { id: number; nombre: string; acreedor: string; cuota: number; cargo: number; saldo: number; tasa: number; empresa_id: number | null }
+interface DeEmpresa extends Empresa { rubros: Rubro[]; ajustes: AjustesPlanilla; incentivos: ResultadoIncentivo[] }
+interface Respuesta { deudas: DeudaRebajada[]; anio: number; empresas: DeEmpresa[]; en_plan: string[]; salarios: Salario[] }
+/** Lo de una sola empresa. Una deuda sin empresa indicada se ofrece en todas, apagada si hay más de una. */
+interface Datos extends DeEmpresa { deudas: (DeudaRebajada & { dudosa: boolean })[]; salarios: Salario[]; varias: boolean }
+const deEmpresa = (r: Respuesta, e: DeEmpresa): Datos => {
+  const varias = r.empresas.filter((x) => x.activo).length > 1;
+  return { ...e, varias, deudas: r.deudas.filter((x) => x.empresa_id == null || x.empresa_id === e.id).map((x) => ({ ...x, dudosa: varias && x.empresa_id == null })), salarios: r.salarios.filter((s) => s.empresa_id === e.id) };
+};
 const mesIso = (s: { anio: number; mes: number }) => `${s.anio}-${String(s.mes).padStart(2, '0')}`;
 /** Lo que se propone rebajar: la cuota o, si ya falta menos, lo que queda con el interés del mes. */
 const rebajo = (d: DeudaRebajada) => Math.min(d.cuota, d.saldo + d.cargo + Math.round(d.saldo * d.tasa / 1200)) / 100;
@@ -24,19 +32,19 @@ const nombreDeuda = (d: DeudaRebajada) => (d.acreedor ? `${d.nombre}, ${d.acreed
 const C = ({ v }: { v: number }) => <Dinero v={aCentimos(v)} />;
 
 /** La colilla en PDF, dentro del sistema. */
-function VerPdf({ s }: { s: Salario }) {
+function VerPdf({ s, empresa }: { s: Salario; empresa: Empresa }) {
   const perfil = usar<Perfil>('/perfil').data;
   const nombre = usar<Estado>('/acceso/estado').data?.usuario?.nombre;
   const [ver, setVer] = useState(false);
   return <><button type="button" className="boton" disabled={!perfil || !nombre} onClick={() => setVer(true)}><FileText size={16} aria-hidden />Ver PDF</button>
-    {ver && perfil && nombre && <CompartirPdf titulo={`Colilla de ${nombreMes(mesIso(s))}`} cerrar={() => setVer(false)} preparar={async () => (await import('../pdf-colilla.ts')).pdfColilla(s, nombre, perfil)} />}</>;
+    {ver && perfil && nombre && <CompartirPdf titulo={`Colilla de ${nombreMes(mesIso(s))}`} cerrar={() => setVer(false)} preparar={async () => (await import('../pdf-colilla.ts')).pdfColilla(s, nombre, perfil, empresa)} />}</>;
 }
 
 /** La colilla completa, en su propia página. */
 function BorrarSalario({ s, cerrar, despues }: { s: Salario; cerrar: () => void; despues?: () => void }) {
   return <Borrar que="salario" ruta={`/salarios/${s.id}`} listo="Salario borrado" cerrar={cerrar} despues={despues}>Se borrará el salario de {nombreMes(mesIso(s))}. También dejará de contar para el aguinaldo{s.entrada?.deudas?.some((x) => x.activo) && ' y se quitarán los pagos de deudas que anotó'}.</Borrar>;
 }
-function Colilla({ s, editar }: { s: Salario; editar: () => void }) {
+function Colilla({ s, empresa, editar }: { s: Salario; empresa: Empresa; editar: () => void }) {
   const accion = usarAccion();
   const navegar = useNavigate();
   const [borrar, setBorrar] = useState(false);
@@ -46,7 +54,7 @@ function Colilla({ s, editar }: { s: Salario; editar: () => void }) {
   return (
     <>
       <Link to={`/salarios?anio=${s.anio}`} className="volver no-imprimir"><ChevronLeft size={16} aria-hidden />Salarios</Link>
-      <Encabezado titulo={`Salario de ${nombreMes(mesIso(s))}`} bajada={<>Pago del {fechaLarga(s.fecha_pago)}{s.nota && `. ${s.nota}`}</>}><div className="acciones no-imprimir"><button type="button" className="boton texto-peligro" onClick={() => setBorrar(true)}><Trash2 size={15} aria-hidden />Borrar</button><VerPdf s={s} /><button type="button" className="boton" onClick={editar}><Pencil size={16} aria-hidden />{s.entrada ? 'Editar' : 'Recalcular'}</button>
+      <Encabezado titulo={`Salario de ${nombreMes(mesIso(s))}`} bajada={<>{empresa.nombre}. Pago del {fechaLarga(s.fecha_pago)}{s.nota && `. ${s.nota}`}</>}><div className="acciones no-imprimir"><button type="button" className="boton texto-peligro" onClick={() => setBorrar(true)}><Trash2 size={15} aria-hidden />Borrar</button><VerPdf s={s} empresa={empresa} /><button type="button" className="boton" onClick={editar}><Pencil size={16} aria-hidden />{s.entrada ? 'Editar' : 'Recalcular'}</button>
         <button type="button" className="boton primario" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/salarios/${s.id}/al-plan`, listo: 'El salario está en el presupuesto' })}>Llevar al presupuesto</button></div></Encabezado>
       <div className="kpis">
         <div data-tono="heroe"><span className="rot">Neto</span><span className="valor"><Dinero v={s.neto} /></span><small>Lo que recibe</small></div>
@@ -61,7 +69,7 @@ function Colilla({ s, editar }: { s: Salario; editar: () => void }) {
   );
 }
 
-function EditorSalario({ d, s, cerrar }: { d: Datos; s?: Salario; cerrar: () => void }) {
+function EditorSalario({ d, s, cerrar, escoger }: { d: Datos; s?: Salario; cerrar: () => void; escoger?: ReactNode }) {
   const { forma } = usarPago();
   const accion = usarAccion();
   const base = d.rubros.find((r) => r.es_base);
@@ -76,7 +84,7 @@ function EditorSalario({ d, s, cerrar }: { d: Datos; s?: Salario; cerrar: () => 
       base: de?.base ?? s?.componentes[0]?.monto ?? base?.valor ?? 0, otros_ingresos: s?.entrada?.otros_ingresos ?? 0, otras_deducciones: s?.entrada?.otras_deducciones ?? 0, primera: s?.entrada?.primera ?? null,
       rubros: Object.fromEntries(d.rubros.filter((r) => r.activo).map((r) => { const x = de?.rubros[r.id]; return [r.id, { activo: x?.activo ?? true, valor: s?.entrada && x ? x.valor : r.valor, retroactivo: s?.entrada?.rubros[r.id]?.retroactivo ?? 0 }]; })),
       // Uno nuevo trae todas las deudas de planilla. Al editar, las que no estaban entran apagadas para no cobrarlas sin querer.
-      deudas: [...(s?.entrada?.deudas ?? []), ...d.deudas.filter((x) => x.saldo > 0 && !s?.entrada?.deudas?.some((y) => y.id === x.id)).map((x) => ({ id: x.id, nombre: nombreDeuda(x), activo: !s, valor: rebajo(x) }))],
+      deudas: [...(s?.entrada?.deudas ?? []), ...d.deudas.filter((x) => x.saldo > 0 && !s?.entrada?.deudas?.some((y) => y.id === x.id)).map((x) => ({ id: x.id, nombre: nombreDeuda(x), activo: !s && !x.dudosa, valor: rebajo(x) }))],
     };
   });
   const r = useMemo(() => calcularSalario(e, d.rubros, d.ajustes), [e, d]);
@@ -85,7 +93,7 @@ function EditorSalario({ d, s, cerrar }: { d: Datos; s?: Salario; cerrar: () => 
   const montoDe = (n: string) => r.componentes.find((c) => c.nombre === n)?.monto ?? 0;
   const guardar = () => {
     const [anio, m] = mes.split('-').map(Number);
-    accion.mutate({ ruta: s ? `/salarios/${s.id}` : '/salarios', metodo: s ? 'PUT' : 'POST', cuerpo: { anio, mes: m, fecha_pago: fecha, nota, entrada: { ...e, deudas: e.deudas!.map(({ id, activo, valor }) => ({ id, activo, valor })) } }, listo: 'Salario guardado' }, { onSuccess: cerrar });
+    accion.mutate({ ruta: s ? `/salarios/${s.id}` : '/salarios', metodo: s ? 'PUT' : 'POST', cuerpo: { empresa_id: d.id, anio, mes: m, fecha_pago: fecha, nota, entrada: { ...e, deudas: e.deudas!.map(({ id, activo, valor }) => ({ id, activo, valor })) } }, listo: 'Salario guardado' }, { onSuccess: cerrar });
   };
   const filas = (clase: Rubro['clase']) => lista.filter((x) => x.clase === clase).map((x) => {
     const v = e.rubros[x.id]!;
@@ -102,6 +110,7 @@ function EditorSalario({ d, s, cerrar }: { d: Datos; s?: Salario; cerrar: () => 
       <form onSubmit={(ev) => { ev.preventDefault(); guardar(); }}>
         <div className="cuerpo planilla">
           <div>
+            {escoger}
             <div className="campos">
               <div className="campo" data-media><label htmlFor="s-mes">Mes</label><CampoFecha id="s-mes" tipo="mes" required valor={mes} cambiar={(x) => setMes(x)} /></div>
               <div className="campo" data-media><label htmlFor="s-fecha">Fecha de pago</label><CampoFecha id="s-fecha" required valor={fecha} cambiar={(x) => setFecha(x)} /></div>
@@ -135,7 +144,7 @@ const MESES12 = Array.from({ length: 12 }, (_, i) => i + 1);
 function EditorIncentivo({ d, inc, cerrar }: { d: Datos; inc?: Incentivo; cerrar: () => void }) {
   const accion = usarAccion();
   const [x, setX] = useState<Incentivo>(inc ?? { id: `inc_${Date.now().toString(36)}`, nombre: '', activo: true, modo: 'promedio', meses: MESES12.map((mes) => ({ mes, anio: 0 })), incluye: [], rubros_deduccion: [], mes_pago: 12 });
-  const guardar = (incentivos: Incentivo[], listo: string) => accion.mutate({ ruta: '/salarios/ajustes', metodo: 'PUT', cuerpo: { ...d.ajustes, incentivos }, listo }, { onSuccess: cerrar });
+  const guardar = (incentivos: Incentivo[], listo: string) => accion.mutate({ ruta: `/salarios/ajustes/${d.id}`, metodo: 'PUT', cuerpo: { ...d.ajustes, incentivos }, listo }, { onSuccess: cerrar });
   const alternar = <T,>(l: T[], v: T) => (l.includes(v) ? l.filter((k) => k !== v) : [...l, v]);
   const conMes = (mes: number, anio: number) => x.meses.some((m) => m.mes === mes && m.anio === anio);
   return (
@@ -163,12 +172,12 @@ function Ajustes({ d }: { d: Datos }) {
   return (
     <div className="dos">
       <section className="panel"><div className="panel-alto"><h2>Rubros del salario</h2><button type="button" className="boton chico" onClick={() => setRubro('nuevo')}><Plus size={15} aria-hidden />Agregar</button></div>
-        {!d.rubros.some((r) => r.clase === 'deduccion') && <p className="suave">Todavía no tiene deducciones. <button type="button" className="enlace" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: '/salarios/rubros/sugeridos', listo: 'Deducciones agregadas' })}>Agregar las usuales de Costa Rica</button></p>}
+        {!d.rubros.some((r) => r.clase === 'deduccion') && <p className="suave">Todavía no tiene deducciones. <button type="button" className="enlace" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: '/salarios/rubros/sugeridos', cuerpo: { empresa_id: d.id }, listo: 'Deducciones agregadas' })}>Agregar las usuales de Costa Rica</button></p>}
         <ul className="lista">{d.rubros.map((r) => <li key={r.id} data-inactivo={!r.activo || undefined}><button type="button" className="crece sin-estilo" onClick={() => setRubro(r)}><b>{r.nombre}</b><small>{r.es_base ? 'Base' : r.clase === 'ingreso' ? 'Ingreso' : r.de_ley ? 'Deducción de ley' : 'Deducción voluntaria'}</small></button><b>{r.calculo === 'porcentaje' ? `${r.valor.toLocaleString('es-CR')} %` : <C v={r.valor} />}</b><Acciones nombre={r.nombre} editar={() => setRubro(r)} borrar={r.es_base ? undefined : () => setQuitar(r)} /></li>)}
           {d.deudas.map((x) => <li key={`d${x.id}`} data-inactivo={x.saldo <= 0 || undefined}><Link className="crece sin-estilo" to={`/deudas/${x.id}`}><b>{nombreDeuda(x)}</b><small>{x.saldo > 0 ? 'Préstamo rebajado del salario' : 'Préstamo ya cancelado'}</small></Link><b><C v={x.cuota / 100} /></b><span className="fila-acciones"><Link className="boton chico" to={`/deudas/${x.id}`}>Ver la deuda</Link></span></li>)}</ul>
         <p className="suave">Un préstamo que le rebajan se agrega en <Link to="/deudas">Deudas</Link>, escogiendo “Me la rebajan del salario”.</p></section>
       <section className="panel"><h2>Renta y adelanto</h2>
-        <form className="campos" onSubmit={(e) => { e.preventDefault(); accion.mutate({ ruta: '/salarios/ajustes', metodo: 'PUT', cuerpo: { ...general, tramos }, listo: 'Ajustes guardados' }); }}>
+        <form className="campos" onSubmit={(e) => { e.preventDefault(); accion.mutate({ ruta: `/salarios/ajustes/${d.id}`, metodo: 'PUT', cuerpo: { ...general, tramos }, listo: 'Ajustes guardados' }); }}>
           {forma === 'quincenal' && <div className="campo"><label htmlFor="a-ad">Adelanto de la I quincena (% del neto)</label><input id="a-ad" type="number" min={0} max={100} step="any" value={general.adelanto} onChange={(e) => setGeneral({ ...general, adelanto: Number(e.target.value) })} /></div>}
           <label className="interruptor"><input type="checkbox" checked={general.aplicar_renta} onChange={(e) => setGeneral({ ...general, aplicar_renta: e.target.checked })} /><span><b>Calcular impuesto sobre la renta</b></span></label>
           {general.aplicar_renta && <>
@@ -187,44 +196,63 @@ function Ajustes({ d }: { d: Datos }) {
           { n: 'nombre', e: 'Nombre', t: 'texto', max: 80 }, { n: 'clase', e: 'Clase', t: 'segmento', op: [['ingreso', 'Ingreso'], ['deduccion', 'Deducción']], si: (v) => !v.es_base }, { n: 'calculo', e: 'Cálculo', t: 'segmento', op: [['porcentaje', 'Porcentaje'], ['fijo', 'Monto fijo']], si: (v) => !v.es_base },
           { n: 'valor', e: 'Porcentaje del bruto', t: 'numero', max: 100, si: (v) => v.calculo === 'porcentaje' }, { n: 'monto', e: 'Monto', t: 'monto', opcional: true, si: (v) => v.calculo === 'fijo' }, { n: 'de_ley', e: 'Es deducción de ley', t: 'si', si: (v) => v.clase === 'deduccion' }, { n: 'activo', e: 'Activo', t: 'si', si: (v) => !v.es_base }, { n: 'orden', e: 'Orden en la colilla', t: 'numero', max: 9999, paso: 1 },
         ]}
-        guardar={(v) => accion.mutate({ ruta: rubro === 'nuevo' ? '/salarios/rubros' : `/salarios/rubros/${rubro.id}`, metodo: rubro === 'nuevo' ? 'POST' : 'PUT', listo: 'Rubro guardado', cuerpo: { nombre: v.nombre, clase: v.clase, calculo: v.calculo, valor: v.calculo === 'fijo' ? Number(v.monto) / 100 : v.valor, de_ley: Boolean(v.de_ley), orden: v.orden, activo: v.activo } }, { onSuccess: () => setRubro(null) })} /></Ventana>}
+        guardar={(v) => accion.mutate({ ruta: rubro === 'nuevo' ? '/salarios/rubros' : `/salarios/rubros/${rubro.id}`, metodo: rubro === 'nuevo' ? 'POST' : 'PUT', listo: 'Rubro guardado', cuerpo: { ...(rubro === 'nuevo' && { empresa_id: d.id }), nombre: v.nombre, clase: v.clase, calculo: v.calculo, valor: v.calculo === 'fijo' ? Number(v.monto) / 100 : v.valor, de_ley: Boolean(v.de_ley), orden: v.orden, activo: v.activo } }, { onSuccess: () => setRubro(null) })} /></Ventana>}
     </div>
   );
 }
 
 export default function Salarios() {
   const { vista: p, id } = useParams();
-  const vista = p === 'incentivos' || p === 'ajustes' ? p : 'salarios';
+  const vista = p === 'incentivos' || p === 'ajustes' || p === 'empresas' ? p : 'salarios';
   const navegar = useNavigate();
   const [q, setQ] = useSearchParams();
   const anio = q.get('anio') ?? hoy().slice(0, 4);
-  const { data: d, error } = usar<Datos>(`/salarios?anio=${anio}`);
+  const { data: r, error } = usar<Respuesta>(`/salarios?anio=${anio}`);
+  const [nueva, setNueva] = useState(false);
+  const [para, setPara] = useState<number | null>(null);
   const { forma } = usarPago();
   const [editar, setEditar] = useState<Salario | 'nuevo' | null>(null);
-  const [inc, setInc] = useState<Incentivo | 'nuevo' | null>(null);
+  const [inc, setInc] = useState<{ d: Datos; inc?: Incentivo } | null>(null);
   const [borrar, setBorrar] = useState<Salario | null>(null);
-  if (!d) return <Carga error={error} />;
-  const anios = [...new Set([hoy().slice(0, 4), ...d.salarios.map((s) => String(s.anio))])].sort().reverse();
-  const lista = d.salarios.filter((s) => String(s.anio) === anio);
-  const ver = p === 'ver' ? d.salarios.find((s) => String(s.id) === id) : undefined;
-  if (ver) return <><Colilla s={ver} editar={() => setEditar(ver)} />{editar && <EditorSalario d={d} s={ver} cerrar={() => setEditar(null)} />}</>;
+  if (!r) return <Carga error={error} />;
+  const varias = r.empresas.length > 1;
+  const elegida = r.empresas.find((e) => String(e.id) === q.get('empresa'));
+  const de = elegida ? [elegida] : r.empresas;
+  const una = elegida ?? r.empresas[0]; // los ajustes siempre son de una sola
+  const nombreDe = (id: number) => r.empresas.find((e) => e.id === id)!;
+  const anios = [...new Set([hoy().slice(0, 4), ...r.salarios.map((s) => String(s.anio))])].sort().reverse();
+  const delAnio = r.salarios.filter((s) => String(s.anio) === anio);
+  const lista = delAnio.filter((s) => !elegida || s.empresa_id === elegida.id);
+  const ver = p === 'ver' ? r.salarios.find((s) => String(s.id) === id) : undefined;
+  if (ver) return <><Colilla s={ver} empresa={nombreDe(ver.empresa_id)} editar={() => setEditar(ver)} />{editar && <EditorSalario d={deEmpresa(r, nombreDe(ver.empresa_id))} s={ver} cerrar={() => setEditar(null)} />}</>;
+  const poner = (x: Record<string, string>) => setQ({ anio, ...(elegida && { empresa: String(elegida.id) }), ...x });
+  const consulta = (e = elegida?.id) => `?anio=${anio}${e ? `&empresa=${e}` : ''}`;
+  // El salario nuevo es de la empresa escogida o, si no, de la primera donde trabaja; en la ventana se puede cambiar.
+  const activas = r.empresas.filter((e) => e.activo);
+  const patrono = r.empresas.find((e) => e.id === para) ?? elegida ?? activas[0] ?? una;
+  const nuevo = () => { setPara(null); if (una) setEditar('nuevo'); else setNueva(true); };
   return (
     <>
-      <Encabezado titulo="Salarios">{vista === 'incentivos' ? <button type="button" className="boton primario" onClick={() => setInc('nuevo')}><Plus size={18} aria-hidden />Nuevo incentivo</button> : <button type="button" className="boton primario" onClick={() => setEditar('nuevo')}><Plus size={18} aria-hidden />Nuevo salario</button>}</Encabezado>
-      <div className="barra-filtros"><Pestanas etiqueta="Sección" valor={vista} cambiar={(v) => navegar(`/salarios/${v}?anio=${anio}`)} opciones={[['salarios', 'Salarios'], ['incentivos', 'Aguinaldo y otros'], ['ajustes', 'Ajustes']]} />
-        {vista !== 'ajustes' && <select aria-label="Año" value={anio} onChange={(e) => setQ({ anio: e.target.value })}>{anios.map((a) => <option key={a}>{a}</option>)}</select>}</div>
-      {vista === 'salarios' && (lista.length === 0 ? <section className="panel"><Vacio titulo={`Sin salarios en ${anio}`} accion={<button type="button" className="boton primario" onClick={() => setEditar('nuevo')}>Registrar un salario</button>}>Caudal calcula las deducciones, la renta y las dos quincenas.</Vacio></section> : <>
+      <Encabezado titulo="Salarios">{vista === 'empresas' ? <button type="button" className="boton primario" onClick={() => setNueva(true)}><Plus size={18} aria-hidden />Agregar empresa</button> : una && (vista === 'incentivos' ? (!varias || elegida) && <button type="button" className="boton primario" onClick={() => setInc({ d: deEmpresa(r, una) })}><Plus size={18} aria-hidden />Nuevo incentivo</button> : <button type="button" className="boton primario" onClick={nuevo}><Plus size={18} aria-hidden />Nuevo salario</button>)}</Encabezado>
+      <div className="barra-filtros"><Pestanas etiqueta="Sección" valor={vista} cambiar={(v) => navegar(`/salarios/${v}${consulta()}`)} opciones={[['salarios', 'Salarios'], ['incentivos', 'Aguinaldo y otros'], ['empresas', 'Empresas'], ['ajustes', 'Ajustes']]} />
+        {varias && vista !== 'empresas' && <select aria-label="Empresa" value={vista === 'ajustes' ? una!.id : elegida?.id ?? ''} onChange={(e) => poner({ empresa: e.target.value })}>{vista !== 'ajustes' && <option value="">Todas las empresas</option>}{r.empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select>}
+        {vista !== 'ajustes' && <select aria-label="Año" value={anio} onChange={(e) => poner({ anio: e.target.value })}>{anios.map((a) => <option key={a}>{a}</option>)}</select>}</div>
+      {(vista === 'empresas' || !una) && <Empresas lista={r.empresas} neto={(e) => delAnio.filter((s) => s.empresa_id === e).reduce((t, s) => t + s.neto, 0)} abrir={(e) => navegar(`/salarios/salarios${consulta(e)}`)} />}
+      {una && vista === 'salarios' && (lista.length === 0 ? <section className="panel"><Vacio titulo={`Sin salarios en ${anio}`} accion={<button type="button" className="boton primario" onClick={nuevo}>Registrar un salario</button>}>Caudal calcula las deducciones, la renta y las dos quincenas.</Vacio></section> : <>
         <section className="panel tres cifras"><div><small>Bruto del año</small><Dinero v={lista.reduce((t, s) => t + s.bruto, 0)} /></div><div><small>Deducciones</small><Dinero v={lista.reduce((t, s) => t + s.de_ley + s.voluntarias, 0)} /></div><div><small>Neto recibido</small><Dinero v={lista.reduce((t, s) => t + s.neto, 0)} /></div></section>
-        <section className="panel"><ul className="lista">{lista.map((s) => <li key={s.id}><Link className="crece sin-estilo" to={`/salarios/ver/${s.id}?anio=${anio}`}><b>{nombreMes(mesIso(s), false)}</b><small>Bruto <Dinero v={s.bruto} />{d.en_plan.includes(mesIso(s)) && ', en el presupuesto'}</small></Link><span className="derecha"><Dinero v={s.neto} />{forma === 'quincenal' && <small><Dinero v={s.primera} /> + <Dinero v={s.segunda} /></small>}</span><Acciones nombre={`salario de ${nombreMes(mesIso(s))}`} editar={() => setEditar(s)} borrar={() => setBorrar(s)}><Link className="boton chico" to={`/salarios/ver/${s.id}?anio=${anio}`}>Ver colilla</Link></Acciones></li>)}</ul></section></>)}
-      {vista === 'incentivos' && <div className="rejilla">{d.incentivos.map((i) => (
-        <article key={i.id} className="panel" data-inactivo={!i.activo || undefined}><div className="panel-alto"><h2>{i.nombre}</h2><Acciones nombre={i.nombre} editar={() => setInc(d.ajustes.incentivos.find((x) => x.id === i.id)!)} /></div>
+        <section className="panel"><ul className="lista">{lista.map((s) => <li key={s.id}><Link className="crece sin-estilo" to={`/salarios/ver/${s.id}?anio=${anio}`}><b>{nombreMes(mesIso(s), false)}</b>{varias && !elegida && <small>{nombreDe(s.empresa_id).nombre}</small>}<small>Bruto <Dinero v={s.bruto} />{r.en_plan.includes(`${mesIso(s)}:${s.empresa_id}`) && ', en el presupuesto'}</small></Link><span className="derecha"><Dinero v={s.neto} />{forma === 'quincenal' && <small><Dinero v={s.primera} /> + <Dinero v={s.segunda} /></small>}</span><Acciones nombre={`salario de ${nombreMes(mesIso(s))}`} editar={() => setEditar(s)} borrar={() => setBorrar(s)}><Link className="boton chico" to={`/salarios/ver/${s.id}?anio=${anio}`}>Ver colilla</Link></Acciones></li>)}</ul></section></>)}
+      {una && vista === 'incentivos' && de.filter((e) => e.activo || elegida).map((e) => <section key={e.id} className="de-empresa">{varias && !elegida && <div className="panel-alto"><h2>{e.nombre}</h2><button type="button" className="boton chico" onClick={() => setInc({ d: deEmpresa(r, e) })}><Plus size={15} aria-hidden />Nuevo incentivo</button></div>}<div className="rejilla">{e.incentivos.map((i) => (
+        <article key={i.id} className="panel" data-inactivo={!i.activo || undefined}><div className="panel-alto"><h2>{i.nombre}</h2><Acciones nombre={i.nombre} editar={() => setInc({ d: deEmpresa(r, e), inc: e.ajustes.incentivos.find((x) => x.id === i.id)! })} /></div>
           <p className="cifra media"><C v={i.neto} /></p><p className="suave">{!i.activo ? 'Inactivo' : <>Lleva {i.meses_con_salario} de {i.meses_total} meses con salario{i.meses_con_salario < i.meses_total && '; subirá al registrar los que faltan'}.</>}</p>
           <details><summary>Cómo se calcula</summary><table><tbody>{i.detalle.map((m) => <tr key={`${m.anio}${m.mes}`}><td>{nombreMes(mesIso(m))}</td><td className="num">{m.bruto ? <C v={m.bruto} /> : 'Sin salario'}</td></tr>)}</tbody><tfoot><tr><td>Bruto</td><td className="num"><C v={i.bruto} /></td></tr>{i.deducciones > 0 && <tr><td>Deducciones</td><td className="num"><C v={-i.deducciones} /></td></tr>}</tfoot></table></details></article>
-      ))}</div>}
-      {vista === 'ajustes' && <Ajustes d={d} />}
+      ))}</div>{e.sector === 'privada' && <small className="suave">El salario escolar no se da en empresas privadas.</small>}</section>)}
+      {una && vista === 'ajustes' && <Ajustes key={una.id} d={deEmpresa(r, una)} />}
+      {nueva && <EditorEmpresa cerrar={() => setNueva(false)} />}
       {borrar && <BorrarSalario s={borrar} cerrar={() => setBorrar(null)} />}
-      {editar && <EditorSalario d={d} s={editar === 'nuevo' ? undefined : editar} cerrar={() => setEditar(null)} />}
-      {inc && <EditorIncentivo d={d} inc={inc === 'nuevo' ? undefined : inc} cerrar={() => setInc(null)} />}
+      {editar && editar !== 'nuevo' && <EditorSalario d={deEmpresa(r, nombreDe(editar.empresa_id))} s={editar} cerrar={() => setEditar(null)} />}
+      {editar === 'nuevo' && patrono && <EditorSalario key={patrono.id} d={deEmpresa(r, patrono)} cerrar={() => setEditar(null)}
+        escoger={varias && <div className="campo escoger-empresa"><label htmlFor="s-empresa">Empresa que le paga</label><select id="s-empresa" value={patrono.id} onChange={(e) => setPara(Number(e.target.value))}>{r.empresas.filter((e) => e.activo || e.id === patrono.id).map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>} />}
+      {inc && <EditorIncentivo d={inc.d} inc={inc.inc} cerrar={() => setInc(null)} />}
     </>
   );
 }

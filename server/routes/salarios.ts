@@ -3,50 +3,50 @@ import { z } from 'zod';
 import { aCentimos, aUnidades } from '../../shared/dinero.ts';
 import { hoy, nombreMes } from '../../shared/fechas.ts';
 import { pagosDeSalario } from '../../shared/periodos.ts';
-import { AJUSTES_INICIALES, calcularIncentivos, calcularSalario, type AjustesPlanilla, type EntradaSalario, type Rubro } from '../../shared/planilla.ts';
+import { calcularIncentivos, calcularSalario, type EntradaSalario } from '../../shared/planilla.ts';
 import * as f from '../campos.ts';
-import { actualizar, insertar, obtener } from '../crud.ts';
+import { actualizar, insertar, obtener, verificarRefs } from '../crud.ts';
 import { db, transaccion, type Consultas } from '../db.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import { pagoDe } from '../pago.ts';
 import type { Entorno } from '../seguridad.ts';
 import { pagarDesdeSalario } from './deudas.ts';
-import { sugerirDeducciones } from '../semillas.ts';
+import { ajustesDe, leerEmpresas, rubrosDe, sugerirDeducciones, type Empresa } from '../empresas.ts';
 
 export const salarios = new Hono<Entorno>();
-interface FilaSalario { id: number; anio: number; mes: number; fecha_pago: string; bruto: number; neto: number; primera: number; segunda: number; componentes: string; entrada: string | null }
-
-export async function leerAjustes(uid: number): Promise<AjustesPlanilla> {
-  const fila = await db.uno<{ valor: string }>("SELECT valor FROM ajustes_usuario WHERE user_id = ? AND clave = 'planilla'", [uid]);
-  return fila ? { ...AJUSTES_INICIALES, ...JSON.parse(fila.valor) as Partial<AjustesPlanilla> } : AJUSTES_INICIALES;
-}
-export async function leerRubros(uid: number): Promise<Rubro[]> {
-  const filas = await db.todos<Omit<Rubro, 'de_ley' | 'es_base' | 'activo'> & { de_ley: number; es_base: number; activo: number }>(
-    'SELECT * FROM rubros WHERE user_id = ? ORDER BY orden, id', [uid]);
-  return filas.map((r) => ({ ...r, de_ley: Boolean(r.de_ley), es_base: Boolean(r.es_base), activo: Boolean(r.activo) }));
-}
+const idEmpresa = z.number().int().positive();
+interface FilaSalario { id: number; anio: number; mes: number; fecha_pago: string; bruto: number; neto: number; primera: number; segunda: number; componentes: string; entrada: string | null; empresa_id: number | null }
 
 salarios.get('/', async (c) => {
   const uid = c.get('usuario').id;
   const anio = Number(c.req.query('anio')) || Number(hoy().slice(0, 4));
-  const [filas, rubros, ajustes, enPlan, deudas] = await Promise.all([
-    db.todos<FilaSalario>('SELECT * FROM salarios WHERE user_id = ? ORDER BY anio DESC, mes DESC, id DESC', [uid]), leerRubros(uid), leerAjustes(uid),
-    db.todos<{ nota: string }>("SELECT DISTINCT p.mes nota FROM partidas p WHERE p.user_id = ? AND p.tipo = 'ingreso' AND p.nombre LIKE 'Salario % (planilla)'", [uid]),
-    db.todos('SELECT id, nombre, acreedor, cuota, cargo, saldo, tasa FROM deudas WHERE user_id = ? AND en_planilla = 1 AND activo = 1 ORDER BY acreedor, id', [uid]),
+  const [filas, suyas, enPlan, deudas] = await Promise.all([
+    db.todos<FilaSalario>('SELECT * FROM salarios WHERE user_id = ? ORDER BY anio DESC, mes DESC, id DESC', [uid]), leerEmpresas(db, uid),
+    db.todos<{ mes: string; empresa_id: number }>("SELECT DISTINCT mes, empresa_id FROM partidas WHERE user_id = ? AND tipo = 'ingreso' AND empresa_id IS NOT NULL", [uid]),
+    db.todos('SELECT id, nombre, acreedor, cuota, cargo, saldo, tasa, empresa_id FROM deudas WHERE user_id = ? AND en_planilla = 1 AND activo = 1 ORDER BY acreedor, id', [uid]),
   ]);
-  const base = filas.map((s) => ({ anio: s.anio, mes: s.mes, bruto: aUnidades(s.bruto) }));
+  const empresas = await Promise.all(suyas.map(async (e) => {
+    const rubros = await rubrosDe(db, uid, e.id);
+    const ajustes = ajustesDe(e);
+    const base = filas.filter((s) => s.empresa_id === e.id).map((s) => ({ anio: s.anio, mes: s.mes, bruto: aUnidades(s.bruto) }));
+    return { ...e, rubros, ajustes, incentivos: calcularIncentivos(anio, base, rubros, ajustes.incentivos) };
+  }));
   return c.json({
-    anio, rubros, ajustes, deudas, en_plan: enPlan.map((p) => p.nota),
+    anio, empresas, deudas, en_plan: enPlan.map((p) => `${p.mes}:${p.empresa_id}`),
     salarios: filas.map((s) => ({ ...s, componentes: JSON.parse(s.componentes) as unknown, entrada: s.entrada ? JSON.parse(s.entrada) as unknown : null })),
-    incentivos: calcularIncentivos(anio, base, rubros, ajustes.incentivos),
   });
 });
 
-/** Deducciones obreras usuales de Costa Rica, solo si la persona las pide. */
-salarios.post('/rubros/sugeridos', async (c) => c.json({ cantidad: await transaccion((t) => sugerirDeducciones(t, c.get('usuario').id)) }, 201));
+/** Los rebajos de ley que le falten a la empresa, solo si la persona los pide. */
+salarios.post('/rubros/sugeridos', async (c) => {
+  const uid = c.get('usuario').id;
+  const { empresa_id } = await leerCuerpo(c, z.object({ empresa_id: idEmpresa }));
+  return c.json({ cantidad: await transaccion(async (t) => sugerirDeducciones(t, uid, await obtener<Empresa>(t, 'empresas', uid, empresa_id))) }, 201);
+});
 
 const decimal = z.number().min(-1e12).max(1e12);
 const esquema = z.object({
+  empresa_id: idEmpresa,
   anio: z.number().int().min(2000).max(2100), mes: z.number().int().min(1).max(12), fecha_pago: f.fecha, nota: f.opcional(),
   entrada: z.object({
     base: z.number().min(0).max(1e12), otros_ingresos: decimal, otras_deducciones: decimal, primera: decimal.nullable(),
@@ -57,6 +57,8 @@ const esquema = z.object({
 const nombreDeduccion = (d: { nombre: string; acreedor: string }) => (d.acreedor ? `${d.nombre}, ${d.acreedor}` : d.nombre);
 /** El servidor siempre recalcula: no confía en los totales que muestra el navegador. */
 async function preparar(q: Consultas, uid: number, d: z.output<typeof esquema>, previa: EntradaSalario | null) {
+  const empresa = await q.uno<Empresa>('SELECT * FROM empresas WHERE id = ? AND user_id = ?', [d.empresa_id, uid]);
+  if (!empresa) throw new ErrorApi(422, 'Escoja la empresa que le paga.');
   const suyas = await q.todos<{ id: number; nombre: string; acreedor: string; moneda: string }>('SELECT id, nombre, acreedor, moneda FROM deudas WHERE user_id = ?', [uid]);
   const deudas = new Map(d.entrada.deudas.map((x) => {
     const deuda = suyas.find((y) => y.id === x.id && y.moneda === 'CRC');
@@ -66,11 +68,11 @@ async function preparar(q: Consultas, uid: number, d: z.output<typeof esquema>, 
     return [x.id, { ...x, nombre, valor: aUnidades(aCentimos(x.valor)) }];
   }));
   const entrada: EntradaSalario = { ...d.entrada, deudas: [...deudas.values()] };
-  const r = calcularSalario(entrada, await leerRubros(uid), await leerAjustes(uid));
+  const r = calcularSalario(entrada, await rubrosDe(q, uid, empresa.id), ajustesDe(empresa));
   const neto = aCentimos(r.neto);
   const primera = aCentimos(r.primera);
   const fila = {
-    anio: d.anio, mes: d.mes, fecha_pago: d.fecha_pago, nota: d.nota, bruto: aCentimos(r.bruto), de_ley: aCentimos(r.de_ley),
+    empresa_id: empresa.id, anio: d.anio, mes: d.mes, fecha_pago: d.fecha_pago, nota: d.nota, bruto: aCentimos(r.bruto), de_ley: aCentimos(r.de_ley),
     voluntarias: aCentimos(r.voluntarias), renta: aCentimos(r.renta), neto, primera, segunda: neto - primera,
     componentes: JSON.stringify(r.componentes), entrada: JSON.stringify(entrada),
   };
@@ -115,15 +117,22 @@ salarios.post('/:id/al-plan', async (c) => {
     const m = await t.uno<{ cerrado: number }>('SELECT cerrado FROM meses WHERE user_id = ? AND mes = ?', [uid, mes]);
     if (!m) throw new ErrorApi(409, 'Primero cree el plan de ese mes.');
     if (m.cerrado) throw new ErrorApi(409, 'El presupuesto de ese mes está cerrado.');
-    const pagos = pagosDeSalario(s, mes, await pagoDe(t, uid)).map((p) => ({ ...p, nombre: ['Salario', p.nombre, '(planilla)'].filter(Boolean).join(' ') }));
+    // Con varios trabajos la línea dice de cuál es; el nombre corto también cuenta, por si se creó cuando tenía uno solo.
+    const empresas = await leerEmpresas(t, uid);
+    const empresa = empresas.length > 1 ? empresas.find((e) => e.id === s.empresa_id)?.nombre : undefined;
+    const pagos = pagosDeSalario(s, mes, await pagoDe(t, uid)).map((p) => {
+      const nombre = (...x: (string | undefined)[]) => ['Salario', p.nombre, ...x, '(planilla)'].filter(Boolean).join(' ');
+      return { ...p, corto: nombre(), nombre: nombre(empresa && `de ${empresa}`) };
+    });
     // Si cambió cómo le pagan, las líneas de antes que no se han recibido se quitan para no contar el salario dos veces.
-    await t.correr(`DELETE FROM partidas WHERE user_id = ? AND mes = ? AND tipo = 'ingreso' AND ref_id IS NULL AND hecho = 0 AND nombre LIKE 'Salario%(planilla)' AND nombre NOT IN (${pagos.map(() => '?').join(', ')})
-      AND NOT EXISTS (SELECT 1 FROM movimientos m WHERE m.partida_id = partidas.id AND m.user_id = partidas.user_id)`, [uid, mes, ...pagos.map((p) => p.nombre)]);
-    for (const { nombre, monto: planeado, dia } of pagos) {
-      const previa = await t.uno<{ id: number }>("SELECT id FROM partidas WHERE user_id = ? AND mes = ? AND tipo = 'ingreso' AND nombre = ?", [uid, mes, nombre]);
+    const nombres = pagos.flatMap((p) => [p.corto, p.nombre]);
+    await t.correr(`DELETE FROM partidas WHERE user_id = ? AND mes = ? AND tipo = 'ingreso' AND empresa_id = ? AND hecho = 0 AND nombre NOT IN (${nombres.map(() => '?').join(', ')})
+      AND NOT EXISTS (SELECT 1 FROM movimientos m WHERE m.partida_id = partidas.id AND m.user_id = partidas.user_id)`, [uid, mes, s.empresa_id, ...nombres]);
+    for (const { nombre, corto, monto: planeado, dia } of pagos) {
       if (planeado <= 0) continue;
-      if (previa) await actualizar(t, 'partidas', uid, previa.id, { planeado });
-      else await insertar(t, 'partidas', uid, { mes, tipo: 'ingreso', nombre, planeado, quincena: dia <= 15 ? 1 : 2, dia });
+      const previa = await t.uno<{ id: number }>("SELECT id FROM partidas WHERE user_id = ? AND mes = ? AND tipo = 'ingreso' AND empresa_id = ? AND nombre IN (?, ?)", [uid, mes, s.empresa_id, nombre, corto]);
+      if (previa) await actualizar(t, 'partidas', uid, previa.id, { nombre, planeado });
+      else await insertar(t, 'partidas', uid, { mes, tipo: 'ingreso', nombre, planeado, quincena: dia <= 15 ? 1 : 2, dia, empresa_id: s.empresa_id });
     }
   });
   return c.json({ mes });
@@ -133,7 +142,12 @@ const esquemaRubro = z.object({
   nombre: f.texto(80), clase: z.enum(['ingreso', 'deduccion']), calculo: z.enum(['porcentaje', 'fijo']), valor: z.number().min(0).max(1e12),
   de_ley: f.si, orden: z.number().int().min(0).max(9999), activo: f.si,
 }).refine((d) => d.calculo !== 'porcentaje' || d.valor <= 100, { path: ['valor'], message: 'el porcentaje no puede pasar de 100' });
-salarios.post('/rubros', async (c) => c.json({ id: await insertar(db, 'rubros', c.get('usuario').id, await leerCuerpo(c, esquemaRubro)) }, 201));
+salarios.post('/rubros', async (c) => {
+  const uid = c.get('usuario').id;
+  const { empresa_id, ...d } = await leerCuerpo(c, z.object({ empresa_id: idEmpresa }).and(esquemaRubro));
+  await verificarRefs(db, uid, [['empresas', empresa_id]]);
+  return c.json({ id: await insertar(db, 'rubros', uid, { ...d, empresa_id }) }, 201);
+});
 salarios.put('/rubros/:id', async (c) => { await actualizar(db, 'rubros', c.get('usuario').id, idDe(c), await leerCuerpo(c, esquemaRubro)); return c.json({ ok: true }); });
 salarios.delete('/rubros/:id', async (c) => {
   const uid = c.get('usuario').id;
@@ -152,10 +166,10 @@ const esquemaAjustes = z.object({
     incluye: z.array(z.string()).max(10), rubros_deduccion: z.array(z.number().int()).max(50), mes_pago: z.number().int().min(1).max(12),
   })).max(10),
 });
-salarios.put('/ajustes', async (c) => {
+salarios.put('/ajustes/:id', async (c) => {
   const uid = c.get('usuario').id;
   const d = await leerCuerpo(c, esquemaAjustes);
   try { calcularIncentivos(2026, [], [], d.incentivos); } catch (e) { throw new ErrorApi(422, (e as Error).message); }
-  await db.correr("INSERT INTO ajustes_usuario (user_id, clave, valor) VALUES (?, 'planilla', ?) ON CONFLICT(user_id, clave) DO UPDATE SET valor = excluded.valor", [uid, JSON.stringify(d)]);
+  await actualizar(db, 'empresas', uid, idDe(c), { ajustes: JSON.stringify(d) });
   return c.json({ ok: true });
 });

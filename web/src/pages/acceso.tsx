@@ -44,7 +44,7 @@ export function Acceso({ estado }: { estado: Estado }) {
     <main className="acceso">
       <section className="acceso-arte" aria-hidden>
         <Logo />
-        <p>Vea cuánto le queda antes de que termine el mes.</p>
+        <p>Sus finanzas claras, en un solo lugar.</p>
         <svg viewBox="0 0 600 200" preserveAspectRatio="none"><path className="guia" d="M0 200H600M0 130H600M0 60H600" /><path d="M0 90L40 150H120L160 128H240L280 160H300L320 40H380L420 78" /><path className="prevista" d="M420 78L480 92H540L570 24L600 38" /></svg>
       </section>
       <section className="acceso-forma">

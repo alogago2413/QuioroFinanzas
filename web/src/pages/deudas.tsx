@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Landmark, Pencil, Plus, Trash2 } from 'lucid
 import { fechaCorta, fechaEnMes, fechaLarga, hoy, mesDe, nombreMes, sumarMeses } from '../../../shared/fechas.ts';
 import { interesDeCuota, proyectar } from '../../../shared/deudas.ts';
 import { usar, usarAccion } from '../api.ts';
+import type { Empresa } from './empresas.tsx';
 import { usarMoneda } from '../cobro.ts';
 import { PagarMasRapido } from './deudas-plan.tsx';
 import type { Deuda, Tasa } from '../tipos.ts';
@@ -58,6 +59,7 @@ export default function Deudas() {
   const [saldo, setSaldo] = useState<Deuda | null>(null);
   const navegar = useNavigate();
   const [borrar, setBorrar] = useState<Deuda | null>(null);
+  const empresas = (usar<Empresa[]>('/empresas').data ?? []).filter((e) => e.activo);
   if (!data) return <Carga error={error} />;
   const ver = data.find((d) => String(d.id) === id);
   const faltan = ver ? mesesRestantes(ver) : null;
@@ -85,7 +87,7 @@ export default function Deudas() {
         {ver.saldo > 0 && <section className="panel"><h2>Cómo la paga</h2>
           {ver.moneda !== 'CRC' ? <p className="suave">Los presupuestos y la planilla se llevan en colones, así que esta deuda se lleva por aparte. Puede agregarla como gasto fijo.</p>
             : <><Pestanas etiqueta="Cómo la paga" valor={formaDe(ver)} cambiar={(f) => cambiarForma(ver, f)} opciones={FORMAS} />
-              <p className="suave">{!ver.cuota && formaDe(ver) !== 'aparte' ? 'Falta poner la cuota mensual.' : { aparte: 'Usted anota aquí cada pago. La cuota no entra en ningún presupuesto.', presupuesto: <>La cuota de <Dinero v={ver.cuota} /> entra en cada presupuesto que cree.</>, planilla: <>Los <Dinero v={ver.cuota} /> salen como deducción en cada <Link to="/salarios">salario</Link> que registre, y con él se anota el pago solo.</> }[formaDe(ver)]}</p></>}
+              <p className="suave">{!ver.cuota && formaDe(ver) !== 'aparte' ? 'Falta poner la cuota mensual.' : { aparte: 'Usted anota aquí cada pago. La cuota no entra en ningún presupuesto.', presupuesto: <>La cuota de <Dinero v={ver.cuota} /> entra en cada presupuesto que cree.</>, planilla: <>Los <Dinero v={ver.cuota} /> salen como deducción en cada <Link to="/salarios">salario</Link> que registre, y con él se anota el pago solo.{empresas.length > 1 && (ver.empresa_id ? ` La rebaja ${empresas.find((e) => e.id === ver.empresa_id)?.nombre ?? 'una empresa anterior'}.` : ' Edítela para decir cuál empresa se la rebaja.')}</> }[formaDe(ver)]}</p></>}
         </section>}
         {ver.saldo > 0 && ver.cuota > 0 && !ver.tasa_sabida && <section className="panel"><h2>Su cuota</h2><p className="suave">Con el saldo de hoy le {faltan === 1 ? 'falta 1 cuota' : `faltan unas ${faltan} cuotas`}, sin contar intereses. Cada vez que pague, anote en cuánto quedó la deuda para que el dato sea exacto.</p></section>}
         {ver.saldo > 0 && ver.cuota > 0 && Boolean(ver.tasa_sabida) && <section className="panel"><h2>Su cuota</h2>
@@ -138,16 +140,17 @@ export default function Deudas() {
       {editar && (
         <Ventana titulo={editar === 'nueva' ? 'Nueva deuda' : 'Editar deuda'} cerrar={() => setEditar(null)}>
           <Formulario boton="Guardar" cerrar={() => setEditar(null)} ocupado={accion.isPending}
-            inicial={editar === 'nueva' ? { nombre: '', acreedor: deLugar[0]?.acreedor ?? '', moneda: principal, monto_inicial: 0, saldo: 0, tasa_sabida: false, tasa: 0, calculo: 'mes', cuota: 0, cargo: 0, dia: 1, inicio: hoy(), forma: 'aparte', activo: true, nota: '' } : { ...editar, calculo: editar.por_dias ? 'dias' : 'mes', tasa_sabida: Boolean(editar.tasa_sabida), forma: formaDe(editar), activo: Boolean(editar.activo) }}
+            inicial={editar === 'nueva' ? { nombre: '', acreedor: deLugar[0]?.acreedor ?? '', moneda: principal, monto_inicial: 0, saldo: 0, tasa_sabida: false, tasa: 0, calculo: 'mes', cuota: 0, cargo: 0, dia: 1, inicio: hoy(), forma: 'aparte', empresa: '', activo: true, nota: '' } : { ...editar, calculo: editar.por_dias ? 'dias' : 'mes', tasa_sabida: Boolean(editar.tasa_sabida), forma: formaDe(editar), empresa: editar.empresa_id ? String(editar.empresa_id) : '', activo: Boolean(editar.activo) }}
             campos={[
               { n: 'acreedor', e: 'A quién le debe', t: 'texto', opcional: true, max: 80, sugerencias: lugares, ayuda: 'Banco, tienda o persona. Las deudas del mismo lugar se ven juntas.' }, { n: 'nombre', e: 'Qué debe', t: 'texto', media: true, ayuda: 'Por ejemplo, Préstamo personal.' }, { n: 'moneda', e: 'Moneda', t: 'lista', media: true, op: opcionesMoneda(tasas.data, principal) },
               { n: 'inicio', e: 'Cuándo la hizo', t: 'fecha', media: true }, { n: 'monto_inicial', e: 'Monto inicial', t: 'monto', media: true, opcional: true, ayuda: 'Si no lo recuerda, déjelo vacío.' },
               { n: 'saldo', e: 'Cuánto debe ahora', t: 'monto', media: true, opcional: editar !== 'nueva' }, { n: 'cuota', e: 'Cuota mensual', t: 'monto', media: true, opcional: true, ayuda: 'Todo lo que paga o le rebajan, con pólizas.' }, { n: 'cargo', e: 'De eso, póliza', t: 'monto', media: true, opcional: true, ayuda: 'La parte que no baja la deuda.' }, { n: 'dia', e: 'Día de pago', t: 'dia', media: true },
               { n: 'tasa_sabida', e: 'Sé la tasa de interés', t: 'si', ayuda: 'Si no la sabe, déjelo apagado y vaya anotando el saldo con cada pago.' }, { n: 'tasa', e: 'Interés anual (%)', t: 'numero', media: true, max: 200, si: (v) => Boolean(v.tasa_sabida) }, { n: 'calculo', e: 'Cómo le cobran el interés', t: 'lista', media: true, op: [['mes', 'Igual todos los meses'], ['dias', 'Por los días de cada mes']], si: (v) => Boolean(v.tasa_sabida), ayuda: (v) => v.calculo === 'dias' ? 'Sobre 365 días. Así lo hace la Junta de la UCR.' : 'La tasa anual entre 12. Si no está seguro, déjelo así.' },
               { n: 'forma', e: 'Cómo la paga', t: 'lista', op: [['aparte', 'Por aparte: yo anoto cada pago'], ['presupuesto', 'Agregar la cuota al presupuesto de cada mes'], ['planilla', 'Me la rebajan del salario']], si: (v) => v.moneda === 'CRC', ayuda: (v) => v.forma === 'planilla' ? 'Sale como deducción en cada salario nuevo y el pago se anota solo. Se quita de los presupuestos abiertos si no la ha pagado ahí.' : undefined },
+              { n: 'empresa', e: 'Quién se la rebaja', t: 'lista', op: [['', 'Sin indicar'], ...empresas.map((e): [string, string] => [String(e.id), e.nombre])], si: (v) => v.moneda === 'CRC' && v.forma === 'planilla' && empresas.length > 1, opcional: true },
               { n: 'activo', e: 'Activa', t: 'si', si: () => editar !== 'nueva' }, { n: 'nota', e: 'Nota', t: 'nota', opcional: true },
             ]}
-            guardar={(v) => { const cuerpo = Object.fromEntries(['nombre', 'acreedor', 'moneda', 'monto_inicial', 'saldo', 'tasa_sabida', 'tasa', 'cuota', 'cargo', 'dia', 'inicio', 'activo', 'nota'].map((k) => [k, v[k]])); accion.mutate({ ruta: editar === 'nueva' ? '/deudas' : `/deudas/${editar.id}`, metodo: editar === 'nueva' ? 'POST' : 'PUT', cuerpo: { ...cuerpo, por_dias: v.calculo === 'dias', en_presupuesto: v.moneda === 'CRC' && v.forma === 'presupuesto', en_planilla: v.moneda === 'CRC' && v.forma === 'planilla', tasa: Number(v.tasa) || 0 }, listo: 'Deuda guardada' }, { onSuccess: () => setEditar(null) }); }} />
+            guardar={(v) => { const cuerpo = Object.fromEntries(['nombre', 'acreedor', 'moneda', 'monto_inicial', 'saldo', 'tasa_sabida', 'tasa', 'cuota', 'cargo', 'dia', 'inicio', 'activo', 'nota'].map((k) => [k, v[k]])); accion.mutate({ ruta: editar === 'nueva' ? '/deudas' : `/deudas/${editar.id}`, metodo: editar === 'nueva' ? 'POST' : 'PUT', cuerpo: { ...cuerpo, por_dias: v.calculo === 'dias', en_presupuesto: v.moneda === 'CRC' && v.forma === 'presupuesto', en_planilla: v.moneda === 'CRC' && v.forma === 'planilla', empresa_id: Number(v.empresa) || null, tasa: Number(v.tasa) || 0 }, listo: 'Deuda guardada' }, { onSuccess: () => setEditar(null) }); }} />
         </Ventana>
       )}
       {pagar && (

@@ -11,18 +11,11 @@ const CATEGORIAS: [string, string, number][] = [
 export async function sembrarUsuario(q: Consultas, uid: number): Promise<void> {
   if (await q.uno('SELECT 1 x FROM cuentas WHERE user_id = ? LIMIT 1', [uid])) return;
   await insertar(q, 'cuentas', uid, { nombre: 'Efectivo', tipo: 'efectivo', color: 3 });
-  await insertar(q, 'rubros', uid, { nombre: 'Salario base', clase: 'ingreso', calculo: 'fijo', valor: 0, es_base: 1, orden: 1 });
 }
 /** Punto de partida opcional: solo se agrega si la persona lo pide, y no repite lo que ya tiene. */
 export async function sugerirCategorias(q: Consultas, uid: number): Promise<number> {
   const tiene = new Set((await q.todos<{ nombre: string }>('SELECT nombre FROM categorias WHERE user_id = ?', [uid])).map((c) => c.nombre.toLowerCase()));
   const faltan = CATEGORIAS.filter(([nombre]) => !tiene.has(nombre.toLowerCase()));
   for (const [nombre, icono, color] of faltan) await insertar(q, 'categorias', uid, { nombre, icono, color });
-  return faltan.length;
-}
-export async function sugerirDeducciones(q: Consultas, uid: number): Promise<number> {
-  const tiene = new Set((await q.todos<{ nombre: string }>('SELECT nombre FROM rubros WHERE user_id = ?', [uid])).map((r) => r.nombre));
-  const faltan = ([['CCSS Enfermedad y Maternidad', 5.5, 10], ['CCSS Invalidez, Vejez y Muerte', 4.33, 20], ['Banco Popular', 1, 30]] as const).filter(([nombre]) => !tiene.has(nombre));
-  for (const [nombre, valor, orden] of faltan) await insertar(q, 'rubros', uid, { nombre, clase: 'deduccion', calculo: 'porcentaje', valor, de_ley: 1, orden });
   return faltan.length;
 }

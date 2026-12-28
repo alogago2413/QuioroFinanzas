@@ -2,8 +2,9 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { interesDeCuota } from '../../shared/deudas.ts';
 import * as f from '../campos.ts';
-import { actualizar, insertar, obtener } from '../crud.ts';
+import { actualizar, insertar, obtener, verificarRefs } from '../crud.ts';
 import { db, transaccion, type Consultas } from '../db.ts';
+import { leerEmpresas } from '../empresas.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import type { Entorno } from '../seguridad.ts';
 
@@ -24,9 +25,8 @@ export async function pagarDeuda(q: Consultas, uid: number, deudaId: number, d: 
   await q.correr('UPDATE deudas SET saldo = saldo - ? WHERE id = ? AND user_id = ?', [capital, deudaId, uid]);
 }
 export async function quitarPagosDeMovimientos(q: Consultas, uid: number, movimientos: number[]): Promise<void> {
-  for (const id of movimientos) {
-    for (const p of await q.todos<Pago>('SELECT * FROM deuda_pagos WHERE movimiento_id = ? AND user_id = ?', [id, uid])) await quitarPago(q, uid, p);
-  }
+  if (!movimientos.length) return;
+  for (const p of await q.todos<Pago>(`SELECT * FROM deuda_pagos WHERE user_id = ? AND movimiento_id IN (${movimientos.map(() => '?').join(', ')}) ORDER BY id DESC`, [uid, ...movimientos])) await quitarPago(q, uid, p);
 }
 /**
  * Los pagos que salen de un salario quedan igual a sus deducciones: se agregan los nuevos, se quitan los que ya no van
@@ -50,11 +50,19 @@ async function quitarPago(q: Consultas, uid: number, p: Pago): Promise<void> {
   await q.correr('DELETE FROM deuda_pagos WHERE id = ? AND user_id = ?', [p.id, uid]);
 }
 
+/** Quién la rebaja del salario. Con un solo trabajo no hace falta preguntarlo. */
+async function empresaQueRebaja(q: Consultas, uid: number, d: { en_planilla: number; empresa_id: number | null }): Promise<number | null> {
+  if (!d.en_planilla) return null;
+  await verificarRefs(q, uid, [['empresas', d.empresa_id]]);
+  if (d.empresa_id) return d.empresa_id;
+  const suyas = (await leerEmpresas(q, uid)).filter((e) => e.activo);
+  return suyas.length === 1 ? suyas[0]!.id : null;
+}
 export const deudas = new Hono<Entorno>();
 const esquema = z.object({
   nombre: f.texto(), acreedor: f.opcional(80), moneda: f.moneda, monto_inicial: f.monto.default(0), saldo: f.monto, tasa: z.number().min(0).max(200).default(0), tasa_sabida: z.boolean().default(true).transform(Number),
-  cuota: f.monto, cargo: f.monto.default(0), dia: f.dia, inicio: f.fecha, en_presupuesto: f.si, en_planilla: f.si.default(0), por_dias: f.si.default(0), activo: f.si, nota: f.opcional(),
-}).transform((d) => ({ ...d, monto_inicial: d.monto_inicial || d.saldo, tasa: d.tasa_sabida ? d.tasa : 0, en_presupuesto: d.en_planilla ? 0 : d.en_presupuesto })) // sin monto original se parte del saldo
+  cuota: f.monto, cargo: f.monto.default(0), dia: f.dia, inicio: f.fecha, en_presupuesto: f.si, en_planilla: f.si.default(0), por_dias: f.si.default(0), activo: f.si, nota: f.opcional(), empresa_id: f.ref,
+}).transform((d) => ({ ...d, empresa_id: d.en_planilla ? d.empresa_id : null, monto_inicial: d.monto_inicial || d.saldo, tasa: d.tasa_sabida ? d.tasa : 0, en_presupuesto: d.en_planilla ? 0 : d.en_presupuesto })) // sin monto original se parte del saldo
   .refine((d) => !d.en_planilla || d.moneda === 'CRC', { path: ['moneda'], error: 'debe ser colones para rebajarla de la planilla' })
   .refine((d) => !d.cargo || d.cargo < d.cuota, { path: ['cargo'], error: 'debe ser menor que la cuota' })
   .refine((d) => d.monto_inicial > 0, { path: ['saldo'], error: 'debe ser mayor que cero' });
@@ -65,12 +73,16 @@ deudas.get('/', async (c) => {
   return c.json((await db.todos<Deuda>('SELECT * FROM deudas WHERE user_id = ? ORDER BY activo DESC, saldo DESC', [uid]))
     .map((d) => ({ ...d, pagos: pagos.filter((p) => p.deuda_id === d.id) })));
 });
-deudas.post('/', async (c) => c.json({ id: await insertar(db, 'deudas', c.get('usuario').id, await leerCuerpo(c, esquema)) }, 201));
+deudas.post('/', async (c) => {
+  const uid = c.get('usuario').id;
+  const d = await leerCuerpo(c, esquema);
+  return c.json({ id: await insertar(db, 'deudas', uid, { ...d, empresa_id: await empresaQueRebaja(db, uid, d) }) }, 201);
+});
 deudas.put('/:id', async (c) => {
   const uid = c.get('usuario').id;
   const d = await leerCuerpo(c, esquema);
   await transaccion(async (t) => {
-    await actualizar(t, 'deudas', uid, idDe(c), d);
+    await actualizar(t, 'deudas', uid, idDe(c), { ...d, empresa_id: await empresaQueRebaja(t, uid, d) });
     if (d.en_planilla) await quitarDelPresupuesto(t, uid, idDe(c));
   });
   return c.json({ ok: true });
@@ -82,7 +94,7 @@ deudas.patch('/:id', async (c) => {
   await transaccion(async (t) => {
     if ('saldo' in d || 'extra' in d) return actualizar(t, 'deudas', uid, idDe(c), d);
     if (d.forma === 'planilla' && (await obtener<Deuda>(t, 'deudas', uid, idDe(c))).moneda !== 'CRC') throw new ErrorApi(422, 'Solo una deuda en colones se puede rebajar de la planilla.');
-    await actualizar(t, 'deudas', uid, idDe(c), { en_presupuesto: Number(d.forma === 'presupuesto'), en_planilla: Number(d.forma === 'planilla') });
+    await actualizar(t, 'deudas', uid, idDe(c), { en_presupuesto: Number(d.forma === 'presupuesto'), en_planilla: Number(d.forma === 'planilla'), empresa_id: await empresaQueRebaja(t, uid, { en_planilla: Number(d.forma === 'planilla'), empresa_id: null }) });
     if (d.forma === 'planilla') await quitarDelPresupuesto(t, uid, idDe(c));
   });
   return c.json({ ok: true });

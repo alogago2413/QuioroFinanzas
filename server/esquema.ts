@@ -248,11 +248,31 @@ export const MIGRACIONES: string[][] = [[
     resultado TEXT NOT NULL, ip TEXT NOT NULL, lugar TEXT NOT NULL DEFAULT '', equipo TEXT NOT NULL DEFAULT '')`,
   'CREATE INDEX ix_accesos_fecha ON accesos(fecha)',
   'CREATE INDEX ix_accesos_user ON accesos(user_id)',
+], [
+  // Una persona puede trabajar en varias empresas. Cada una tiene sus rubros, sus ajustes de planilla y sus salarios.
+  `CREATE TABLE empresas (id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, nombre TEXT NOT NULL, sector TEXT NOT NULL CHECK (sector IN ('publica','privada')),
+    pension TEXT NOT NULL CHECK (pension IN ('jupema','ccss')), puesto TEXT NOT NULL DEFAULT '', activo INTEGER NOT NULL DEFAULT 1, ajustes TEXT NOT NULL DEFAULT '')`,
+  'CREATE INDEX ix_empresas ON empresas(user_id)',
+  ...['rubros', 'salarios', 'deudas', 'partidas'].map((t) => `ALTER TABLE ${t} ADD COLUMN empresa_id INTEGER REFERENCES empresas(id)`),
+  // Lo que ya existía pasa a una primera empresa: el trabajo que la persona había indicado en su perfil.
+  `INSERT INTO empresas (user_id, nombre, sector, pension, ajustes)
+    SELECT u.id, COALESCE(NULLIF(TRIM(json_extract((SELECT valor FROM ajustes_usuario a WHERE a.user_id = u.id AND a.clave = 'prestamista'), '$.trabajo')), ''), 'Mi trabajo'), 'privada',
+      CASE WHEN EXISTS (SELECT 1 FROM rubros r WHERE r.user_id = u.id AND r.nombre LIKE '%jupema%') THEN 'jupema' ELSE 'ccss' END,
+      COALESCE((SELECT valor FROM ajustes_usuario a WHERE a.user_id = u.id AND a.clave = 'planilla'), '')
+    FROM usuarios u WHERE EXISTS (SELECT 1 FROM salarios s WHERE s.user_id = u.id) OR EXISTS (SELECT 1 FROM rubros r WHERE r.user_id = u.id AND (r.es_base = 0 OR r.valor > 0))
+      OR EXISTS (SELECT 1 FROM ajustes_usuario a WHERE a.user_id = u.id AND a.clave = 'prestamista' AND TRIM(COALESCE(json_extract(a.valor, '$.trabajo'), '')) <> '')`,
+  `UPDATE empresas SET sector = 'publica' WHERE pension = 'jupema' OR nombre IN ('Universidad de Costa Rica (UCR)', 'Caja Costarricense de Seguro Social (CCSS)')
+    OR (ajustes <> '' AND EXISTS (SELECT 1 FROM json_each(empresas.ajustes, '$.incentivos') i WHERE json_extract(i.value, '$.id') = 'salario_escolar' AND json_extract(i.value, '$.activo')))`,
+  ...['rubros', 'salarios'].map((t) => `UPDATE ${t} SET empresa_id = (SELECT id FROM empresas e WHERE e.user_id = ${t}.user_id)`),
+  'UPDATE deudas SET empresa_id = (SELECT id FROM empresas e WHERE e.user_id = deudas.user_id) WHERE en_planilla = 1',
+  "UPDATE partidas SET empresa_id = (SELECT id FROM empresas e WHERE e.user_id = partidas.user_id) WHERE tipo = 'ingreso' AND nombre LIKE 'Salario%(planilla)'",
+  'DELETE FROM rubros WHERE empresa_id IS NULL',
+  "DELETE FROM ajustes_usuario WHERE clave = 'planilla'",
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */
 export const TABLAS_USUARIO = [
   'deudor_correos', 'prestamo_abonos', 'prestamos', 'deudores', 'compras_wallet', 'lista_articulos', 'listas', 'deuda_pagos', 'ahorro_movimientos', 'fondo_movimientos', 'reglas_comercio', 'recepciones', 'movimientos', 'partidas', 'meses',
-  'ingresos', 'gastos_fijos', 'deudas', 'ahorros', 'fondos', 'salarios', 'rubros', 'cuentas', 'categorias', 'ajustes_usuario', 'recordatorios', 'tasas_usuario',
+  'ingresos', 'gastos_fijos', 'deudas', 'ahorros', 'fondos', 'salarios', 'rubros', 'empresas', 'cuentas', 'categorias', 'ajustes_usuario', 'recordatorios', 'tasas_usuario',
 ] as const;
 export const TABLAS_ACCESO = ['confirmaciones', 'sesiones', 'enlaces_clave', 'tokens_api', 'accesos'] as const;

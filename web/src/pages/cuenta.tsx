@@ -3,7 +3,6 @@ import { Bell, Download, IdCard, KeyRound, LogOut, Mail, Settings, type LucideIc
 import { Link, NavLink, useParams } from 'react-router';
 import { fechaLarga, hoy, mesDe, nombreMes } from '../../../shared/fechas.ts';
 import { FORMAS, periodosDe, porSemanas, type FormaPago } from '../../../shared/periodos.ts';
-import { TRABAJOS } from '../../../shared/trabajo.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Perfil, Tasa, Usuario } from '../tipos.ts';
 import { avisar } from '../ui/avisos.ts';
@@ -51,10 +50,10 @@ function DatosPersonales({ usuario }: { usuario: Usuario }) {
   if (!d) return <section className="panel"><Carga error={error} /></section>;
   const { moneda: _, pago: __, ...datos } = d;
   return (
-    <section className="panel" id="datos"><h2>Datos personales</h2><p className="suave">Solo el nombre es obligatorio. Los demás se usan al hacer documentos de Dinero prestado.</p>
+    <section className="panel" id="datos"><h2>Datos personales</h2><p className="suave">Solo el nombre es obligatorio. Los demás se usan al hacer documentos de Dinero prestado. Las empresas donde trabaja se agregan en <Link to="/salarios/empresas">Salarios</Link>.</p>
       <Formulario boton="Guardar datos" ocupado={accion.isPending} inicial={{ nombre: usuario.nombre, ...datos }}
         campos={[
-          { n: 'nombre', e: 'Nombre completo', t: 'texto', max: 80 }, { n: 'trabajo', e: 'Dónde trabaja', t: 'texto', opcional: true, max: 120, sugerencias: TRABAJOS.map((t) => t.nombre), ayuda: 'Escójalo de la lista o escriba otro.' }, { n: 'cedula', e: 'Cédula', t: 'texto', opcional: true, media: true, max: 30 }, { n: 'telefono', e: 'Teléfono', t: 'texto', opcional: true, media: true, max: 30 },
+          { n: 'nombre', e: 'Nombre completo', t: 'texto', max: 80 }, { n: 'cedula', e: 'Cédula', t: 'texto', opcional: true, media: true, max: 30 }, { n: 'telefono', e: 'Teléfono', t: 'texto', opcional: true, media: true, max: 30 },
           { n: 'direccion', e: 'Domicilio', t: 'texto', opcional: true, max: 200 }, { n: 'estado_civil', e: 'Estado civil', t: 'texto', opcional: true, media: true, max: 40 }, { n: 'ocupacion', e: 'Ocupación', t: 'texto', opcional: true, media: true, max: 80 },
           { n: 'lugar', e: 'Lugar donde firma', t: 'texto', opcional: true, max: 80, ayuda: 'Para el pagaré y el contrato.' },
           { n: 'como_pagar', e: 'Cómo le pueden pagar', t: 'nota', opcional: true, ayuda: 'Por ejemplo, su SINPE. Lo ven las personas a quienes les cobra.' },

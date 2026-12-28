@@ -26,6 +26,7 @@ import { perfil } from './routes/perfil.ts';
 import { prestamos } from './routes/prestamos.ts';
 import { recordatorios } from './routes/recordatorios.ts';
 import { ahorros, fondos } from './routes/reservas.ts';
+import { empresas } from './routes/empresas.ts';
 import { salarios } from './routes/salarios.ts';
 import { wallet } from './routes/wallet.ts';
 import { exigirPersonal, exigirSesion, exigirSuperadmin, iguales, limpiarVencidos, protegerCsrf, type Entorno } from './seguridad.ts';
@@ -84,6 +85,7 @@ export function crearApp() {
   interna.route('/ahorros', ahorros);
   interna.route('/fondos', fondos);
   interna.route('/salarios', salarios);
+  interna.route('/empresas', empresas);
   interna.route('/llaves', tokens);
   interna.route('/wallet', wallet);
   interna.route('/recordatorios', recordatorios);

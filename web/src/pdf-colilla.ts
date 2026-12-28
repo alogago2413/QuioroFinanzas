@@ -3,12 +3,13 @@ import { aCentimos } from '../../shared/dinero.ts';
 import { fechaLarga, nombreMes } from '../../shared/fechas.ts';
 import { pagosDeSalario, porSemanas } from '../../shared/periodos.ts';
 import type { Componente } from '../../shared/planilla.ts';
+import type { Empresa } from './pages/empresas.tsx';
 import type { Salario } from './pages/salarios.tsx';
 import type { Perfil } from './tipos.ts';
 import { CUADRO, FONDO, OSCURO, PRIMARIO, SUAVE, cabecera, crear, num, plata } from './pdf.ts';
 
 /** Colilla de pago en hoja carta: ingresos a la izquierda, deducciones a la derecha y el neto abajo. */
-export function pdfColilla(s: Salario, nombre: string, perfil: Perfil): Promise<Blob> {
+export function pdfColilla(s: Salario, nombre: string, perfil: Perfil, empresa: Empresa): Promise<Blob> {
   const periodo = nombreMes(`${s.anio}-${String(s.mes).padStart(2, '0')}`);
   const Periodo = periodo.charAt(0).toUpperCase() + periodo.slice(1);
   const fila = (c: Componente): TableCell[] => [{ text: [c.nombre, ...(c.tasa > 0 ? [{ text: `  ${c.tasa.toLocaleString('es-CR')} %`, color: SUAVE, fontSize: 8 }] : [])] }, num(aCentimos(c.monto))];
@@ -18,7 +19,7 @@ export function pdfColilla(s: Salario, nombre: string, perfil: Perfil): Promise<
   });
   const de = (f: (c: Componente) => boolean) => s.componentes.filter(f);
   const dato = (rot: string, valor: string): TableCell => ({ stack: [{ text: rot, color: SUAVE, fontSize: 8 }, { text: valor || ' ', bold: true, margin: [0, 1, 0, 0] }], margin: [3, 1, 3, 1] });
-  const datos = [['Nombre', nombre], ['Cédula', perfil.cedula], ['Puesto', perfil.ocupacion], ['Periodo', Periodo], ['Fecha de pago', fechaLarga(s.fecha_pago)], ['Montos en', 'Colones']].filter(([, v]) => v) as [string, string][];
+  const datos = [['Nombre', nombre], ['Cédula', perfil.cedula], ['Puesto', empresa.puesto || perfil.ocupacion], ['Periodo', Periodo], ['Fecha de pago', fechaLarga(s.fecha_pago)], ['Montos en', 'Colones']].filter(([, v]) => v) as [string, string][];
   while (datos.length % 3) datos.push(['', '']);
   const linea = { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => '#d9e2e4', vLineColor: () => '#d9e2e4' };
   const pagos = pagosDeSalario(s, `${s.anio}-${String(s.mes).padStart(2, '0')}`, perfil.pago);
@@ -26,7 +27,7 @@ export function pdfColilla(s: Salario, nombre: string, perfil: Perfil): Promise<
   const pie = (rot: string, v: number): TableCell => ({ stack: [{ text: rot, color: SUAVE, fontSize: 8.5 }, { text: plata(v), bold: true, fontSize: 12, margin: [0, 2, 0, 0] }], margin: [8, 7, 8, 7] });
   return crear(`Colilla de pago, ${periodo}`, null, [
     { table: { widths: ['*', 'auto'], body: [[
-      { stack: [{ text: perfil.trabajo || nombre, bold: true, fontSize: 14 }, { text: 'Comprobante de salario', fontSize: 9, color: '#dfeeee', margin: [0, 2, 0, 0] }], margin: [12, 11, 0, 11] },
+      { stack: [{ text: empresa.nombre, bold: true, fontSize: 14 }, { text: 'Comprobante de salario', fontSize: 9, color: '#dfeeee', margin: [0, 2, 0, 0] }], margin: [12, 11, 0, 11] },
       { stack: [{ text: 'COLILLA DE PAGO', bold: true, fontSize: 11 }, { text: Periodo, fontSize: 10, color: '#dfeeee', margin: [0, 2, 0, 0] }], alignment: 'right', margin: [0, 11, 12, 11] },
     ].map((c) => ({ ...c, color: '#ffffff', fillColor: OSCURO })) as TableCell[]] }, layout: 'noBorders' },
     { table: { widths: ['*', '*', '*'], body: Array.from({ length: datos.length / 3 }, (_, i) => datos.slice(i * 3, i * 3 + 3).map(([a, b]) => dato(a, b))) }, layout: linea, margin: [0, 0, 0, 14] },

@@ -8,12 +8,12 @@ Object.assign(process.env, { DATABASE_URL: 'file:./data/demo.db', HOST: '127.0.0
 
 const { db, migrar, transaccion } = await import('../server/db.ts');
 const { crearHash } = await import('../server/seguridad.ts');
-const { sembrarUsuario, sugerirCategorias, sugerirDeducciones } = await import('../server/semillas.ts');
+const { sembrarUsuario, sugerirCategorias } = await import('../server/semillas.ts');
 const { insertar } = await import('../server/crud.ts');
 const { traerCatalogo } = await import('../server/mes.ts');
 const { aprender, normalizar } = await import('../server/comercios.ts');
 const { calcularSalario, AJUSTES_INICIALES } = await import('../shared/planilla.ts');
-const { leerRubros } = await import('../server/routes/salarios.ts');
+const { ajustesDe, crearEmpresa, leerEmpresas, rubrosDe } = await import('../server/empresas.ts');
 const { fechaEnMes, hoy, sumarDias, sumarMeses, mesDe } = await import('../shared/fechas.ts');
 
 await migrar();
@@ -31,7 +31,9 @@ let semilla = 7;
 const azar = (n: number) => { semilla = (semilla * 1103515245 + 12345) % 2147483648; return Math.floor(semilla / 4096) % n; };
 const col = (n: number) => n * 100;
 await transaccion(async (t) => {
-  await sembrarUsuario(t, uid); await sugerirCategorias(t, uid); await sugerirDeducciones(t, uid);
+  await sembrarUsuario(t, uid); await sugerirCategorias(t, uid);
+  await crearEmpresa(t, uid, { nombre: 'UNA', sector: 'publica', pension: 'jupema', puesto: 'Profesora', activo: 1 });
+  await crearEmpresa(t, uid, { nombre: 'Academia Ejemplo S. A.', sector: 'privada', pension: 'ccss', puesto: 'Profesora de inglés', activo: 1 });
   await insertar(t, 'tasas_usuario', uid, { moneda: 'USD', automatica: 1, fecha: hoy() });
   await insertar(t, 'tasas_usuario', uid, { moneda: 'EUR', compra: 528, venta: 561.5, fecha: hoy() });
   const cats = new Map((await t.todos<{ id: number; nombre: string }>('SELECT id, nombre FROM categorias WHERE user_id = ?', [uid])).map((c) => [c.nombre, c.id]));
@@ -85,13 +87,15 @@ await transaccion(async (t) => {
 });
 for (const [nombre, saldo] of [['Visa Azul', -412_300], ['Mastercard Viajes', -186_900], ['Cuenta planilla', 538_400]] as const)
   await db.correr('UPDATE cuentas SET saldo_ref = ?, saldo_fecha = ?, saldo_mov = (SELECT MAX(id) FROM movimientos) WHERE user_id = ? AND nombre = ?', [col(saldo), hoy(), uid, nombre]);
-const rubros = await leerRubros(uid);
+for (const [e, sueldo] of (await leerEmpresas(db, uid)).map((x, i) => [x, i ? 320_000 : 1_090_000] as const)) {
+const rubros = await rubrosDe(db, uid, e.id);
 for (let atras = 7; atras >= 0; atras -= 1) {
   const m = sumarMeses(mes, -atras);
   if (atras === 0) continue; // el del mes queda por registrar
-  const entrada = { base: 1_090_000, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {} };
-  const r = calcularSalario(entrada, rubros, AJUSTES_INICIALES);
-  await insertar(db, 'salarios', uid, { anio: Number(m.slice(0, 4)), mes: Number(m.slice(5)), fecha_pago: fechaEnMes(m, 30), bruto: col(r.bruto), de_ley: Math.round(r.de_ley * 100), voluntarias: 0, renta: Math.round(r.renta * 100), neto: Math.round(r.neto * 100), primera: Math.round(r.primera * 100), segunda: Math.round(r.neto * 100) - Math.round(r.primera * 100), componentes: JSON.stringify(r.componentes), entrada: JSON.stringify(entrada) });
+  const entrada = { base: sueldo, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {} };
+  const r = calcularSalario(entrada, rubros, ajustesDe(e));
+  await insertar(db, 'salarios', uid, { empresa_id: e.id, anio: Number(m.slice(0, 4)), mes: Number(m.slice(5)), fecha_pago: fechaEnMes(m, 30), bruto: col(r.bruto), de_ley: Math.round(r.de_ley * 100), voluntarias: 0, renta: Math.round(r.renta * 100), neto: Math.round(r.neto * 100), primera: Math.round(r.primera * 100), segunda: Math.round(r.neto * 100) - Math.round(r.primera * 100), componentes: JSON.stringify(r.componentes), entrada: JSON.stringify(entrada) });
+}
 }
 const cartera = (await db.uno<{ id: number }>("SELECT id FROM partidas WHERE user_id = ? AND mes = ? AND nombre = 'Supermercado'", [uid, mes]))!.id;
 const lista = async (nombre: string, partida_id: number | null, articulos: [string, number, number, number, string?][], x: Record<string, string | number> = {}) => {
