@@ -14,12 +14,13 @@ interface Pago { id: number; deuda_id: number; fecha: string; monto: number; int
  * Interés del mes más la póliza u otro cargo de la cuota, y el resto a capital, salvo que se indique el interés.
  * Si la persona dice en cuánto quedó la deuda (`queda`), manda ese saldo: lo que no la bajó son intereses o cargos.
  */
-export async function pagarDeuda(q: Consultas, uid: number, deudaId: number, d: { fecha: string; monto: number; interes?: number | null; queda?: number | null; movimiento_id?: number | null; salario_id?: number | null; nota: string }): Promise<void> {
+export async function pagarDeuda(q: Consultas, uid: number, deudaId: number, d: { fecha: string; monto: number; interes?: number | null; queda?: number | null; movimiento_id?: number | null; salario_id?: number | null; extra?: number; nota: string }): Promise<void> {
   const deuda = await obtener<Deuda>(q, 'deudas', uid, deudaId);
+  if (d.extra && d.monto - (d.interes ?? 0) > deuda.saldo) throw new ErrorApi(422, 'El abono es más de lo que debe.');
   if (d.queda != null && deuda.saldo - d.queda > d.monto) throw new ErrorApi(422, 'El saldo bajó más de lo que pagó. Corrija primero el saldo de la deuda y luego anote el pago.');
-  const interes = d.queda != null ? d.monto - (deuda.saldo - d.queda) : Math.min(d.interes ?? interesDeCuota(deuda, d.fecha) + deuda.cargo, d.monto);
+  const interes = d.queda != null ? d.monto - (deuda.saldo - d.queda) : Math.min(d.interes ?? (d.extra ? 0 : interesDeCuota(deuda, d.fecha) + deuda.cargo), d.monto);
   const capital = d.queda != null ? deuda.saldo - d.queda : Math.min(d.monto - interes, deuda.saldo);
-  await insertar(q, 'deuda_pagos', uid, { deuda_id: deudaId, fecha: d.fecha, monto: d.monto, interes, capital, movimiento_id: d.movimiento_id ?? null, salario_id: d.salario_id ?? null, nota: d.nota });
+  await insertar(q, 'deuda_pagos', uid, { deuda_id: deudaId, fecha: d.fecha, monto: d.monto, interes, capital, movimiento_id: d.movimiento_id ?? null, salario_id: d.salario_id ?? null, extra: d.extra ?? 0, nota: d.nota });
   await q.correr('UPDATE deudas SET saldo = saldo - ? WHERE id = ? AND user_id = ?', [capital, deudaId, uid]);
 }
 export async function quitarPagosDeMovimientos(q: Consultas, uid: number, movimientos: number[]): Promise<void> {
@@ -74,12 +75,12 @@ deudas.put('/:id', async (c) => {
   });
   return c.json({ ok: true });
 });
-/** Lo que cambia a cada rato: el saldo que la persona ve en el banco o la tienda, y por dónde se paga la cuota. */
+/** Lo que cambia a cada rato: el saldo que la persona ve en el banco o la tienda, su plan de abono extra y por dónde se paga la cuota. */
 deudas.patch('/:id', async (c) => {
   const uid = c.get('usuario').id;
-  const d = await leerCuerpo(c, z.union([z.strictObject({ saldo: f.monto }), z.strictObject({ forma: z.enum(['presupuesto', 'planilla', 'aparte']) })]));
+  const d = await leerCuerpo(c, z.union([z.strictObject({ saldo: f.monto }), z.strictObject({ extra: f.monto }), z.strictObject({ forma: z.enum(['presupuesto', 'planilla', 'aparte']) })]));
   await transaccion(async (t) => {
-    if ('saldo' in d) return actualizar(t, 'deudas', uid, idDe(c), d);
+    if ('saldo' in d || 'extra' in d) return actualizar(t, 'deudas', uid, idDe(c), d);
     if (d.forma === 'planilla' && (await obtener<Deuda>(t, 'deudas', uid, idDe(c))).moneda !== 'CRC') throw new ErrorApi(422, 'Solo una deuda en colones se puede rebajar de la planilla.');
     await actualizar(t, 'deudas', uid, idDe(c), { en_presupuesto: Number(d.forma === 'presupuesto'), en_planilla: Number(d.forma === 'planilla') });
     if (d.forma === 'planilla') await quitarDelPresupuesto(t, uid, idDe(c));
@@ -101,7 +102,7 @@ deudas.delete('/:id', async (c) => {
 deudas.post('/:id/pagos', async (c) => {
   const uid = c.get('usuario').id;
   const id = idDe(c);
-  const d = await leerCuerpo(c, z.object({ fecha: f.fecha, monto: f.montoPositivo, interes: f.monto.nullable().default(null), queda: f.monto.nullable().default(null), nota: f.opcional() }));
+  const d = await leerCuerpo(c, z.object({ fecha: f.fecha, monto: f.montoPositivo, interes: f.monto.nullable().default(null), queda: f.monto.nullable().default(null), extra: f.si.default(0), nota: f.opcional() }));
   await transaccion((t) => pagarDeuda(t, uid, id, d));
   return c.json({ ok: true }, 201);
 });

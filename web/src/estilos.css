@@ -317,3 +317,5 @@ select:hover:not(:disabled), .sugerido input:hover { border-color: var(--primari
 :is(.calendario-dias, .calendario-meses) button[aria-current] { color: var(--primario); font-weight: 700; box-shadow: inset 0 0 0 1px var(--linea2); }
 :is(.calendario-dias, .calendario-meses) button[aria-pressed='true'] { background: var(--primario); color: var(--sobre-primario); font-weight: 650; box-shadow: none; }
 .calendario-pie { display: flex; gap: 8px; margin-top: 10px; }
+.nota-info { padding: 10px 13px; border-radius: 9px; background: var(--info); color: var(--tinta); }
+.plan-extra { display: grid; grid-template-columns: auto minmax(200px, 320px); gap: 14px 22px; align-items: end; justify-content: start; } @media (width < 640px) { .plan-extra { grid-template-columns: 1fr; } }

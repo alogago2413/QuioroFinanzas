@@ -232,6 +232,10 @@ export const MIGRACIONES: string[][] = [[
   'ALTER TABLE deudas ADD COLUMN cargo INTEGER NOT NULL DEFAULT 0',
   // 1: el interés se calcula por los días del mes; 0: es igual todos los meses (tasa anual / 12).
   'ALTER TABLE deudas ADD COLUMN por_dias INTEGER NOT NULL DEFAULT 0',
+], [
+  // Lo que la persona se propone abonar cada mes aparte de la cuota, y los pagos que fueron abonos extraordinarios.
+  'ALTER TABLE deudas ADD COLUMN extra INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE deuda_pagos ADD COLUMN extra INTEGER NOT NULL DEFAULT 0',
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */

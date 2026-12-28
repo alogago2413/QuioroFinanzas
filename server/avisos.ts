@@ -56,7 +56,7 @@ async function deCobros(uid: number, prestamos: PrestamoConEstado[], hoyIso: str
 async function deDeudas(uid: number, hoyIso: string): Promise<Aviso[]> {
   const mes = mesDe(hoyIso);
   const deudas = await db.todos<Deuda>(`SELECT d.id, d.nombre, d.moneda, d.saldo, d.tasa, d.cuota, d.cargo, d.dia, d.inicio, d.en_presupuesto, d.en_planilla,
-    (SELECT MAX(p.fecha) FROM deuda_pagos p WHERE p.deuda_id = d.id AND p.user_id = d.user_id) ultimo FROM deudas d WHERE d.user_id = ? AND d.activo = 1 AND d.saldo > 0 AND d.cuota > 0`, [uid]);
+    (SELECT MAX(p.fecha) FROM deuda_pagos p WHERE p.deuda_id = d.id AND p.user_id = d.user_id AND p.extra = 0) ultimo FROM deudas d WHERE d.user_id = ? AND d.activo = 1 AND d.saldo > 0 AND d.cuota > 0`, [uid]);
   const avisos: Aviso[] = [];
   for (const d of deudas) {
     const base = { tema: 'deuda' as const, moneda: d.moneda, ruta: `/deudas/${d.id}` };

@@ -2,33 +2,24 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ChevronLeft, ChevronRight, Landmark, Pencil, Plus, Trash2 } from 'lucide-react';
 import { fechaCorta, fechaEnMes, fechaLarga, hoy, mesDe, nombreMes, sumarMeses } from '../../../shared/fechas.ts';
-import { interesDeCuota } from '../../../shared/deudas.ts';
+import { interesDeCuota, proyectar } from '../../../shared/deudas.ts';
 import { usar, usarAccion } from '../api.ts';
 import { usarMoneda } from '../cobro.ts';
+import { PagarMasRapido } from './deudas-plan.tsx';
 import type { Deuda, Tasa } from '../tipos.ts';
 import { Barra, Carga, Confirmar, Dinero, Encabezado, Formulario, Vacio, Ventana, opcionesMoneda, Pestanas } from '../ui/base.tsx';
 
 /** Meses que faltan pagando la cuota actual; null si la cuota no alcanza a cubrir el interés. */
-function mesesRestantes(d: Deuda): number | null {
-  if (d.saldo <= 0) return 0;
-  const i = d.tasa / 1200;
-  const cuota = d.cuota - d.cargo; // la póliza no baja la deuda
-  if (cuota <= d.saldo * i || cuota <= 0) return null;
-  return Math.ceil(i ? -Math.log(1 - d.saldo * i / cuota) / Math.log(1 + i) : d.saldo / cuota);
-}
+const mesesRestantes = (d: Deuda): number | null => proyectar(d)?.meses ?? null;
 const pagado = (d: Deuda) => (d.monto_inicial > 0 ? Math.min(100, Math.max(0, Math.round((1 - d.saldo / d.monto_inicial) * 100))) : 0);
 const interesDelMes = (d: Deuda) => Math.round(d.saldo * d.tasa / 1200);
 /** Lo que falta de intereses si sigue pagando la cuota actual. */
-function interesRestante(d: Deuda): number {
-  let [saldo, total] = [d.saldo, 0];
-  for (let n = mesesRestantes(d) ?? 0; n > 0 && saldo > 0; n--) { const i = Math.round(saldo * d.tasa / 1200); total += i; saldo -= d.cuota - d.cargo - i; }
-  return total;
-}
+const interesRestante = (d: Deuda): number => { const p = proyectar(d); return p ? p.costo - p.meses * d.cargo : 0; };
 /** Próximo día de pago; si ya anotó un pago este mes, el del mes siguiente. */
 function proximoPago(d: Deuda): string {
   const mes = mesDe(hoy());
   const este = fechaEnMes(mes, d.dia);
-  return este < hoy() || d.pagos.some((p) => mesDe(p.fecha) === mes) ? fechaEnMes(sumarMeses(mes, 1), d.dia) : este;
+  return este < hoy() || d.pagos.some((p) => !p.extra && mesDe(p.fecha) === mes) ? fechaEnMes(sumarMeses(mes, 1), d.dia) : este;
 }
 const termina = (d: Deuda) => { const n = mesesRestantes(d); return d.saldo <= 0 ? 'Cancelada' : n == null ? 'Sin fecha' : nombreMes(sumarMeses(mesDe(hoy()), n)); };
 
@@ -101,7 +92,8 @@ export default function Deudas() {
             <div className="reparto-datos"><span><small>Baja la deuda</small><b><Dinero v={baja} m={ver.moneda} /></b></span>{ver.cargo > 0 && <span><small>Póliza o cargo</small><b><Dinero v={ver.cargo} m={ver.moneda} /></b></span>}<span><small>Se va en intereses</small><b><Dinero v={interes} m={ver.moneda} /></b></span></div>
             <p className="suave">{faltan === 1 ? 'Le falta 1 cuota' : `Le faltan unas ${faltan} cuotas`}{ver.tasa > 0 && <> y pagará cerca de <Dinero v={interesRestante(ver)} m={ver.moneda} /> más en intereses</>}.</p></>}
         </section>}
-        <section className="panel"><div className="panel-alto"><h2>Pagos</h2>{ver.pagos.length > 0 && <span className="suave">A intereses y cargos: <Dinero v={ver.pagos.reduce((t, p) => t + p.interes, 0)} m={ver.moneda} /></span>}</div>{ver.pagos.length === 0 ? <p className="suave">Todavía no hay pagos.</p> : <ul className="lista">{ver.pagos.map((p) => <li key={p.id}><span className="crece"><b>{fechaLarga(p.fecha)}</b><small>{p.salario_id && 'Rebajado del salario. '}{p.capital < 0 ? <>La deuda subió <Dinero v={-p.capital} m={ver.moneda} /></> : <>Bajó la deuda <Dinero v={p.capital} m={ver.moneda} /></>}{p.interes > 0 && <>, intereses y cargos <Dinero v={p.interes} m={ver.moneda} /></>}</small></span><Dinero v={p.monto} m={ver.moneda} />{!p.movimiento_id && !p.salario_id && <button type="button" className="icono" disabled={accion.isPending} aria-label="Borrar pago" onClick={() => accion.mutate({ ruta: `/deudas/pagos/${p.id}`, metodo: 'DELETE', listo: 'Pago borrado' })}><Trash2 size={16} /></button>}</li>)}</ul>}</section>
+        {ver.saldo > 0 && <PagarMasRapido key={ver.id} d={ver} />}
+        <section className="panel"><div className="panel-alto"><h2>Pagos</h2>{ver.pagos.length > 0 && <span className="suave">A intereses y cargos: <Dinero v={ver.pagos.reduce((t, p) => t + p.interes, 0)} m={ver.moneda} /></span>}</div>{ver.pagos.length === 0 ? <p className="suave">Todavía no hay pagos.</p> : <ul className="lista">{ver.pagos.map((p) => <li key={p.id}><span className="crece"><b>{fechaLarga(p.fecha)}</b><small>{p.salario_id && 'Rebajado del salario. '}{p.extra > 0 && 'Abono extraordinario. '}{p.capital < 0 ? <>La deuda subió <Dinero v={-p.capital} m={ver.moneda} /></> : <>Bajó la deuda <Dinero v={p.capital} m={ver.moneda} /></>}{p.interes > 0 && <>, intereses y cargos <Dinero v={p.interes} m={ver.moneda} /></>}</small></span><Dinero v={p.monto} m={ver.moneda} />{!p.movimiento_id && !p.salario_id && <button type="button" className="icono" disabled={accion.isPending} aria-label="Borrar pago" onClick={() => accion.mutate({ ruta: `/deudas/pagos/${p.id}`, metodo: 'DELETE', listo: 'Pago borrado' })}><Trash2 size={16} /></button>}</li>)}</ul>}</section>
         {ver.nota && <section className="panel"><h2>Nota</h2><p>{ver.nota}</p></section>}
       </> : deLugar.length > 0 ? <>
         <Link to="/deudas" className="volver"><ChevronLeft size={16} aria-hidden />Deudas</Link>
