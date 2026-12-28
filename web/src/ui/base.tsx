@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   Banknote, BookOpen, Car, ChevronDown, ChevronLeft, ChevronRight, CreditCard, Dumbbell, Gift, HeartPulse, House, Landmark, PawPrint, Plane, ReceiptText, Repeat, Shirt, ShoppingBag, ShoppingCart,
-  Check, Circle, Pencil, Smartphone, Tag, Ticket, Trash2, Utensils, X, type LucideIcon, Eye, EyeOff } from 'lucide-react';
+  Check, Circle, TriangleAlert, Pencil, Smartphone, Tag, Ticket, Trash2, Utensils, X, type LucideIcon, Eye, EyeOff } from 'lucide-react';
 import { fuerzaDe, REQUISITOS } from '../../../shared/clave.ts';
 import { formatoDinero, leerMonto, MONEDAS, simbolo, type Moneda } from '../../../shared/dinero.ts';
 import { CampoFecha } from './fecha.tsx';
 import { nombreMes, sumarMeses } from '../../../shared/fechas.ts';
 import type { Categoria, Cuenta, Tasa, TipoCuenta } from '../tipos.ts';
-import { usarAvisos } from './avisos.ts';
+import { quitarAviso, usarAvisos } from './avisos.ts';
 
 export const ICONOS: Record<string, LucideIcon> = {
   etiqueta: Tag, casa: House, recibo: ReceiptText, carrito: ShoppingCart, carro: Car, cubiertos: Utensils, salud: HeartPulse, libro: BookOpen, boleto: Ticket, bolsa: ShoppingBag,
@@ -51,7 +51,9 @@ export function Carga({ error }: { error?: Error | null }) {
   return <div className="carga" role="status"><span /><span /><span /><b className="oculto">Cargando</b></div>;
 }
 export function Avisos() {
-  return <div className="avisos" role="status" aria-live="polite">{usarAvisos().map((a) => <div key={a.id} className="aviso" data-tono={a.tono}>{a.texto}</div>)}</div>;
+  return <div className="avisos">{usarAvisos().map((a) => <div key={a.id} className="aviso" data-tono={a.tono} role={a.tono === 'error' ? 'alert' : 'status'}>
+    {a.tono === 'error' ? <TriangleAlert size={22} aria-hidden /> : <Check size={18} aria-hidden />}<span>{a.tono === 'error' && <b>No se pudo completar</b>}{a.texto}</span>
+    <button type="button" className="icono" onClick={() => quitarAviso(a.id)} aria-label="Cerrar el aviso"><X size={18} /></button></div>)}</div>;
 }
 export function Pestanas<T extends string>({ valor, opciones, cambiar, etiqueta }: { valor: T; opciones: [T, string][]; cambiar: (v: T) => void; etiqueta: string }) {
   return <div className="pestanas" role="group" aria-label={etiqueta}>{opciones.map(([v, t]) => <button key={v} type="button" aria-pressed={v === valor} onClick={() => cambiar(v)}>{t}</button>)}</div>;
@@ -68,6 +70,8 @@ export function Ventana({ titulo, cerrar, children, ancha }: { titulo: string; c
         <header><h2 id={id}>{titulo}</h2><button type="button" className="icono" onClick={cerrar} aria-label="Cerrar"><X size={20} /></button></header>
         {children}
       </div>
+      {/* La ventana se dibuja encima de toda la página: sin esto, taparía los avisos. */}
+      <Avisos />
     </dialog>
   );
 }
