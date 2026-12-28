@@ -1,0 +1,465 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { hoy, sumarMeses } from '../shared/fechas.ts';
+
+process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'caudal-')), 'prueba.db')}`;
+const { crearApp } = await import('../server/app.ts');
+const { cliente, migrar } = await import('../server/db.ts');
+const { prepararCodigoInicial } = await import('../server/routes/acceso.ts');
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Json = any;
+const mes = hoy().slice(0, 7);
+let app: ReturnType<typeof crearApp>;
+
+class Persona {
+  cookie = '';
+  async pedir(metodo: string, ruta: string, cuerpo?: unknown, extra: Record<string, string> = {}): Promise<{ estado: number; datos: Json; r: Response }> {
+    const r = await app.request(`/api${ruta}`, {
+      method: metodo, headers: { 'content-type': 'application/json', 'x-caudal': '1', cookie: this.cookie, ...extra }, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+    });
+    const nueva = r.headers.get('set-cookie');
+    if (nueva) this.cookie = nueva.split(';')[0]!;
+    const texto = await r.text();
+    let datos: Json = texto;
+    try { datos = JSON.parse(texto); } catch { /* CSV */ }
+    return { estado: r.status, datos, r };
+  }
+}
+const jefa = new Persona();
+const ana = new Persona();
+/** Segunda cuenta personal, para comprobar que nadie ve lo ajeno. */
+const eva2 = new Persona();
+const clave = 'una-clave-de-prueba';
+
+beforeAll(async () => {
+  await migrar();
+  app = crearApp();
+  const codigo = await prepararCodigoInicial();
+  expect((await jefa.pedir('POST', '/acceso/inicial', { codigo: 'malo', nombre: 'Jefa', correo: 'jefa@prueba.test', clave })).estado).toBe(403);
+  expect((await jefa.pedir('POST', '/acceso/inicial', { codigo, nombre: 'Jefa', correo: 'jefa@prueba.test', clave })).estado).toBe(201);
+  const { datos } = await jefa.pedir('POST', '/admin/usuarios', { nombre: 'Otra', correo: 'otra@prueba.test' });
+  expect((await new Persona().pedir('POST', '/acceso/restablecer', { token: datos.token, clave })).estado).toBe(200);
+  expect((await eva2.pedir('POST', '/acceso/entrar', { correo: 'otra@prueba.test', clave })).estado).toBe(200);
+});
+afterAll(() => cliente.close());
+
+describe('acceso', () => {
+  it('sin sesión no hay datos', async () => {
+    expect((await new Persona().pedir('GET', '/movimientos')).estado).toBe(401);
+    expect((await new Persona().pedir('GET', '/admin')).estado).toBe(401);
+  });
+  it('registro con aprobación', async () => {
+    const datos = { nombre: 'Ana', correo: 'Ana@Prueba.test', clave };
+    const primera = await ana.pedir('POST', '/acceso/registro', datos);
+    const repetida = await ana.pedir('POST', '/acceso/registro', datos);
+    expect(primera.estado).toBe(202);
+    expect(repetida.datos).toEqual(primera.datos);
+    expect((await ana.pedir('POST', '/acceso/entrar', { correo: 'ana@prueba.test', clave })).estado).toBe(403);
+    const { datos: panel } = await jefa.pedir('GET', '/admin');
+    const id = panel.usuarios.find((u: Json) => u.correo === 'ana@prueba.test').id;
+    expect((await jefa.pedir('PUT', `/admin/usuarios/${id}`, { estado: 'activo' })).estado).toBe(200);
+    const entrada = await ana.pedir('POST', '/acceso/entrar', { correo: 'ana@prueba.test', clave });
+    expect(entrada.estado).toBe(200);
+    expect(entrada.r.headers.get('set-cookie')).toMatch(/HttpOnly.*SameSite=Lax/i);
+    expect((await ana.pedir('GET', '/admin')).estado).toBe(403);
+    expect((await ana.pedir('PUT', `/admin/usuarios/${id}`, { rol: 'superadmin' })).estado).toBe(403);
+  });
+  it('protege contra CSRF', async () => {
+    expect((await ana.pedir('POST', '/categorias', { nombre: 'X', activo: true }, { 'x-caudal': '' })).estado).toBe(403);
+    expect((await ana.pedir('POST', '/categorias', { nombre: 'X', activo: true }, { origin: 'https://malo.test', host: 'localhost' })).estado).toBe(403);
+  });
+  it('limita los intentos de entrada', async () => {
+    const x = new Persona();
+    const estados = [];
+    for (let i = 0; i < 11; i += 1) estados.push((await x.pedir('POST', '/acceso/entrar', { correo: 'nadie@prueba.test', clave: 'mala' })).estado);
+    expect(estados.slice(0, 10).every((e) => e === 401)).toBe(true);
+    expect(estados[10]).toBe(429);
+  });
+});
+
+describe('plan del mes', () => {
+  let categoria: number;
+  let datos: Json;
+  const partida = (nombre: string) => datos.partidas.find((p: Json) => p.nombre === nombre);
+  const recargar = async () => { datos = (await ana.pedir('GET', `/meses/${mes}`)).datos; };
+
+  it('se arma desde los catálogos', async () => {
+    expect((await ana.pedir('GET', '/categorias')).datos).toEqual([]); // empieza en blanco
+    expect((await ana.pedir('GET', '/tasas')).datos).toEqual([]);
+    expect((await ana.pedir('POST', '/categorias/sugeridas')).datos.cantidad).toBe(11);
+    expect((await ana.pedir('POST', '/categorias/sugeridas')).datos.cantidad).toBe(0);
+    await ana.pedir('POST', '/salarios/rubros/sugeridos');
+    categoria = (await ana.pedir('GET', '/categorias')).datos.find((c: Json) => c.nombre === 'Supermercado').id;
+    const crear = async (ruta: string, d: unknown) => { const r = await ana.pedir('POST', ruta, d); expect(r.datos).toHaveProperty('id'); };
+    await crear('/ingresos', { nombre: 'Salario', monto: 50000000, quincena: 1, dia: 15, desde: '2026-01', activo: true });
+    await crear('/gastos-fijos', { nombre: 'Alquiler', categoria_id: null, sobre: false, monto: 10000000, quincena: 1, dia: 1, monto2: 5000000, dia2: 20, activo: true });
+    await crear('/gastos-fijos', { nombre: 'Súper', categoria_id: categoria, sobre: true, monto: 8000000, quincena: 1, dia: 1, activo: true });
+    await crear('/deudas', { nombre: 'Carro', monto_inicial: 120000000, saldo: 120000000, tasa: 12, cuota: 3000000, dia: 10, inicio: '2026-01-01', en_presupuesto: true, activo: true });
+    await crear('/ahorros', { nombre: 'Viaje', meta: 24000000, cuota: 1000000, frecuencia: 'quincenal', dia1: 15, dia2: 28, inicio: `${mes}-01`, fin: `${sumarMeses(mes, 11)}-28`, activo: true });
+    expect((await ana.pedir('POST', '/meses', { mes })).estado).toBe(201);
+    expect((await ana.pedir('POST', '/meses', { mes })).estado).toBe(409);
+    await recargar();
+    expect(datos.partidas).toHaveLength(7);
+    expect(datos.resumen.plan).toEqual({ ingresos: 50000000, gastos: 26000000, ahorros: 2000000, resultado: 22000000 });
+    expect((await ana.pedir('POST', `/meses/${mes}/catalogo`)).datos.cantidad).toBe(0);
+  });
+  it('pagar y deshacer una deuda mueve el saldo', async () => {
+    const id = partida('Carro').id;
+    await ana.pedir('POST', `/partidas/${id}/registro`, { fecha: hoy(), monto: 3000000, cuenta_id: null, completo: true });
+    let deuda = (await ana.pedir('GET', '/deudas')).datos[0];
+    expect(deuda.saldo).toBe(120000000 - (3000000 - 1200000));
+    await recargar();
+    expect(partida('Carro')).toMatchObject({ real: 3000000, hecho: true });
+    await ana.pedir('DELETE', `/partidas/${id}/registro`);
+    deuda = (await ana.pedir('GET', '/deudas')).datos[0];
+    expect(deuda).toMatchObject({ saldo: 120000000, pagos: [] });
+  });
+  it('depositar el ahorro marca la cuota', async () => {
+    const id = datos.partidas.find((p: Json) => p.tipo === 'ahorro' && p.quincena === 1).id;
+    expect((await ana.pedir('POST', `/partidas/${id}/registro`, { fecha: hoy(), monto: 1500000, completo: true })).estado).toBe(201);
+    const viaje = (await ana.pedir('GET', '/ahorros')).datos[0];
+    expect(viaje.saldo).toBe(1500000);
+    expect(viaje.cuotas[0].pagado).toBe(1000000);
+    expect((await ana.pedir('POST', `/ahorros/${viaje.id}/movimientos`, { fecha: hoy(), monto: -1500001 })).estado).toBe(422);
+  });
+  it('mes cerrado no se toca', async () => {
+    await ana.pedir('PATCH', `/meses/${mes}`, { cerrado: true });
+    expect((await ana.pedir('POST', `/partidas/${partida('Alquiler').id}/registro`, { fecha: hoy(), monto: 100, completo: true })).estado).toBe(409);
+    await ana.pedir('PATCH', `/meses/${mes}`, { cerrado: false });
+  });
+
+  describe('Atajos de iPhone', () => {
+    let llave: string;
+    const enviar = async (cuerpo: unknown, token = llave) => {
+      const r = await app.request('/api/v1/transacciones', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) });
+      return { estado: r.status, datos: await r.json() as Json };
+    };
+    it('exige una llave válida', async () => {
+      expect((await enviar({ monto: '1' }, 'cau_mala')).estado).toBe(401);
+      llave = (await ana.pedir('POST', '/llaves', { nombre: 'iPhone' })).datos.token;
+      expect(JSON.stringify((await ana.pedir('GET', '/llaves')).datos)).not.toContain(llave);
+    });
+    it('registra la compra, crea la tarjeta y no duplica', async () => {
+      const compra = { monto: '₡12.500,00', comercio: 'MAXI PALI 123', tarjeta: 'Visa Oro 4321' };
+      const r = await enviar(compra);
+      expect(r.estado).toBe(201);
+      expect(r.datos.mensaje).toContain('por aprobar');
+      expect((await enviar(compra)).datos.repetido).toBe(true);
+      expect((await enviar({ ...compra, monto: '₡99,00', id: 'a1' })).estado).toBe(201);
+      expect((await enviar({ ...compra, monto: '₡99,00', id: 'a1' })).estado).toBe(200);
+      const tarjeta = (await ana.pedir('GET', '/cuentas')).datos.find((c: Json) => c.nombre === 'Visa Oro 4321');
+      expect(tarjeta).toMatchObject({ tipo: 'credito', ultimos4: '4321' });
+    });
+    it('no cuenta hasta aprobarla; se asigna a una línea, a otro mes, como extra o a ninguno', async () => {
+      const real = async () => { await recargar(); return partida('Súper').real; };
+      const porAprobar = async () => (await ana.pedir('GET', '/wallet')).datos;
+      const antes = await real();
+      let [a, b] = await porAprobar();
+      expect((await ana.pedir('GET', '/pendientes')).datos.por_aprobar).toBe(2);
+      expect((await ana.pedir('GET', '/movimientos?origen=atajo')).datos.cantidad).toBe(0);
+      const aprobar = (w: Json, d: Json) => ana.pedir('POST', `/wallet/${w.id}/aprobar`, { comercio: w.comercio, cuenta_id: w.cuenta_id, ...d });
+      expect((await eva2.pedir('POST', `/wallet/${a.id}/aprobar`, { comercio: 'x', en_presupuesto: false })).estado).toBe(404);
+      expect((await aprobar(a, { partida_id: partida('Súper').id, recordar: true })).estado).toBe(201);
+      expect((await aprobar(a, { partida_id: partida('Súper').id })).estado).toBe(409);
+      expect(await real()).toBe(antes + a.monto);
+      const conUna = antes + a.monto;
+      // Rechazar no cuenta, y la misma compra no vuelve a entrar.
+      expect((await ana.pedir('POST', `/wallet/${b.id}/rechazar`)).estado).toBe(200);
+      expect(await porAprobar()).toHaveLength(0);
+      expect((await ana.pedir('GET', '/wallet?estado=rechazada')).datos).toHaveLength(1);
+      expect((await ana.pedir('POST', `/wallet/${b.id}/recuperar`)).estado).toBe(200);
+      expect((await aprobar((await porAprobar())[0], { en_presupuesto: false, categoria_id: categoria })).estado).toBe(201);
+      expect(await real()).toBe(antes + a.monto);
+      // Aprende el comercio, pero siempre espera aprobación.
+      const r = await enviar({ monto: 5000, comercio: 'Maxi Pali 987', tarjeta: 'visa oro 4321' });
+      expect(r.datos.categoria).toBe('Supermercado');
+      [a] = await porAprobar();
+      expect(a.categoria_id).toBe(categoria);
+      const siguiente = sumarMeses(mes, 1);
+      await ana.pedir('POST', '/meses', { mes: siguiente });
+      expect((await ana.pedir('GET', '/meses/destinos')).datos.map((x: Json) => x.mes)).toEqual([mes, siguiente]);
+      expect((await aprobar(a, { presupuesto: siguiente })).estado).toBe(201);
+      expect(await real()).toBe(conUna); // el mes en curso no se movió
+      const otro = (await ana.pedir('GET', `/meses/${siguiente}`)).datos;
+      expect(otro.resumen.real.gastos).toBe(500000);
+      expect((await ana.pedir('GET', `/movimientos?plan=${siguiente}`)).datos.cantidad).toBe(1);
+      expect((await ana.pedir('GET', `/movimientos?mes=${siguiente}`)).datos.cantidad).toBe(0);
+      // Un mes cerrado no recibe nada nuevo.
+      await ana.pedir('PATCH', `/meses/${siguiente}`, { cerrado: true });
+      await enviar({ monto: 70, comercio: 'Kiosco Z' });
+      [a] = await porAprobar();
+      expect((await aprobar(a, { presupuesto: siguiente })).estado).toBe(409);
+      await ana.pedir('POST', `/wallet/${a.id}/rechazar`);
+      await ana.pedir('PATCH', `/meses/${siguiente}`, { cerrado: false });
+      await ana.pedir('DELETE', `/meses/${siguiente}`);
+    });
+    it('explica los datos inválidos', async () => {
+      expect((await enviar({ monto: 'nada' })).datos.error).toContain('monto');
+      expect((await enviar({ monto: 1, fecha: 'ayer' })).estado).toBe(422);
+    });
+    it('acepta campos en inglés y anota lo que llega, bien o mal', async () => {
+      expect((await enviar({ Amount: '₡700,00', Merchant: 'Kiosco', Card: 'Visa Oro 4321' })).estado).toBe(201);
+      expect((await enviar({ Amount: 'x', Merchant: 'Kiosco Malo' })).estado).toBe(422);
+      const r = (await ana.pedir('GET', '/llaves/recepciones')).datos;
+      expect(r[0]).toMatchObject({ ok: 0, comercio: 'Kiosco Malo' });
+      expect(r[1]).toMatchObject({ ok: 1, comercio: 'Kiosco', tarjeta: 'Visa Oro 4321' });
+      expect((await eva2.pedir('GET', '/llaves/recepciones')).datos).toEqual([]);
+    });
+    it('una cuenta bloqueada pierde la llave', async () => {
+      const id = (await jefa.pedir('GET', '/admin')).datos.usuarios.find((u: Json) => u.nombre === 'Ana').id;
+      await jefa.pedir('PUT', `/admin/usuarios/${id}`, { estado: 'bloqueado' });
+      expect((await enviar({ monto: 1 })).estado).toBe(401);
+      expect((await ana.pedir('GET', '/movimientos')).estado).toBe(401);
+      await jefa.pedir('PUT', `/admin/usuarios/${id}`, { estado: 'activo' });
+      await ana.pedir('POST', '/acceso/entrar', { correo: 'ana@prueba.test', clave });
+    });
+  });
+
+  it('nadie ve ni toca los datos de otra persona', async () => {
+    for (const ruta of ['/movimientos', '/ingresos', '/deudas', '/ahorros', '/fondos', '/llaves']) {
+      const d = (await eva2.pedir('GET', ruta)).datos;
+      expect(d.filas ?? d, ruta).toEqual([]);
+    }
+    const deuda = (await ana.pedir('GET', '/deudas')).datos[0].id;
+    const mov = (await ana.pedir('GET', '/movimientos')).datos.filas[0].id;
+    expect((await eva2.pedir('DELETE', `/deudas/${deuda}`)).estado).toBe(404);
+    expect((await eva2.pedir('DELETE', `/movimientos/${mov}`)).estado).toBe(404);
+    expect((await eva2.pedir('DELETE', `/partidas/${partida('Alquiler').id}`)).estado).toBe(404);
+    expect((await eva2.pedir('POST', `/partidas/${partida('Alquiler').id}/registro`, { fecha: hoy(), monto: 1, completo: true })).estado).toBe(404);
+    expect((await eva2.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: hoy(), monto: 100, categoria_id: categoria, en_presupuesto: true })).estado).toBe(422);
+  });
+});
+
+it('salario: el servidor recalcula y lo lleva al plan', async () => {
+  const [anio, m] = mes.split('-').map(Number);
+  const { id } = (await ana.pedir('POST', '/salarios', { anio, mes: m, fecha_pago: `${mes}-28`, entrada: { base: 1000000, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {} } })).datos;
+  const s = (await ana.pedir('GET', '/salarios')).datos.salarios[0];
+  expect(s.bruto).toBe(100000000);
+  expect(s.neto).toBe(100000000 - 10830000 - 820000);
+  expect(s.primera + s.segunda).toBe(s.neto);
+  expect((await ana.pedir('POST', `/salarios/${id}/al-plan`)).estado).toBe(200);
+  await ana.pedir('POST', `/salarios/${id}/al-plan`);
+  expect((await ana.pedir('GET', `/meses/${mes}`)).datos.partidas.filter((p: Json) => p.nombre.includes('planilla'))).toHaveLength(2);
+});
+
+it('listas de compras: se arman, se pagan contra el presupuesto y se reabren', async () => {
+  const partidaDe = async () => (await ana.pedir('GET', `/meses/${mes}`)).datos.partidas.find((p: Json) => p.sobre);
+  const antes = await partidaDe();
+  const id = (await ana.pedir('POST', '/listas', { nombre: 'Súper', partida_id: antes.id })).datos.id;
+  const agregar = async (d: Json) => (await ana.pedir('POST', `/listas/${id}/articulos`, d)).datos.id;
+  const arroz = await agregar({ nombre: 'Arroz', cantidad: 2, precio: 150000 });
+  await agregar({ nombre: 'Tomate', cantidad: 1.5, precio: 100001 });
+  await agregar({ nombre: 'Jabón', cantidad: 1, precio: 0 });
+  expect((await ana.pedir('PUT', `/listas/${id}/articulos/${arroz}`, { nombre: 'Arroz', cantidad: 2, precio: 150000, en_canasto: true })).estado).toBe(200);
+  const d = (await ana.pedir('GET', `/listas/${id}`)).datos;
+  expect(d.lista).toMatchObject({ articulos: 3, echados: 1, canasto: 300000, estimado: 450002 });
+  expect(d.partida.real).toBe(antes.real);
+  // Nadie más la ve ni la toca.
+  expect((await eva2.pedir('GET', `/listas/${id}`)).estado).toBe(404);
+  expect((await eva2.pedir('PUT', `/listas/${id}/articulos/${arroz}`, { nombre: 'x' })).estado).toBe(404);
+  expect((await eva2.pedir('POST', '/listas', { nombre: 'x', partida_id: antes.id })).estado).toBe(422);
+  const pago = await ana.pedir('POST', `/listas/${id}/pagar`, { monto: 300000, fecha: hoy(), partida_id: antes.id, pasar_pendientes: true });
+  expect(pago.estado).toBe(200);
+  expect((await partidaDe()).real).toBe(antes.real + 300000);
+  expect((await ana.pedir('GET', `/listas/${pago.datos.pendientes}`)).datos.articulos.map((a: Json) => a.nombre)).toEqual(['Tomate', 'Jabón']);
+  expect((await ana.pedir('POST', `/listas/${id}/articulos`, { nombre: 'Tarde' })).estado).toBe(409);
+  expect((await ana.pedir('POST', `/listas/${id}/abrir`)).estado).toBe(200);
+  expect((await partidaDe()).real).toBe(antes.real);
+  // Con una compra que ya llegó, no se duplica.
+  const m = (await ana.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: hoy(), monto: 77700, en_presupuesto: true })).datos.id;
+  expect((await ana.pedir('POST', `/listas/${id}/pagar`, { movimiento_id: m, fecha: hoy(), partida_id: antes.id })).estado).toBe(200);
+  expect((await partidaDe()).real).toBe(antes.real + 77700);
+  expect((await ana.pedir('DELETE', `/movimientos/${m}`)).estado).toBe(200);
+  expect((await ana.pedir('GET', `/listas/${id}`)).datos.lista.movimiento_id).toBeNull();
+  expect((await ana.pedir('DELETE', `/listas/${id}`)).estado).toBe(200);
+});
+
+it('presupuesto nuevo: en blanco, repetible y reemplazable', async () => {
+  const m = sumarMeses(mes, 5);
+  expect((await ana.pedir('POST', '/meses', { mes: m, vacio: true, inicial: 900 })).estado).toBe(201);
+  const ver = async () => (await ana.pedir('GET', `/meses/${m}`)).datos;
+  expect((await ver()).partidas).toEqual([]);
+  expect((await ver()).resumen.inicial).toBe(900);
+  await ana.pedir('POST', `/meses/${m}/partidas`, { tipo: 'gasto', nombre: 'Gimnasio', categoria_id: null, sobre: false, planeado: 5000, quincena: 1, dia: 3, repetir: true });
+  await ana.pedir('POST', `/meses/${m}/catalogo`);
+  expect((await ver()).partidas.filter((p: Json) => p.nombre === 'Gimnasio')).toHaveLength(1);
+  expect((await ana.pedir('POST', '/meses', { mes: m })).estado).toBe(409);
+  expect((await ana.pedir('POST', '/meses', { mes: m, vacio: true, reemplazar: true })).estado).toBe(201);
+  expect((await ver()).partidas).toEqual([]);
+  await ana.pedir('DELETE', `/meses/${m}`);
+});
+
+it('el efectivo es fijo', async () => {
+  const e = (await ana.pedir('GET', '/cuentas')).datos.find((c: Json) => c.tipo === 'efectivo');
+  expect((await ana.pedir('DELETE', `/cuentas/${e.id}`)).estado).toBe(409);
+  expect((await ana.pedir('PUT', `/cuentas/${e.id}/saldo`, { saldo: 1 })).estado).toBe(409);
+  expect((await ana.pedir('POST', '/cuentas', { nombre: 'Otra caja', tipo: 'efectivo', activo: true })).estado).toBe(422);
+});
+
+it('saldos: suman ingresos, gastos y transferencias desde que se declaran', async () => {
+  const crear = async (nombre: string, tipo: string) => (await ana.pedir('POST', '/cuentas', { nombre, tipo, institucion: '', ultimos4: '', alias_wallet: '', color: 1, limite: 0, dia_corte: 0, dia_pago: 0, activo: true })).datos.id as number;
+  const saldos = async () => Object.fromEntries((await ana.pedir('GET', '/cuentas')).datos.map((c: Json) => [c.id, c.saldo]));
+  const mover = (d: Json) => ana.pedir('POST', '/movimientos', { fecha: hoy(), en_presupuesto: false, ...d });
+  const banco = await crear('Banco prueba', 'cuenta');
+  const tarjeta = await crear('Tarjeta prueba', 'credito');
+  expect((await mover({ tipo: 'gasto', monto: 999, cuenta_id: banco })).estado).toBe(201); // anterior: ya incluido en el saldo
+  expect((await saldos())[banco]).toBeNull();
+  expect((await ana.pedir('PUT', `/cuentas/${banco}/saldo`, { saldo: 100000 })).estado).toBe(200);
+  await ana.pedir('PUT', `/cuentas/${tarjeta}/saldo`, { saldo: -40000 });
+  expect((await saldos())[banco]).toBe(100000);
+  await mover({ tipo: 'ingreso', monto: 5000, cuenta_id: banco });
+  await mover({ tipo: 'gasto', monto: 2000, cuenta_id: tarjeta });
+  expect((await mover({ tipo: 'transferencia', monto: 30000, cuenta_id: banco, cuenta_destino_id: tarjeta })).estado).toBe(201);
+  const s = await saldos();
+  expect(s[banco]).toBe(75000);
+  expect(s[tarjeta]).toBe(-12000);
+  expect((await mover({ tipo: 'transferencia', monto: 1, cuenta_id: banco, cuenta_destino_id: banco })).estado).toBe(422);
+  expect((await ana.pedir('GET', `/movimientos?cuenta=${tarjeta}`)).datos.cantidad).toBe(2);
+  expect((await eva2.pedir('PUT', `/cuentas/${banco}/saldo`, { saldo: 1 })).estado).toBe(404);
+  expect((await ana.pedir('DELETE', `/cuentas/${tarjeta}`)).estado).toBe(409);
+  await ana.pedir('PUT', `/cuentas/${banco}/saldo`, { saldo: null });
+  expect((await saldos())[banco]).toBeNull();
+});
+
+it('fondos: no quedan en negativo', async () => {
+  const { id } = (await ana.pedir('POST', '/fondos', { nombre: 'Colchón', activo: true, inicial: 5000, fecha: hoy() })).datos;
+  expect((await ana.pedir('POST', `/fondos/${id}/movimientos`, { fecha: hoy(), monto: -5001 })).estado).toBe(422);
+  expect((await ana.pedir('POST', `/fondos/${id}/movimientos`, { fecha: hoy(), monto: -2000 })).estado).toBe(201);
+  expect((await ana.pedir('GET', '/fondos')).datos[0].saldo).toBe(3000);
+});
+
+it('inicio, tarjetas, reportes y exportación responden', async () => {
+  for (const ruta of ['/inicio', '/tarjetas', '/reportes', `/reportes?desde=${sumarMeses(mes, -2)}&hasta=${mes}`, '/meses', '/exportar']) expect((await ana.pedir('GET', ruta)).estado, ruta).toBe(200);
+  expect((await ana.pedir('GET', '/reportes?desde=x')).estado).toBe(422);
+  await ana.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: hoy(), monto: 100, comercio: '=HYPERLINK("x")', en_presupuesto: true });
+  expect((await ana.pedir('GET', '/exportar/movimientos.csv')).datos).toContain(`"'=HYPERLINK(""x"")"`);
+});
+
+it('cambiar la clave con enlace de un solo uso y borrar la cuenta', async () => {
+  const id = (await jefa.pedir('GET', '/admin')).datos.usuarios.find((u: Json) => u.nombre === 'Ana').id;
+  const { token } = (await jefa.pedir('POST', `/admin/usuarios/${id}/enlace`)).datos;
+  expect((await new Persona().pedir('POST', '/acceso/restablecer', { token, clave: 'otra-clave-larga' })).estado).toBe(200);
+  expect((await new Persona().pedir('POST', '/acceso/restablecer', { token, clave: 'otra-clave-larga' })).estado).toBe(403);
+  expect((await ana.pedir('GET', '/inicio')).estado).toBe(401);
+  expect((await jefa.pedir('DELETE', `/admin/usuarios/${id}`, { correo: 'otro' })).estado).toBe(422);
+  expect((await jefa.pedir('DELETE', `/admin/usuarios/${id}`, { correo: 'ana@prueba.test' })).estado).toBe(200);
+  const r = await cliente.execute({ sql: 'SELECT (SELECT COUNT(*) FROM movimientos WHERE user_id = ?) + (SELECT COUNT(*) FROM tokens_api WHERE user_id = ?) n', args: [id, id] });
+  expect(r.rows[0]!.n).toBe(0);
+});
+
+describe('recordatorios', () => {
+  it('avisa una vez antes y otra el día que vence, y calla lo pagado', async () => {
+    const { revisarRecordatorios } = await import('../server/recordatorios.ts');
+    const eva = new Persona();
+    await eva.pedir('POST', '/acceso/registro', { nombre: 'Eva <b>', correo: 'eva@prueba.test', clave });
+    const u = (await jefa.pedir('GET', '/admin')).datos.usuarios.find((x: Json) => x.correo === 'eva@prueba.test');
+    await jefa.pedir('PUT', `/admin/usuarios/${u.id}`, { estado: 'activo' });
+    expect((await eva.pedir('POST', '/acceso/entrar', { correo: 'eva@prueba.test', clave })).estado).toBe(200);
+    expect((await eva.pedir('POST', '/meses', { mes: '2031-05', vacio: true })).estado).toBe(201);
+    const crear = (nombre: string, dia: number, sobre = false, categoria_id: number | null = null) => eva.pedir('POST', '/meses/2031-05/partidas', { tipo: 'gasto', nombre, planeado: 500000, dia, quincena: 1, sobre, categoria_id });
+    const luz = await crear('Luz <script>', 10);
+    expect(luz.estado).toBe(201);
+    await crear('Agua', 25);
+    const correos: Json[] = [];
+    const revisar = (dia: string, hora = '15:00') => revisarRecordatorios(async (c) => { if (c.para === 'eva@prueba.test') correos.push(c); }, new Date(`2031-05-${dia}T${hora}:00Z`));
+    await revisar('05');
+    await revisar('08', '10:00'); // 4 a. m. en Costa Rica
+    expect(correos).toHaveLength(0);
+    await revisar('08');
+    await revisar('09');
+    expect(correos).toHaveLength(1);
+    expect(correos[0].html).not.toContain('<script>');
+    expect(correos[0].texto).not.toContain('Agua');
+    await revisar('10');
+    await revisar('10', '20:00');
+    expect(correos).toHaveLength(2);
+    expect(correos[1].asunto).toContain('vence hoy');
+    // Un fallo del servidor de correo no lo da por enviado.
+    await revisarRecordatorios(async () => { throw new Error('caído'); }, new Date('2031-05-22T15:00:00Z'));
+    await revisar('22');
+    expect(correos).toHaveLength(3);
+    expect(correos[2].texto).toContain('Agua');
+    expect((await eva.pedir('PUT', '/recordatorios', { activo: false, dias: 3 })).estado).toBe(200);
+    await revisar('25');
+    expect(correos).toHaveLength(3);
+    expect((await eva.pedir('POST', '/recordatorios/prueba')).estado).toBe(409);
+    expect((await eva.pedir('PUT', '/recordatorios', { activo: true, dias: 99 })).estado).toBe(422);
+  });
+  it('recuerda la tarjeta hasta que se paga', async () => {
+    const { pagosPendientes } = await import('../server/recordatorios.ts');
+    const id = (await jefa.pedir('GET', '/admin')).datos.usuarios.find((x: Json) => x.correo === 'otra@prueba.test').id;
+    const t = (await eva2.pedir('POST', '/cuentas', { nombre: 'Tarjeta con pago', tipo: 'credito', color: 1, dia_corte: 0, dia_pago: 12, activo: true })).datos.id;
+    const b = (await eva2.pedir('POST', '/cuentas', { nombre: 'Banco del pago', tipo: 'cuenta', color: 1, dia_corte: 0, dia_pago: 0, activo: true })).datos.id;
+    const hay = async () => (await pagosPendientes(id, 3, '2031-06-10')).some((p) => p.nombre === 'Tarjeta con pago');
+    expect(await hay()).toBe(true);
+    expect((await eva2.pedir('POST', '/movimientos', { tipo: 'transferencia', fecha: '2031-06-09', monto: 1000, cuenta_id: b, cuenta_destino_id: t, en_presupuesto: false })).estado).toBe(201);
+    expect(await hay()).toBe(false);
+  });
+});
+
+describe('detalle de un movimiento', () => {
+  it('trae su contexto y no se ve desde otra cuenta', async () => {
+    const m = (await eva2.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: '2031-06-09', monto: 1000, comercio: 'Tienda única', en_presupuesto: false })).datos.id;
+    await eva2.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: '2031-06-08', monto: 3000, comercio: 'Tienda única', en_presupuesto: false });
+    const d = (await eva2.pedir('GET', `/movimientos/${m}`)).datos;
+    expect(d.movimiento.id).toBe(m);
+    expect(d.historial).toEqual({ veces: 2, total: 4000 });
+    expect(d.otras).toHaveLength(1);
+    const eva = new Persona();
+    await eva.pedir('POST', '/acceso/entrar', { correo: 'eva@prueba.test', clave });
+    expect((await eva.pedir('GET', `/movimientos/${m}`)).estado).toBe(404);
+  });
+});
+
+describe('tarea diaria', () => {
+  it('no corre sin la clave', async () => {
+    expect((await new Persona().pedir('GET', '/tareas/diaria')).estado).toBe(401);
+    expect((await new Persona().pedir('GET', '/tareas/diaria', undefined, { authorization: 'Bearer ' })).estado).toBe(401);
+  });
+});
+
+describe('administración y monedas', () => {
+  it('quien administra no lleva finanzas, y crea y corrige cuentas', async () => {
+    for (const ruta of ['/movimientos', '/meses', '/inicio', '/exportar']) expect((await jefa.pedir('GET', ruta)).estado, ruta).toBe(403);
+    expect((await jefa.pedir('POST', '/admin/usuarios', { nombre: 'X', correo: 'otra@prueba.test' })).estado).toBe(409);
+    expect((await eva2.pedir('POST', '/admin/usuarios', { nombre: 'X', correo: 'x@prueba.test' })).estado).toBe(403);
+    const { id } = (await jefa.pedir('POST', '/admin/usuarios', { nombre: 'Leo', correo: 'leo@prueba.test' })).datos;
+    expect((await jefa.pedir('PUT', `/admin/usuarios/${id}`, { correo: 'otra@prueba.test' })).estado).toBe(409);
+    expect((await jefa.pedir('PUT', `/admin/usuarios/${id}`, { correo: 'leonardo@prueba.test', nombre: 'Leonardo' })).estado).toBe(200);
+    const otra = (await jefa.pedir('GET', '/admin')).datos.usuarios.find((u: Json) => u.nombre === 'Otra').id;
+    expect((await jefa.pedir('PUT', `/admin/usuarios/${otra}`, { rol: 'superadmin' })).estado).toBe(409); // ya lleva sus finanzas
+  });
+  it('cada quien maneja sus monedas', async () => {
+    const anotar = async (moneda: string) => (await eva2.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: hoy(), monto: 1000, moneda })).datos.id;
+    const crc = async (id: number) => (await eva2.pedir('GET', `/movimientos/${id}`)).datos.movimiento.monto_crc;
+    const antes = await anotar('MXN');
+    expect(await crc(antes)).toBe(0);
+    expect((await eva2.pedir('PUT', '/tasas/MXN', { colones: 25.5 })).estado).toBe(200);
+    expect(await crc(antes)).toBe(25500); // se completa solo
+    await eva2.pedir('PUT', '/tasas/MXN', { colones: 30 });
+    expect(await crc(antes)).toBe(25500); // lo ya convertido no cambia
+    expect(await crc(await anotar('MXN'))).toBe(30000);
+    expect((await eva2.pedir('PUT', '/tasas/MXN', { automatica: true })).estado).toBe(422);
+    expect((await eva2.pedir('PUT', '/tasas/CRC', { colones: 1 })).estado).toBe(422);
+    expect((await eva2.pedir('PUT', '/tasas/XXX', { colones: 1 })).estado).toBe(422);
+    expect((await eva2.pedir('DELETE', '/tasas/MXN')).estado).toBe(200);
+    expect((await eva2.pedir('GET', '/tasas')).datos).toEqual([]);
+  });
+  it('cambiar el correo pide la contraseña', async () => {
+    expect((await eva2.pedir('PUT', '/acceso/perfil', { nombre: 'Otra', correo: 'nueva@prueba.test', actual: 'mala' })).estado).toBe(403);
+    expect((await eva2.pedir('PUT', '/acceso/perfil', { nombre: 'Otra', correo: 'nueva@prueba.test', actual: clave })).estado).toBe(200);
+    expect((await new Persona().pedir('POST', '/acceso/entrar', { correo: 'nueva@prueba.test', clave })).estado).toBe(200);
+  });
+  it('una lista se carga al mes elegido o a ninguno, con el costo exacto', async () => {
+    const id = (await eva2.pedir('POST', '/listas', { nombre: 'Feria' })).datos.id;
+    const art = (await eva2.pedir('POST', `/listas/${id}/articulos`, { nombre: 'Mango', cantidad: 3, precio: 100 })).datos.id;
+    await eva2.pedir('PUT', `/listas/${id}/articulos/${art}`, { nombre: 'Mango', cantidad: 3, precio: 33333, costo: 100000, en_canasto: true });
+    expect((await eva2.pedir('GET', `/listas/${id}`)).datos.lista).toMatchObject({ canasto: 100000, mes: '' });
+    expect((await eva2.pedir('POST', `/listas/${id}/pagar`, { monto: 100000, fecha: hoy(), en_presupuesto: false })).estado).toBe(200);
+    const m = (await eva2.pedir('GET', '/movimientos')).datos.filas.find((x: Json) => x.comercio === 'Feria');
+    expect(m).toMatchObject({ en_presupuesto: 0, partida_id: null });
+  });
+});

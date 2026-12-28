@@ -1,0 +1,78 @@
+[
+ {
+  "modo": "gross",
+  "adelanto": 40,
+  "datos": {
+   "base_salary": "800000"
+  },
+  "esperado": {
+   "gross_salary": 945000.0,
+   "legal_total": 155046.35,
+   "voluntary_total": 31185.0,
+   "income_tax_amount": 2700.0,
+   "income_tax_base_amount": 945000.0,
+   "first_quincena_amount": 303507.46,
+   "second_quincena_amount": 455261.19,
+   "total_net_salary": 758768.65
+  }
+ },
+ {
+  "modo": "legal_deductions",
+  "adelanto": 40,
+  "datos": {
+   "base_salary": "1234567.89",
+   "other_income": "25000",
+   "item_2_retroactive_amount": "10333.33"
+  },
+  "esperado": {
+   "gross_salary": 1472347.17,
+   "legal_total": 273860.05,
+   "voluntary_total": 48587.45,
+   "income_tax_amount": 45048.45,
+   "income_tax_base_amount": 1361323.3199999998,
+   "first_quincena_amount": 459959.86799999996,
+   "second_quincena_amount": 689939.8019999999,
+   "total_net_salary": 1149899.67
+  }
+ },
+ {
+  "modo": "ccss_rate",
+  "adelanto": 50,
+  "datos": {
+   "base_salary": "3100000",
+   "manual_deductions": "12000",
+   "item_8_enabled": "0",
+   "item_3_quantity": "2"
+  },
+  "esperado": {
+   "gross_salary": 3532500.0,
+   "legal_total": 881300.3,
+   "voluntary_total": 12000.0,
+   "income_tax_amount": 353766.45,
+   "income_tax_base_amount": 3155582.25,
+   "first_quincena_amount": 1319599.85,
+   "second_quincena_amount": 1319599.85,
+   "total_net_salary": 2639199.7
+  }
+ },
+ {
+  "modo": "gross",
+  "adelanto": 40,
+  "datos": {
+   "base_salary": "6000000",
+   "advance_amount": "900000",
+   "item_1_retroactive_amount": "50000",
+   "item_4_retroactive_amount": "2750"
+  },
+  "esperado": {
+   "gross_salary": 6851250.0,
+   "legal_total": 2210615.1,
+   "voluntary_total": 226091.25,
+   "income_tax_amount": 1199112.5,
+   "income_tax_base_amount": 6851250.0,
+   "first_quincena_amount": 900000.0,
+   "second_quincena_amount": 3514543.6500000004,
+   "total_net_salary": 4414543.65
+  }
+ }
+]
