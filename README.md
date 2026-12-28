@@ -36,7 +36,7 @@ Las compras históricas importadas aparecen en Movimientos y Tarjetas marcadas c
 
 ## Cómo se crea un presupuesto
 
-En **Presupuesto → Nuevo presupuesto** elija el mes y con qué empezar: sus ingresos y gastos fijos, una copia de otro mes o en blanco. Después agregue, cambie o quite líneas. Si el mes ya existe, el mismo botón ofrece abrirlo o empezarlo de nuevo.
+En **Presupuesto → Nuevo presupuesto** elija el mes y con qué empezar: sus ingresos y gastos fijos, una copia de otro mes o en blanco. Después agregue, cambie o quite líneas. Si el mes ya existe, el mismo botón ofrece abrirlo o empezarlo de nuevo. Al rehacerlo, lo ya pagado o recibido vuelve a la línea que se llame igual; lo que no tenga línea queda como gasto extra.
 
 El mes se ve por tipos: ingresos, gastos fijos separados por categoría, gastos del día a día, deudas y ahorros. Al tocar una línea se abre ahí mismo lo que lleva registrado. Un movimiento cargado al presupuesto que no corresponde a ninguna línea aparece solo en **Gastos extra**, y con el lápiz se puede pasar a una línea. Con el basurero se borra un movimiento, y **Quitar del presupuesto** saca la línea solo de ese mes.
 
