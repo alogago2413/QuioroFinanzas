@@ -5,6 +5,7 @@ import { hoy, nombreMes, sumarMeses } from '../../../shared/fechas.ts';
 import { usar } from '../api.ts';
 import type { Categoria } from '../tipos.ts';
 import { Barra, Carga, Dinero, Encabezado, IconoCategoria, Pestanas, Vacio } from '../ui/base.tsx';
+import { CampoFecha } from '../ui/fecha.tsx';
 import { Columnas } from '../ui/graficos.tsx';
 
 interface Total { ingresos: number; gastos: number; ahorros: number }
@@ -21,7 +22,7 @@ export default function Reportes() {
   const categorias = usar<Categoria[]>('/categorias');
   const elegir = (p: Periodo) => setQ({ p, hasta: p === 'anio' ? `${hasta.slice(0, 4)}-12` : hasta, desde: p === 'mes' ? hasta : p === 'trimestre' ? sumarMeses(hasta, -2) : p === 'anio' ? `${hasta.slice(0, 4)}-01` : desde });
   const poner = (k: 'desde' | 'hasta', v: string) => { if (!v) return; const n = { p: periodo, desde, hasta, [k]: v }; if (periodo === 'mes') n.desde = n.hasta; if (periodo === 'trimestre') n.desde = sumarMeses(n.hasta, -2); if (periodo === 'anio') { n.desde = `${v.slice(0, 4)}-01`; n.hasta = `${v.slice(0, 4)}-12`; } if (n.desde > n.hasta) n[k === 'desde' ? 'hasta' : 'desde'] = v; setQ(n); };
-  const controles = <div className="barra-filtros no-imprimir"><Pestanas etiqueta="Periodo" valor={periodo} cambiar={elegir} opciones={[['mes', 'Mes'], ['trimestre', 'Tres meses'], ['anio', 'Año'], ['rango', 'Rango']]} /><div className="acciones">{periodo === 'rango' && <input type="month" aria-label="Desde" value={desde} onChange={(e) => poner('desde', e.target.value)} />}<input type="month" aria-label="Hasta" value={hasta} onChange={(e) => poner('hasta', e.target.value)} /></div></div>;
+  const controles = <div className="barra-filtros no-imprimir"><Pestanas etiqueta="Periodo" valor={periodo} cambiar={elegir} opciones={[['mes', 'Mes'], ['trimestre', 'Tres meses'], ['anio', 'Año'], ['rango', 'Rango']]} /><div className="acciones">{periodo === 'rango' && <CampoFecha tipo="mes" required aria-label="Desde" valor={desde} cambiar={(e) => poner('desde', e)} />}<CampoFecha tipo="mes" required aria-label="Hasta" valor={hasta} cambiar={(e) => poner('hasta', e)} /></div></div>;
   if (!r) return <><Encabezado titulo="Reportes" />{controles}<Carga error={error} /></>;
   const cat = new Map(categorias.data?.map((c) => [c.id, c]));
   const queda = r.total.ingresos - r.total.gastos - r.total.ahorros;

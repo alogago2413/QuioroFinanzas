@@ -8,6 +8,7 @@ import { usar, usarAccion } from '../api.ts';
 import type { Categoria, Cuenta, Estado } from '../tipos.ts';
 import { CompartirPdf } from '../ui/compartir-pdf.tsx';
 import { Barra, CampoMonto, Carga, Confirmar, diaMandaQuincena, Dinero, Encabezado, formasDePago, Formulario, IconoCategoria, MesNav, opcionesCategoria, Pestanas, QUINCENAS, Vacio, Ventana } from '../ui/base.tsx';
+import { CampoFecha } from '../ui/fecha.tsx';
 import { Cauce } from '../ui/graficos.tsx';
 import { TablaMovimientos, type Pagina } from './movimientos.tsx';
 
@@ -168,12 +169,12 @@ export function NuevoPresupuesto({ mes: propuesto, cerrar }: { mes: string; cerr
     <Ventana titulo="Nuevo presupuesto" cerrar={cerrar}>
       <form onSubmit={(e) => { e.preventDefault(); if (!existe) crear(false); }}>
         <div className="cuerpo campos">
-          <div className="campo"><label htmlFor="np-mes">Mes</label><input id="np-mes" type="month" required value={mes} onChange={(e) => { setMes(e.target.value); if (e.target.value) setOrigen(sumarMeses(e.target.value, -1)); }} /></div>
+          <div className="campo"><label htmlFor="np-mes">Mes</label><CampoFecha id="np-mes" tipo="mes" required valor={mes} cambiar={(e) => { setMes(e); if (e) setOrigen(sumarMeses(e, -1)); }} /></div>
           {existe && <div className="nota-aviso"><b>{nombreMes(mes)} ya tiene presupuesto{cerrado ? ' y está cerrado' : ''}.</b> {cerrado ? 'Ábralo y vuelva a habilitarlo si quiere cambiarlo.' : 'Puede abrirlo y ajustarlo, o empezarlo de nuevo con lo que escoja aquí. Los pagos ya registrados se conservan como movimientos, pero dejan de estar ligados a sus líneas.'}</div>}
           <fieldset className="opciones"><legend className="rotulo">Empezar con</legend>
             {opcion('fijos', 'Mis ingresos y gastos fijos', 'Trae lo que se repite cada mes, sus ahorros y las cuotas de deudas.')}
             {opcion('copiar', 'Una copia de otro mes', 'Las mismas líneas y montos, sin lo pagado.')}
-            {base === 'copiar' && <input type="month" required aria-label="Mes que quiere copiar" value={origen} onChange={(e) => setOrigen(e.target.value)} />}
+            {base === 'copiar' && <CampoFecha tipo="mes" required aria-label="Mes que quiere copiar" valor={origen} cambiar={(e) => setOrigen(e)} />}
             {opcion('vacio', 'En blanco', 'Usted agrega cada ingreso y cada gasto.')}
           </fieldset>
           <div className="campo"><label htmlFor="np-inicial">Dinero disponible al empezar el mes <i>(opcional)</i></label><CampoMonto id="np-inicial" valor={inicial} cambiar={setInicial} /></div>

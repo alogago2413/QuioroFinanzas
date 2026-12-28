@@ -3,6 +3,7 @@ import {
   Banknote, BookOpen, Car, ChevronDown, ChevronLeft, ChevronRight, CreditCard, Dumbbell, Gift, HeartPulse, House, Landmark, PawPrint, Plane, ReceiptText, Repeat, Shirt, ShoppingBag, ShoppingCart,
   Smartphone, Tag, Ticket, Utensils, X, type LucideIcon, Eye, EyeOff } from 'lucide-react';
 import { formatoDinero, leerMonto, MONEDAS, simbolo, type Moneda } from '../../../shared/dinero.ts';
+import { CampoFecha } from './fecha.tsx';
 import { nombreMes, sumarMeses } from '../../../shared/fechas.ts';
 import type { Categoria, Cuenta, Tasa, TipoCuenta } from '../tipos.ts';
 import { usarAvisos } from './avisos.ts';
@@ -167,7 +168,8 @@ export function Formulario({ campos, inicial, guardar, boton, ocupado, cerrar, e
               case 'monto': return <CampoMonto id={id} valor={x as number} cambiar={(m) => poner(c.n, m)} moneda={c.moneda?.(v) ?? (v.moneda as Moneda) ?? 'CRC'} grande={c.grande} requerido={!c.opcional} />;
               case 'numero': return <input {...comun} type="number" inputMode="decimal" step={c.paso ?? 'any'} min={0} max={c.max} value={x as number} onChange={(e) => poner(c.n, e.target.value === '' ? '' : Number(e.target.value))} />;
               case 'dia': return <input {...comun} type="number" inputMode="numeric" min={c.opcional ? 0 : 1} max={31} value={x ? x as number : ''} onChange={(e) => poner(c.n, Number(e.target.value))} />;
-              case 'fecha': case 'mes': case 'hora': return <input {...comun} type={{ fecha: 'date', mes: 'month', hora: 'time' }[c.t]} value={(x as string) ?? ''} onChange={(e) => poner(c.n, e.target.value)} />;
+              case 'fecha': case 'mes': return <CampoFecha {...comun} tipo={c.t} valor={(x as string) ?? ''} cambiar={(f) => poner(c.n, f)} />;
+              case 'hora': return <input {...comun} type="time" value={(x as string) ?? ''} onChange={(e) => poner(c.n, e.target.value)} />;
               case 'nota': return <textarea {...comun} rows={2} maxLength={500} value={x as string} onChange={(e) => poner(c.n, e.target.value)} />;
               case 'lista': return <select {...comun} value={String(x ?? '')} onChange={(e) => { const o = op.find(([k]) => String(k) === e.target.value); poner(c.n, o && o[0] !== '' ? o[0] : null); }}><ListaOpciones op={op} /></select>;
               case 'segmento': return <div className="pestanas llena">{op.map(([k, t]) => <button key={k} type="button" aria-pressed={x === k} onClick={() => poner(c.n, k)}>{t}</button>)}</div>;

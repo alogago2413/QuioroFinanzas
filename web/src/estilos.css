@@ -305,3 +305,15 @@ select:hover:not(:disabled), .sugerido input:hover { border-color: var(--primari
 .recorrido-pasos { list-style: none; } .recorrido-pasos li { border-top: 1px solid var(--linea); } .recorrido-pasos li:first-child { border-top: 0; } .recorrido-pasos a { display: flex; align-items: center; gap: 13px; padding: 11px 0; text-decoration: none; } .recorrido-pasos a:hover b { text-decoration: underline; } .recorrido-pasos small { display: block; }
 .recorrido-puntos { display: flex; justify-content: center; align-self: end; gap: 6px; } .recorrido-puntos span { width: 7px; height: 7px; border-radius: 50%; background: var(--linea2); } .recorrido-puntos [data-activo] { width: 20px; border-radius: 4px; background: var(--primario); }
 .art[data-cerrada] b { color: inherit; text-decoration: none; } .planilla .rubro + .suave { margin: 6px 0 16px; } .art button small { display: block; } .art button small svg { vertical-align: -1px; }
+
+/* Fecha y mes: calendario propio, siempre en español. */
+.fecha { position: relative; display: block; min-width: 0; } .fecha > input { width: 100%; padding-right: 38px; cursor: pointer; } .fecha > svg { position: absolute; right: 13px; top: 50%; translate: 0 -50%; color: var(--tinta3); pointer-events: none; }
+.calendario { position: fixed; inset: auto; margin: 0; width: 304px; padding: 12px; border: 1px solid var(--linea); border-radius: 12px; background: var(--sup); color: var(--tinta); box-shadow: var(--sombra-2); font-weight: 400; }
+.calendario-alto { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.calendario-titulo { border: 0; background: none; padding: 6px 12px; border-radius: 8px; font-weight: 600; } .calendario-titulo::first-letter { text-transform: uppercase; } button.calendario-titulo { display: inline-block; } button.calendario-titulo:hover { background: var(--sup2); }
+.calendario-dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; } .calendario-dias abbr { text-align: center; font-size: .78rem; color: var(--tinta3); padding-block: 4px; text-decoration: none; }
+.calendario-meses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .calendario-meses button { height: 48px; text-transform: capitalize; }
+:is(.calendario-dias, .calendario-meses) button { border: 0; padding: 0; min-height: 38px; border-radius: 9px; background: none; } :is(.calendario-dias, .calendario-meses) button:hover { background: var(--sup2); }
+:is(.calendario-dias, .calendario-meses) button[aria-current] { color: var(--primario); font-weight: 700; box-shadow: inset 0 0 0 1px var(--linea2); }
+:is(.calendario-dias, .calendario-meses) button[aria-pressed='true'] { background: var(--primario); color: var(--sobre-primario); font-weight: 650; box-shadow: none; }
+.calendario-pie { display: flex; gap: 8px; margin-top: 10px; }

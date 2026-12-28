@@ -6,6 +6,7 @@ import { fechaLarga, hoy, nombreMes } from '../../../shared/fechas.ts';
 import { calcularSalario, type AjustesPlanilla, type Componente, type DeudaPlanilla, type EntradaSalario, type Incentivo, type ResultadoIncentivo, type Rubro } from '../../../shared/planilla.ts';
 import { usar, usarAccion } from '../api.ts';
 import { CampoMonto, Carga, Confirmar, Dinero, Encabezado, Formulario, Pestanas, Vacio, Ventana, type Valores } from '../ui/base.tsx';
+import { CampoFecha } from '../ui/fecha.tsx';
 
 interface Salario { id: number; anio: number; mes: number; fecha_pago: string; bruto: number; de_ley: number; voluntarias: number; neto: number; primera: number; segunda: number; componentes: Componente[]; entrada: EntradaSalario | null; nota: string }
 interface DeudaRebajada { id: number; nombre: string; acreedor: string; cuota: number; cargo: number; saldo: number; tasa: number }
@@ -81,8 +82,8 @@ function EditorSalario({ d, s, cerrar }: { d: Datos; s?: Salario; cerrar: () => 
         <div className="cuerpo planilla">
           <div>
             <div className="campos">
-              <div className="campo" data-media><label htmlFor="s-mes">Mes</label><input id="s-mes" type="month" required value={mes} onChange={(x) => setMes(x.target.value)} /></div>
-              <div className="campo" data-media><label htmlFor="s-fecha">Fecha de pago</label><input id="s-fecha" type="date" required value={fecha} onChange={(x) => setFecha(x.target.value)} /></div>
+              <div className="campo" data-media><label htmlFor="s-mes">Mes</label><CampoFecha id="s-mes" tipo="mes" required valor={mes} cambiar={(x) => setMes(x)} /></div>
+              <div className="campo" data-media><label htmlFor="s-fecha">Fecha de pago</label><CampoFecha id="s-fecha" required valor={fecha} cambiar={(x) => setFecha(x)} /></div>
               <div className="campo" data-media><label htmlFor="s-base">{base?.nombre ?? 'Salario base'}</label><CampoMonto id="s-base" requerido valor={aCentimos(e.base)} cambiar={(m) => setE((a) => ({ ...a, base: m / 100 }))} /></div>
               <div className="campo" data-media><label htmlFor="s-otros">Otros ingresos</label><CampoMonto id="s-otros" valor={aCentimos(e.otros_ingresos)} cambiar={(m) => setE((a) => ({ ...a, otros_ingresos: m / 100 }))} /></div>
             </div>
