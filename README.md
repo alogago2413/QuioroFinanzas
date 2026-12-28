@@ -51,7 +51,9 @@ Con el botón **PDF** el presupuesto se descarga, se imprime o se comparte desde
 - Arme la lista solo con el artículo y la cantidad. El precio se pone en la tienda; Caudal propone el último que pagó.
 - En la tienda, marque lo que compró y anote cuánto llevó y cuánto le costó, por unidad o por el total. Arriba ve cuánto lleva y cuánto le queda del presupuesto.
 - Al terminar, el total queda como gasto de una línea del presupuesto del mes que escoja, como **gasto extra** o sin presupuesto. Si la compra ya llegó desde Wallet, elíjala para no contarla dos veces.
-- El botón **PDF** es opcional: sirve para imprimir la lista con casillas o compartirla.
+- Anote **dónde compró**: un lugar para toda la lista y, si algo lo compró en otro lado, se cambia en ese artículo, incluso después de pagar. En cada mes ve cuánto se fue en cada lugar.
+- Las listas se ven **por mes**, tengan o no presupuesto. Las pendientes de otros meses salen al final.
+- El botón **PDF** es opcional: sirve para imprimir la lista con casillas o compartirla. Ya comprada, trae los precios, el total y el gasto por lugar.
 
 ## Monedas
 
@@ -82,13 +84,18 @@ Caudal avisa antes de cada pago y el día que vence. Hay que indicarle qué corr
 
 ## Monedas
 
-Cada persona escoge en **Mi perfil** su moneda principal: con ella empieza cada movimiento y se usa cuando Wallet no la indica. Si una compra viene en otra moneda, puede escribir cuánto le cobraron de verdad; si no, se usa su tipo de cambio. Los presupuestos y totales se llevan en colones.
+Cada persona escoge en **Mi perfil** su moneda principal: con ella empieza cada movimiento y se usa cuando Wallet no la indica. Si una compra viene en otra moneda, puede escribir cuánto le cobraron de verdad; si no, se usa su tipo de cambio. Los presupuestos y totales se llevan en colones. Al anotar solo se ofrecen la principal y las que haya agregado en **Monedas**; si la principal no es el colón, los colones se agregan ahí mismo.
+
+## Avisos del resumen
+
+**Necesita su atención** junta lo que importa hoy: pagos vencidos o por vencer, ahorros atrasados, personas que no han pagado, deudas sin pago anotado o que no bajan, y gastos que pasaron lo previsto. Cada aviso lleva a donde se resuelve y desaparece al resolverlo.
 
 ## Deudas y dinero prestado
 
 - **Deudas** se agrupa por lugar: todo lo que debe en el mismo banco, tienda o persona queda junto.
 - Si no sabe la tasa, basta con el saldo. Con cada pago anota en cuánto quedó la deuda y la diferencia se guarda como intereses o cargos.
-- En cada deuda decide si la cuota se agrega a los presupuestos que cree.
+- En cada deuda escoge **cómo la paga**: por aparte (lo normal), en el presupuesto de cada mes o **rebajada del salario**.
+- Lo rebajado del salario sale como deducción en cada salario nuevo y con él se anota el pago. Al editar o borrar el salario, el pago se corrige solo. No entra en el presupuesto, porque el salario neto ya viene rebajado. Los salarios que ya estaban registrados no se tocan.
 - **Dinero prestado** muestra primero a las personas y, dentro de cada una, lo que le debe.
 
 ## Personas y permisos
