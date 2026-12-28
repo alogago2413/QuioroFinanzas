@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { hoy } from '../../../shared/fechas.ts';
 import { EditorMovimiento } from './movimiento-editor.tsx';
 import { avisar } from '../ui/avisos.ts';
-import { Carga, Confirmar, Encabezado, Formulario, Vacio } from '../ui/base.tsx';
+import { Carga, Confirmar, Encabezado, Formulario, Pestanas, Vacio } from '../ui/base.tsx';
 
 interface Llave { id: number; nombre: string; pista: string; creado: string; ultimo_uso: string | null; usos: number }
 interface Recepcion { id: number; creado: string; ok: number; detalle: string; comercio: string; tarjeta: string; monto: string }
@@ -21,6 +21,7 @@ export default function Atajos() {
   const accion = usarAccion();
   const [anotar, setAnotar] = useState<Recepcion | null>(null);
   const [nueva, setNueva] = useState('');
+  const [ios, setIos] = useState<'27' | '26'>('27');
   const [borrar, setBorrar] = useState<Llave | null>(null);
   const [probando, setProbando] = useState(false);
   if (!data) return <Carga error={error} />;
@@ -46,29 +47,44 @@ export default function Atajos() {
               <span className="crece"><b>{x.ok ? x.detalle : `No se registró: ${x.comercio || 'compra sin comercio'}`}</b><small>{[cuando(x.creado), x.tarjeta, !x.ok && x.detalle].filter(Boolean).join(', ')}</small></span>
               {!x.ok && <button type="button" className="boton chico" onClick={() => setAnotar(x)}>Anotar a mano</button>}</li>))}</ul>)}
       </section>
-      <div className="dos">
-        <section className="panel guia">
-          <h2>Crear la automatización</h2>
-          {local && <p className="nota-aviso">Esta dirección solo funciona en este equipo. Para probar con el iPhone, abra Caudal con la dirección de este equipo en su Wi-Fi o publíquelo. Está explicado en docs/ATAJOS.md.</p>}
-          <ol>
-            <li><b>Cree una llave</b> en esta página y cópiela.</li>
-            <li>En el iPhone abra <b>Atajos</b>, pestaña <b>Automatización</b>, y agregue una de tipo <b>Transacción</b>. Elija sus tarjetas y que se ejecute sin preguntar.</li>
-            <li>Agregue la acción <b>Obtener contenido de URL</b> con esta dirección:<Copiar nombre="la dirección" texto={`${origen}/api/v1/transacciones`} /></li>
-            <li>Cambie el método a <b>POST</b> y agregue el encabezado <b>Authorization</b> con este valor:<Copiar nombre="el encabezado" texto={`Bearer ${nueva || 'SU_LLAVE'}`} /></li>
-            <li>En el cuerpo elija <b>JSON</b> y agregue tres campos de texto. En cada uno use la variable <b>Entrada del atajo</b> y escoja el dato:
-              <table><thead><tr><th>Campo</th><th>Dato de la transacción</th></tr></thead><tbody><tr><td><code>monto</code></td><td>Importe</td></tr><tr><td><code>comercio</code></td><td>Comercio</td></tr><tr><td><code>tarjeta</code></td><td>Tarjeta o pase</td></tr></tbody></table></li>
-            <li>Opcional: muestre una notificación con <code>mensaje</code>, que viene en la respuesta.</li>
-          </ol>
-          <p className="suave">Los nombres exactos pueden variar según su versión de iOS. Solo se registran los pagos hechos con Apple Pay; las compras con la tarjeta física se anotan a mano.</p>
-        </section>
-        <div className="pila">
           <section className="panel"><h2>Llaves</h2>
             {nueva && <div className="nota-ok"><p><b>Cópiela ahora.</b> Por seguridad no se vuelve a mostrar.</p><Copiar nombre="la llave" texto={nueva} /><div className="acciones"><button type="button" className="boton chico" disabled={probando} onClick={() => void probar(false)}>Probar la llave</button><button type="button" className="boton chico" disabled={probando} onClick={() => void probar(true)}>Simular una compra de ₡100</button></div></div>}
             {data.length === 0 && !nueva && <Vacio titulo="Sin llaves">Cree una por cada iPhone que quiera conectar.</Vacio>}
             <ul className="lista">{data.map((l) => <li key={l.id}><span className="ficha" data-color={1}><KeyRound size={16} aria-hidden /></span><span className="crece"><b>{l.nombre}</b><small>Termina en {l.pista}. {l.ultimo_uso ? `${l.usos} ${l.usos === 1 ? 'compra' : 'compras'}, la última ${cuando(l.ultimo_uso)}` : 'Sin usar todavía'}</small></span><button type="button" className="icono" aria-label={`Borrar ${l.nombre}`} onClick={() => setBorrar(l)}><Trash2 size={16} /></button></li>)}</ul>
             <Formulario key={data.length} campos={[{ n: 'nombre', e: 'Nombre de la llave nueva', t: 'texto', max: 60 }]} inicial={{ nombre: data.length ? '' : 'Mi iPhone' }} boton="Crear llave" ocupado={accion.isPending} guardar={(v) => accion.mutate({ ruta: '/llaves', cuerpo: v }, { onSuccess: (r) => setNueva(r.token as string) })} />
           </section>
-          <section className="panel"><h2>Qué pasa con cada compra</h2><ul className="hallazgos"><li>Va a la tarjeta con el mismo nombre que en Wallet. Si no existe, se crea.</li><li>Queda en Movimientos, en <b>Por aprobar</b>. No cuenta en nada hasta que usted la apruebe.</li><li>Al aprobarla escoge el presupuesto y la línea, si es un gasto extra o si no va en ninguno.</li><li>Si ya conoce el comercio, le sugiere el mismo lugar.</li><li>Dos compras iguales en menos de dos minutos se toman como repetidas.</li></ul></section>
+      <div className="dos">
+        <section className="panel guia">
+          <h2>Conectar su iPhone</h2>
+          {local && <p className="nota-aviso">Esta dirección solo funciona en este equipo. Para probar con el iPhone, abra Caudal con la dirección de este equipo en su Wi-Fi o publíquelo. Está explicado en docs/ATAJOS.md.</p>}
+          <Pestanas<'27' | '26'> etiqueta="Versión de iOS" valor={ios} cambiar={setIos} opciones={[['27', 'iOS 27'], ['26', 'iOS 26 o anterior']]} />
+          <p className="suave">Su versión está en Ajustes, General, Información. Abra esta página en el mismo iPhone para copiar y pegar, y no la cierre hasta terminar.</p>
+          <ol>
+            <li><b>Cree una llave.</b> Está arriba, en el cuadro Llaves. Solo se muestra una vez.</li>
+            {ios === '27' ? <>
+              <li><b>Cree el atajo.</b> Abra la app <b>Atajos</b> y toque <b>+</b>. En iOS 27 ya no hay que buscar una pestaña de automatizaciones: la automatización va dentro del atajo.</li>
+              <li><b>Dígale que arranque al pagar.</b> En el buscador de acciones escriba <b>Automatización</b> o toque esa etiqueta. En Apps toque <b>Cartera</b> (puede decir Wallet) y escoja <b>Cuando acerco una tarjeta de pago o pase</b>. Tiene que quedar como el primer bloque. Déjelo en cualquier tarjeta o toque ahí para escoger las suyas.</li>
+            </> : <li><b>Cree la automatización.</b> Abra <b>Atajos</b>, pestaña <b>Automatización</b>, y toque <b>+</b>. Escoja <b>Wallet</b> (en iOS 18 o anterior se llama <b>Transacción</b>), marque sus tarjetas y <b>Ejecutar inmediatamente</b>. Siga y escoja <b>Crear nuevo atajo</b>.</li>}
+            <li><b>Agregue el envío.</b> Busque la acción <b>Obtener contenido de URL</b> y agréguela{ios === '27' && ' debajo del primer bloque'}. En URL pegue esta dirección:<Copiar nombre="la dirección" texto={`${origen}/api/v1/transacciones`} /></li>
+            <li><b>Ponga su llave.</b> En esa misma acción toque la flecha o <b>Mostrar más</b>. En <b>Método</b> escoja <b>POST</b>. En <b>Encabezados</b> agregue uno:<Copiar nombre="el nombre del encabezado" texto="Authorization" />y en su valor pegue:<Copiar nombre="el valor del encabezado" texto={`Bearer ${nueva || 'SU_LLAVE'}`} />{!nueva && <small>Cree la llave primero para que aquí salga completa.</small>}</li>
+            <li><b>Agregue los datos de la compra.</b> En <b>Cuerpo de la solicitud</b> escoja <b>JSON</b> y agregue tres campos de tipo <b>Texto</b>, con el nombre en minúscula:
+              <table><thead><tr><th>Nombre</th><th>Dato que escoge</th></tr></thead><tbody><tr><td><code>monto</code></td><td>Monto, Cantidad o Importe</td></tr><tr><td><code>comercio</code></td><td>Comercio o Comerciante</td></tr><tr><td><code>tarjeta</code></td><td>Tarjeta o pase</td></tr></tbody></table>
+              {ios === '27' ? <>En el valor de cada uno toque <b>Seleccionar variable</b> y después la burbuja azul <b>Transacción</b>, la que sale bajo el primer bloque. Toque otra vez la burbuja y escoja el dato de la tabla.</> : <>En el valor de cada uno escoja la variable <b>Entrada del atajo</b>. Toque la burbuja y escoja el dato de la tabla.</>}</li>
+            {ios === '27' && <li><b>Que no pregunte.</b> En el primer bloque encienda <b>Automatización</b> y apague <b>Confirmar antes de ejecutar</b>. Después toque el botón de información <b>ⓘ</b>, <b>Privacidad</b>, y permita que se ejecute con el iPhone bloqueado.</li>}
+            <li><b>Compruebe la conexión.</b> Toque <b>▶</b> para ejecutarlo una vez y, si pide permiso para conectarse, escoja <b>Permitir siempre</b>. Arriba, en Últimas compras recibidas, sale “Prueba del atajo”.</li>
+            <li><b>Haga una compra.</b> Pague en una tienda acercando el iPhone. La compra aparece en Movimientos, en Por aprobar.</li>
+          </ol>
+          <h3>Si no funciona</h3>
+          <ul className="hallazgos">
+            <li><b>No sale la prueba:</b> revise que el método sea POST y que el valor del encabezado empiece con Bearer, un espacio y su llave.</li>
+            <li><b>Sale la prueba pero no la compra:</b> {ios === '27' ? 'revise que Automatización esté encendida en el primer bloque.' : 'revise que esté en Ejecutar inmediatamente y que la tarjeta esté marcada.'}</li>
+            <li><b>Pagó y dice que es una prueba:</b> los campos quedaron vacíos. {ios === '27' ? 'Vuelva a escogerlos desde la burbuja Transacción, no desde Entrada del atajo.' : 'Vuelva a escogerlos desde Entrada del atajo.'}</li>
+            <li><b>No sale nunca:</b> las compras en línea y las hechas con la tarjeta física no activan el atajo. Anótelas a mano.</li>
+          </ul>
+          <p className="suave">Apple puede cambiar alguna palabra según el idioma del teléfono. Guíese por el orden de los pasos.</p>
+        </section>
+        <div className="pila">
+          <section className="panel"><h2>Qué pasa con cada compra</h2><ul className="hallazgos"><li>Va a la tarjeta con el mismo nombre que en Wallet. Si no existe, se crea.</li><li>Queda en Movimientos, en <b>Por aprobar</b>. No cuenta en nada hasta que usted la apruebe.</li><li>Al aprobarla escoge el presupuesto y la línea, si es un gasto extra o si no va en ninguno.</li><li>Si ya conoce el comercio, al escoger un presupuesto le propone la línea.</li><li>Dos compras iguales en menos de dos minutos se toman como repetidas.</li></ul></section>
         </div>
       </div>
       {anotar && <EditorMovimiento inicial={{ comercio: anotar.comercio, nota: anotar.monto && `Wallet envió: ${anotar.monto}`, fecha: hoy(new Date(anotar.creado)) }} cerrar={() => setAnotar(null)} />}

@@ -60,11 +60,11 @@ v1.get('/prueba', async (c) => {
 
 const suelto = z.union([z.string(), z.number()]).nullish().transform((v) => (v == null ? '' : String(v).trim().slice(0, 200)));
 /** Acepta los nombres de campo en español o como los llama Apple en inglés, con o sin mayúsculas. */
-const NOMBRES: Record<string, string> = { amount: 'monto', importe: 'monto', cantidad: 'monto', merchant: 'comercio', card: 'tarjeta', pass: 'tarjeta', 'card or pass': 'tarjeta', name: 'nombre', currency: 'moneda', date: 'fecha' };
+const NOMBRES: Record<string, string> = { amount: 'monto', importe: 'monto', cantidad: 'monto', merchant: 'comercio', comerciante: 'comercio', 'tarjeta o pase': 'tarjeta', card: 'tarjeta', pass: 'tarjeta', 'card or pass': 'tarjeta', name: 'nombre', currency: 'moneda', date: 'fecha' };
 const traducir = (v: unknown): unknown => (v && typeof v === 'object' && !Array.isArray(v)
   ? Object.fromEntries(Object.entries(v).map(([k, x]) => { const n = k.trim().toLowerCase(); return [Object.hasOwn(NOMBRES, n) ? NOMBRES[n]! : n, x]; })) : v);
 const entrada = z.preprocess(traducir, z.object({
-  monto: z.union([z.string().max(60), z.number()]), comercio: suelto, tarjeta: suelto, nombre: suelto, moneda: suelto, fecha: suelto, id: suelto,
+  monto: z.union([z.string().max(60), z.number()]).nullish().transform((v) => v ?? ''), comercio: suelto, tarjeta: suelto, nombre: suelto, moneda: suelto, fecha: suelto, id: suelto,
 }));
 
 v1.post('/transacciones', async (c) => {
@@ -79,6 +79,11 @@ v1.post('/transacciones', async (c) => {
 async function registrarCompra(c: Context<EntornoV1>) {
   const uid = c.get('uid');
   const d = await leerCuerpo(c, entrada);
+  // Al ejecutar el atajo a mano, el iPhone no manda datos de ningún pago: sirve para comprobar la conexión.
+  if (String(d.monto).trim() === '' && !d.comercio && !d.tarjeta && !d.nombre) {
+    await anotarRecepcion(uid, true, 'Prueba del atajo, sin ninguna compra');
+    return c.json({ ok: true, mensaje: 'El atajo está conectado. Falta probarlo con un pago.' });
+  }
   const leido = leerMonto(d.monto);
   if (!leido || leido.centimos === 0) throw new ErrorApi(422, `No se pudo leer el monto "${String(d.monto)}".`);
   const pedida = d.moneda ? leerMonto(`1 ${d.moneda}`)?.moneda : null;
