@@ -227,6 +227,11 @@ export const MIGRACIONES: string[][] = [[
   "ALTER TABLE lista_articulos ADD COLUMN lugar TEXT NOT NULL DEFAULT ''",
   "UPDATE listas SET periodo = CASE WHEN mes <> '' THEN mes WHEN cerrada <> '' THEN substr(cerrada, 1, 7) ELSE substr(creada, 1, 7) END",
   "UPDATE listas SET lugar = COALESCE((SELECT m.comercio FROM movimientos m WHERE m.id = listas.movimiento_id AND m.comercio <> listas.nombre), '') WHERE movimiento_id IS NOT NULL",
+], [
+  // Póliza u otro cargo que va dentro de la cuota y no baja la deuda.
+  'ALTER TABLE deudas ADD COLUMN cargo INTEGER NOT NULL DEFAULT 0',
+  // 1: el interés se calcula por los días del mes; 0: es igual todos los meses (tasa anual / 12).
+  'ALTER TABLE deudas ADD COLUMN por_dias INTEGER NOT NULL DEFAULT 0',
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */

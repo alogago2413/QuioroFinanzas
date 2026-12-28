@@ -8,11 +8,11 @@ import { usar, usarAccion } from '../api.ts';
 import { CampoMonto, Carga, Confirmar, Dinero, Encabezado, Formulario, Pestanas, Vacio, Ventana, type Valores } from '../ui/base.tsx';
 
 interface Salario { id: number; anio: number; mes: number; fecha_pago: string; bruto: number; de_ley: number; voluntarias: number; neto: number; primera: number; segunda: number; componentes: Componente[]; entrada: EntradaSalario | null; nota: string }
-interface DeudaRebajada { id: number; nombre: string; acreedor: string; cuota: number; saldo: number; tasa: number }
+interface DeudaRebajada { id: number; nombre: string; acreedor: string; cuota: number; cargo: number; saldo: number; tasa: number }
 interface Datos { deudas: DeudaRebajada[]; anio: number; rubros: Rubro[]; ajustes: AjustesPlanilla; en_plan: string[]; salarios: Salario[]; incentivos: ResultadoIncentivo[] }
 const mesIso = (s: { anio: number; mes: number }) => `${s.anio}-${String(s.mes).padStart(2, '0')}`;
 /** Lo que se propone rebajar: la cuota o, si ya falta menos, lo que queda con el interés del mes. */
-const rebajo = (d: DeudaRebajada) => Math.min(d.cuota, d.saldo + Math.round(d.saldo * d.tasa / 1200)) / 100;
+const rebajo = (d: DeudaRebajada) => Math.min(d.cuota, d.saldo + d.cargo + Math.round(d.saldo * d.tasa / 1200)) / 100;
 const nombreDeuda = (d: DeudaRebajada) => (d.acreedor ? `${d.nombre}, ${d.acreedor}` : d.nombre);
 const C = ({ v }: { v: number }) => <Dinero v={aCentimos(v)} />;
 

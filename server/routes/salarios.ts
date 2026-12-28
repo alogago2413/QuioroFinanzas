@@ -30,7 +30,7 @@ salarios.get('/', async (c) => {
   const [filas, rubros, ajustes, enPlan, deudas] = await Promise.all([
     db.todos<FilaSalario>('SELECT * FROM salarios WHERE user_id = ? ORDER BY anio DESC, mes DESC, id DESC', [uid]), leerRubros(uid), leerAjustes(uid),
     db.todos<{ nota: string }>("SELECT DISTINCT p.mes nota FROM partidas p WHERE p.user_id = ? AND p.tipo = 'ingreso' AND p.nombre LIKE 'Salario % (planilla)'", [uid]),
-    db.todos('SELECT id, nombre, acreedor, cuota, saldo, tasa FROM deudas WHERE user_id = ? AND en_planilla = 1 AND activo = 1 ORDER BY acreedor, id', [uid]),
+    db.todos('SELECT id, nombre, acreedor, cuota, cargo, saldo, tasa FROM deudas WHERE user_id = ? AND en_planilla = 1 AND activo = 1 ORDER BY acreedor, id', [uid]),
   ]);
   const base = filas.map((s) => ({ anio: s.anio, mes: s.mes, bruto: aUnidades(s.bruto) }));
   return c.json({

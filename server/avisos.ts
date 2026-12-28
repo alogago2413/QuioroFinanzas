@@ -8,7 +8,7 @@ import { pagosPendientes } from './recordatorios.ts';
 
 /** Algo que la persona debería atender. `grave`: ya pasó la fecha o el dinero no alcanza. */
 export interface Aviso { clave: string; tema: 'pago' | 'ahorro' | 'cobro' | 'gasto' | 'deuda' | 'salario'; grave: boolean; titulo: string; detalle: string; monto: number | null; moneda: Moneda; ruta: string }
-interface Deuda { id: number; nombre: string; moneda: Moneda; saldo: number; tasa: number; cuota: number; dia: number; inicio: string; en_presupuesto: number; en_planilla: number; ultimo: string | null }
+interface Deuda { id: number; nombre: string; moneda: Moneda; saldo: number; tasa: number; cuota: number; cargo: number; dia: number; inicio: string; en_presupuesto: number; en_planilla: number; ultimo: string | null }
 
 const DIAS_CERCA = 3;        // Un pago se avisa desde tres días antes.
 const DIAS_SIN_ABONO = 30;   // Un préstamo sin plan de pagos se avisa si pasa un mes sin abonos.
@@ -55,7 +55,7 @@ async function deCobros(uid: number, prestamos: PrestamoConEstado[], hoyIso: str
 /** Deudas que se pagan por aparte: si pasó el día y no hay pago anotado, o si la cuota ni siquiera cubre el interés. */
 async function deDeudas(uid: number, hoyIso: string): Promise<Aviso[]> {
   const mes = mesDe(hoyIso);
-  const deudas = await db.todos<Deuda>(`SELECT d.id, d.nombre, d.moneda, d.saldo, d.tasa, d.cuota, d.dia, d.inicio, d.en_presupuesto, d.en_planilla,
+  const deudas = await db.todos<Deuda>(`SELECT d.id, d.nombre, d.moneda, d.saldo, d.tasa, d.cuota, d.cargo, d.dia, d.inicio, d.en_presupuesto, d.en_planilla,
     (SELECT MAX(p.fecha) FROM deuda_pagos p WHERE p.deuda_id = d.id AND p.user_id = d.user_id) ultimo FROM deudas d WHERE d.user_id = ? AND d.activo = 1 AND d.saldo > 0 AND d.cuota > 0`, [uid]);
   const avisos: Aviso[] = [];
   for (const d of deudas) {
@@ -63,7 +63,7 @@ async function deDeudas(uid: number, hoyIso: string): Promise<Aviso[]> {
     const vence = fechaEnMes(mes, d.dia);
     const aparte = !d.en_planilla && !(d.en_presupuesto && d.moneda === 'CRC');
     if (aparte && vence < hoyIso && mesDe(d.inicio) < mes && (!d.ultimo || mesDe(d.ultimo) < mes)) avisos.push({ ...base, clave: `deuda:${d.id}`, grave: true, titulo: `No ha anotado el pago de ${d.nombre}`, detalle: `Tocaba el ${fechaCorta(vence)}`, monto: d.cuota });
-    if (d.tasa > 0 && d.cuota <= Math.round(d.saldo * d.tasa / 1200)) avisos.push({ ...base, clave: `interes:${d.id}`, grave: true, titulo: `${d.nombre} no está bajando`, detalle: 'La cuota no alcanza ni para el interés del mes', monto: d.saldo });
+    if (d.tasa > 0 && d.cuota - d.cargo <= Math.round(d.saldo * d.tasa / 1200)) avisos.push({ ...base, clave: `interes:${d.id}`, grave: true, titulo: `${d.nombre} no está bajando`, detalle: 'La cuota no alcanza ni para el interés del mes', monto: d.saldo });
   }
   // Lo que se rebaja de la planilla solo baja si se registra el salario.
   if (deudas.some((d) => d.en_planilla)) {
