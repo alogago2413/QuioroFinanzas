@@ -123,6 +123,13 @@ describe('plan del mes', () => {
     await ana.pedir('DELETE', `/partidas/${id}/registro`);
     deuda = (await ana.pedir('GET', '/deudas')).datos[0];
     expect(deuda).toMatchObject({ saldo: 120000000, pagos: [] });
+    // Borrar el pago desde el detalle hace lo mismo: la línea queda pendiente y la deuda vuelve a subir.
+    await ana.pedir('POST', `/partidas/${id}/registro`, { fecha: hoy(), monto: 3000000, cuenta_id: null, completo: true });
+    await recargar();
+    expect((await ana.pedir('DELETE', `/movimientos/${datos.movimientos.find((m: Json) => m.partida_id === id).id}`)).estado).toBe(200);
+    await recargar();
+    expect(partida('Carro')).toMatchObject({ real: 0, hecho: false });
+    expect((await ana.pedir('GET', '/deudas')).datos[0]).toMatchObject({ saldo: 120000000, pagos: [] });
   });
   it('depositar el ahorro marca la cuota', async () => {
     const id = datos.partidas.find((p: Json) => p.tipo === 'ahorro' && p.quincena === 1).id;
@@ -136,6 +143,16 @@ describe('plan del mes', () => {
     const anotar = async (d: Json) => (await ana.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: hoy(), monto: 100000, moneda: 'CRC', cuenta_id: null, ...d })).datos.id as number;
     const ids = [await anotar({ comercio: 'Feria', categoria_id: categoria }), await anotar({ comercio: 'Taxi', categoria_id: null }), await anotar({ comercio: 'Aparte', en_presupuesto: false })];
     const antes = datos.resumen.extra;
+    // La lista de lo que va aparte no repite lo que ya está en el presupuesto.
+    const lista = async (filtro: string) => (await ana.pedir('GET', `/movimientos?${filtro}`)).datos;
+    const solos = await lista('aparte=1&buscar=Aparte');
+    expect(solos).toMatchObject({ cantidad: 1, gasto: 100000 });
+    expect((await lista('aparte=1')).filas.some((m: Json) => m.id === ids[0] || m.id === ids[1])).toBe(false);
+    expect((await lista('buscar=Feria')).cantidad).toBe(1);
+    // Cargado a un mes que aún no tiene presupuesto: no se ve en otra parte, así que sale aquí.
+    const suelto = await anotar({ comercio: 'Sin plan', fecha: '2025-01-10', en_presupuesto: true, presupuesto: '2025-01' });
+    expect((await lista('aparte=1&buscar=Sin plan')).filas.map((m: Json) => m.id)).toEqual([suelto]);
+    ids.push(suelto);
     await recargar();
     const [feria, taxi, aparte] = ids.map((id) => datos.movimientos.find((m: Json) => m.id === id && m.tipo === 'gasto'));
     expect(feria).toMatchObject({ nombre: 'Feria', partida_id: partida('Súper').id });
