@@ -27,10 +27,12 @@ json(join(salida, 'config.json'), {
   routes: [
     { src: '/api(?:/.*)?', dest: '/api' },
     { src: '/.*', headers: SEGURIDAD, continue: true },
-    { src: '/assets/.*', headers: { 'cache-control': 'public, max-age=31536000, immutable' }, continue: true },
     { handle: 'filesystem' },
-    { src: '/assets/.*', status: 404 },
+    { src: '/assets/.*', status: 404, headers: { 'cache-control': 'no-store' } },
     { src: '/.*', dest: '/index.html' },
+    // Solo los archivos que existen se guardan un año: un 404 guardado mientras se publica dejaría la página en blanco.
+    { handle: 'hit' },
+    { src: '/assets/.*', headers: { 'cache-control': 'public, max-age=31536000, immutable' }, continue: true },
   ],
   // Hora UTC: entre 7 y 8 a. m. en Costa Rica.
   crons: [{ path: '/api/tareas/diaria', schedule: '5 13 * * *' }],
