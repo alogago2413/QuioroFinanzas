@@ -37,24 +37,41 @@ export function crear(titulo: string, bajada: string, content: Content[], recibo
   return pdfMake.createPdf(doc).getBlob();
 }
 
-/** Lista de compras con casillas: sirve impresa para llevarla a la tienda o como comprobante de lo comprado. */
-export function pdfLista(l: Lista, articulos: Articulo[], lugar: string): Promise<Blob> {
-  const casilla = (lleno: boolean): TableCell => ({ canvas: [{ type: 'rect', x: 0, y: 1.5, w: 9, h: 9, r: 2, lineWidth: 0.8, lineColor: lleno ? PRIMARIO : SUAVE, ...(lleno ? { color: PRIMARIO } : {}) }] });
-  // Antes de comprar solo importa qué llevar y cuánto; los precios salen cuando ya hay algo comprado.
-  if (!l.cerrada && !articulos.some((a) => a.en_canasto)) {
-    return crear(l.nombre, `${lugar}. Al ${fechaDeHoy()}.`, [{ table: { headerRows: 1, dontBreakRows: true, widths: [12, '*', 70], body: [encabezados(['', 'Artículo'], ['Cantidad']),
-      ...articulos.map((a): TableCell[] => [casilla(false), { text: a.nombre }, { text: a.cantidad.toLocaleString('es-CR'), alignment: 'right' }])] }, layout: LINEAS }]);
-  }
-  const filas = (titulo: string, lista: Articulo[]): TableCell[][] => (lista.length === 0 ? [] : [
-    [{ text: titulo, bold: true, color: PRIMARIO, colSpan: 4 }, { text: '' }, { text: '' }, { text: '' }, lista[0]!.en_canasto ? num(lista.reduce((t, a) => t + totalDe(a), 0), { bold: true }) : { text: '' }].map((c) => ({ ...(c as object), fillColor: FONDO })) as TableCell[],
-    ...lista.map((a): TableCell[] => [casilla(Boolean(a.en_canasto)), { text: a.nombre }, { text: a.cantidad.toLocaleString('es-CR'), alignment: 'right' }, a.en_canasto && a.precio ? num(a.precio) : { text: '' }, a.en_canasto && totalDe(a) ? num(totalDe(a)) : { text: '' }])]);
+/** Lista de compras con casillas: impresa sirve para llevarla a la tienda y, ya comprada, como comprobante. */
+export function pdfLista(l: Lista, articulos: Articulo[], destino: string, disponible: number | null): Promise<Blob> {
+  const casilla = (lleno: boolean): TableCell => ({ canvas: [
+    { type: 'rect', x: 0, y: 1.5, w: 10, h: 10, r: 2, lineWidth: 0.9, lineColor: lleno ? PRIMARIO : SUAVE, ...(lleno ? { color: PRIMARIO } : {}) },
+    ...(lleno ? [{ type: 'polyline' as const, lineWidth: 1.4, lineColor: '#ffffff', points: [{ x: 2.4, y: 6.8 }, { x: 4.4, y: 8.8 }, { x: 7.8, y: 4.4 }] }] : []),
+  ] });
+  const cantidad = (a: Articulo): TableCell => ({ text: a.cantidad.toLocaleString('es-CR'), alignment: 'right' });
   const comprados = articulos.filter((a) => a.en_canasto);
+  const faltan = articulos.filter((a) => !a.en_canasto);
   const total = comprados.reduce((t, a) => t + totalDe(a), 0);
-  return crear(l.nombre, `${lugar}. ${l.cerrada ? `Comprada el ${fechaLarga(l.cerrada)}` : `Al ${fechaDeHoy()}`}. Montos en colones.`, [
-    { table: { headerRows: 1, dontBreakRows: true, widths: [12, '*', 60, 80, 80], body: [encabezados(['', 'Artículo'], ['Cantidad', 'Precio c/u', 'Total']),
-      ...filas('Por comprar', articulos.filter((a) => !a.en_canasto)), ...filas('Comprado', comprados),
-      [{ text: 'Total', bold: true, fontSize: 11, colSpan: 4 }, { text: '' }, { text: '' }, { text: '' }, num(total, { bold: true, fontSize: 11 })]] }, layout: LINEAS },
-  ]);
+  const nombre = (a: Articulo): TableCell => ({ stack: [{ text: a.nombre }, ...(a.lugar ? [{ text: a.lugar, fontSize: 8, color: SUAVE }] : [])] });
+  const dato = (rot: string, valor: string): Content => ({ stack: [{ text: rot, color: SUAVE, fontSize: 8.5 }, { text: valor.charAt(0).toUpperCase() + valor.slice(1), bold: true, fontSize: 11, margin: [0, 2, 0, 0] }] });
+  const datos: Content[] = [
+    dato('Dónde', l.lugar || 'Sin indicar'), dato(l.cerrada ? 'Fecha' : 'Mes', l.cerrada ? fechaLarga(l.cerrada) : nombreMes(l.periodo)), dato('Se carga a', destino),
+    l.cerrada ? dato('Pagado', `${plata(l.total)} colones`) : disponible != null ? dato('Disponible', `${plata(disponible)} colones`) : dato('Artículos', String(articulos.length)),
+  ];
+  const franja: Content = { table: { widths: ['*', '*', '*', '*'], body: [datos.map((c) => ({ ...(c as object), fillColor: FONDO, margin: [8, 7, 8, 7] })) as TableCell[]] }, layout: 'noBorders', margin: [0, 0, 0, 16] };
+  const contenido: Content[] = [franja];
+  if (faltan.length) {
+    // Antes de comprar, el precio va en blanco para escribirlo a mano en la tienda.
+    contenido.push(subtitulo(l.cerrada ? `No se compró (${faltan.length})` : `Por comprar (${faltan.length})`), {
+      table: { headerRows: 1, dontBreakRows: true, widths: l.cerrada ? [12, '*', 60] : [12, '*', 60, 90], body: [cabecera(['', 'Artículo'], l.cerrada ? ['Cantidad'] : ['Cantidad', 'Precio']),
+        ...faltan.map((a): TableCell[] => [casilla(false), nombre(a), cantidad(a), ...(l.cerrada ? [] : [{ text: '' }])])] }, layout: CUADRO, margin: [0, 0, 0, 16] });
+  }
+  if (comprados.length) {
+    contenido.push(subtitulo(`${l.cerrada ? 'Comprado' : 'En el canasto'} (${comprados.length})`), {
+      table: { headerRows: 1, dontBreakRows: true, widths: [12, '*', 60, 80, 85], body: [cabecera(['', 'Artículo'], ['Cantidad', 'Precio c/u', 'Total']),
+        ...comprados.map((a): TableCell[] => [casilla(true), nombre(a), cantidad(a), a.precio ? num(a.precio) : { text: '' }, totalDe(a) ? num(totalDe(a), { bold: true }) : { text: '' }]),
+        [{ text: 'Total de los artículos', bold: true, colSpan: 4, alignment: 'right' }, { text: '' }, { text: '' }, { text: '' }, num(total, { bold: true, fontSize: 11 })]] }, layout: CUADRO, margin: [0, 0, 0, 10] });
+    if (l.cerrada && l.total !== total) contenido.push({ text: `La factura fue de ${plata(l.total)}: ${plata(Math.abs(l.total - total))} ${l.total > total ? 'más' : 'menos'} que la suma de los artículos.`, color: SUAVE, fontSize: 9 });
+    // Con más de un lugar, cuánto se fue en cada uno.
+    const porLugar = [...Map.groupBy(comprados, (a) => a.lugar || l.lugar || 'Sin indicar')];
+    if (porLugar.length > 1) contenido.push({ stack: [subtitulo('Por lugar'), { table: { widths: ['*', 85], body: porLugar.map(([n, x]): TableCell[] => [{ text: `${n} (${x.length})` }, num(x.reduce((t, a) => t + totalDe(a), 0))]) }, layout: LINEAS }], unbreakable: true, margin: [0, 8, 0, 0] });
+  }
+  return crear(l.nombre, `Lista de compras. ${l.cerrada ? 'Compra terminada' : `Al ${fechaDeHoy()}`}. Montos en colones.`, contenido);
 }
 
 /** Presupuesto del mes en tamaño carta, listo para imprimir o enviar. */
