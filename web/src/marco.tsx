@@ -9,7 +9,7 @@ import type { Usuario } from './tipos.ts';
 import { Recorrido } from './ui/recorrido.tsx';
 
 const GRUPOS: [string, [string, string, LucideIcon][]][] = [
-  ['', [['/', 'Resumen', House], ['/movimientos', 'Movimientos', ReceiptText], ['/por-aprobar', 'Wallet', Inbox], ['/cuentas', 'Cuentas', Landmark], ['/tarjetas', 'Tarjetas', CreditCard], ['/plan', 'Presupuesto', CalendarRange], ['/listas', 'Listas de compras', ShoppingBasket]]],
+  ['', [['/', 'Resumen', House], ['/plan', 'Presupuesto', CalendarRange], ['/movimientos', 'Movimientos', ReceiptText], ['/por-aprobar', 'Wallet', Inbox], ['/tarjetas', 'Tarjetas', CreditCard], ['/listas', 'Listas de compras', ShoppingBasket], ['/cuentas', 'Cuentas', Landmark]]],
   ['Planificación', [['/catalogos/ingresos', 'Ingresos fijos', Wallet], ['/catalogos/gastos', 'Gastos fijos', CalendarCheck], ['/salarios', 'Salarios', HandCoins], ['/ahorros', 'Ahorros', PiggyBank], ['/guardado', 'Dinero guardado', Vault], ['/prestado', 'Dinero prestado', Handshake], ['/deudas', 'Deudas', Scale], ['/reportes', 'Reportes', ChartNoAxesColumn]]],
   ['Configuración', [['/catalogos/categorias', 'Categorías', Tags], ['/monedas', 'Monedas', Coins], ['/iphone', 'Conectar iPhone', Smartphone]]],
 ];
@@ -38,11 +38,11 @@ export function Marco({ usuario, children }: { usuario: Usuario; children: React
       <a className="saltar" href="#contenido">Ir al contenido</a>
       <aside className="lado" data-abierto={menu || undefined}>
         <div className="lado-alto"><Logo /><button type="button" className="icono solo-movil" onClick={() => setMenu(false)} aria-label="Cerrar menú"><X size={20} /></button><button type="button" className="icono solo-escritorio" onClick={cambiarAncho} aria-label={angosto ? 'Abrir el menú' : 'Encoger el menú'} title={angosto ? 'Abrir el menú' : 'Encoger el menú'}>{angosto ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}</button></div>
-        {!admin && <button type="button" className="boton primario solo-escritorio" onClick={() => setNuevo(true)} title={angosto ? 'Anotar movimiento' : undefined}><Plus size={18} aria-hidden /><span>Anotar movimiento</span></button>}
         <nav aria-label="Principal">
           {(admin ? [] : GRUPOS).map(([g, lista]) => <div key={g}>{g && <h2><span>{g}</span></h2>}{lista.map(enlace)}</div>)}
           {admin && enlace(['/admin', 'Administración', ShieldCheck])}
         </nav>
+        {!admin && <button type="button" className="boton primario solo-escritorio" onClick={() => setNuevo(true)} title={angosto ? 'Anotar movimiento' : undefined}><Plus size={18} aria-hidden /><span>Anotar movimiento</span></button>}
         <div className="lado-pie">
           {enlace(['/cuenta', usuario.nombre, CircleUserRound])}
           <button type="button" onClick={salir} title={angosto ? 'Salir' : undefined}><LogOut size={18} aria-hidden /><span>Salir</span></button>
