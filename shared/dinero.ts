@@ -15,13 +15,12 @@ export const redondearConversion = (centimos: number, colones: number): number =
 export const aCentimos = (valor: number): number => Math.round((valor + Number.EPSILON) * 100);
 export const aUnidades = (centimos: number): number => centimos / 100;
 
-/** Formato costarricense: ₡12 500,50. Omite los decimales cuando son cero. */
+/** Formato costarricense, siempre con dos decimales: ₡12 500,00. */
 export function formatoDinero(centimos: number, moneda: Moneda = 'CRC', opciones: { signo?: boolean } = {}): string {
   const absoluto = Math.abs(Math.round(centimos));
-  const entero = Math.floor(absoluto / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');
-  const resto = absoluto % 100;
+  const entero = Math.floor(absoluto / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
   const signo = centimos < 0 ? '−' : opciones.signo && centimos > 0 ? '+' : '';
-  return `${signo}${simbolo(moneda)}${entero}${resto ? `,${resto.toString().padStart(2, '0')}` : ''}`;
+  return `${signo}${simbolo(moneda)}${entero},${(absoluto % 100).toString().padStart(2, '0')}`;
 }
 
 /** Versión corta para ejes y tarjetas pequeñas: ₡1,2 M, ₡350 mil. */

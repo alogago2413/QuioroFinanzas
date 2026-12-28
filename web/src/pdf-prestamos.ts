@@ -4,50 +4,69 @@ import { fechaLarga, hoy } from '../../shared/fechas.ts';
 import { montoEnLetras, numeroEnLetras } from '../../shared/letras.ts';
 import { TOPE_LEGAL, avisoTope, describirForma } from '../../shared/prestamos.ts';
 import type { Abono, Deudor, Prestamista, Prestamo } from './pages/prestado/datos.tsx';
-import { FONDO, LINEAS, PRIMARIO, ROJO, SUAVE, crear, encabezados, subtitulo } from './pdf.ts';
+import { CUADRO, FONDO, LINEAS, PRIMARIO, ROJO, SUAVE, cabecera, crear, encabezados, subtitulo } from './pdf.ts';
 
-/** La letra del documento no trae el símbolo del colón: los montos en colones van sin símbolo o con la palabra. */
-const plata = (v: number, p: Prestamo) => formatoDinero(v, p.moneda).replace('₡', '').replaceAll('\u202f', '\u00a0');
+/** La letra del documento no trae el símbolo del colón: los montos en colones llevan CRC. */
+const plata = (v: number, p: Prestamo) => formatoDinero(v, p.moneda).replace('₡', 'CRC\u00a0');
 const celda = (v: number, p: Prestamo, extra: object = {}): TableCell => ({ text: plata(v, p), alignment: 'right', noWrap: true, ...extra });
-const nota = (ps: Prestamo[]) => (ps.some((p) => p.moneda === 'CRC') ? 'Montos en colones, salvo que se indique otra moneda.' : '');
+const numerica = (f: string) => f.split('-').reverse().join('/');
 const pct = (n: number) => `${n.toLocaleString('es-CR', { maximumFractionDigits: 2 })} %`;
 const datos = (filas: [string, string][]): Content => ({ table: { widths: [130, '*'], body: filas.map(([k, v]): TableCell[] => [{ text: k, color: SUAVE }, { text: v, bold: true }]) }, layout: LINEAS, margin: [0, 0, 0, 14] });
 const ESTADO = { pagada: 'Pagado', atrasada: 'Atrasado', parcial: 'Una parte', pendiente: 'Pendiente' } as const;
 
+const situacion = ({ estado: e }: Prestamo): TableCell => (e.total === 0 ? { text: 'Pagado', color: PRIMARIO } : e.vencido ? { text: 'Atrasado', color: ROJO, bold: true } : { text: e.proxima ? 'Al día' : 'Sin fecha fija' });
+
+/** Mismo orden que el Control Mensual: persona, resumen, detalle de cuentas e historial de abonos. */
 export function pdfEstadoCuenta(ps: Prestamo[], d: Deudor, yo: string): Promise<Blob> {
-  return crear('Estado de cuenta', `${d.nombre}. Al ${fechaLarga(hoy())}. ${nota(ps)}`, [
-    { text: `Dinero prestado por ${yo}.`, margin: [0, 0, 0, 12] },
-    ...ps.flatMap((p): Content[] => {
+  const monedas = [...new Set(ps.map((p) => p.moneda))];
+  const abonos = ps.flatMap((p) => p.abonos.map((a) => ({ a, p }))).sort((x, y) => y.a.fecha.localeCompare(x.a.fecha) || y.a.id - x.a.id);
+  const conInteres = ps.some((p) => p.tasa > 0);
+  const dato = (text: string): TableCell => ({ text, bold: true });
+  const cuadro = (widths: (string | number)[], body: TableCell[][], abajo = 14): Content => ({ table: { headerRows: 1, dontBreakRows: true, widths, body }, layout: CUADRO, margin: [0, 0, 0, abajo] });
+  return crear('Estado de cuenta', `Al ${fechaLarga(hoy())}`, [
+    { table: { widths: [62, '*', 62, 120], body: [
+      [{ text: 'Persona', color: SUAVE }, dato(d.nombre), { text: 'Cédula', color: SUAVE }, dato(d.cedula || 'Sin indicar')],
+      [{ text: 'Le debe a', color: SUAVE }, dato(yo), { text: 'Teléfono', color: SUAVE }, dato(d.telefono || 'Sin indicar')]] }, layout: { ...CUADRO, fillColor: () => FONDO }, margin: [0, 0, 0, 12] },
+    cuadro([70, '*', '*', '*'], [cabecera(['Préstamos'], ['Monto original', 'Total abonado', 'Saldo pendiente']), ...monedas.map((m): TableCell[] => {
+      const suyos = ps.filter((p) => p.moneda === m);
+      const suma = (f: (p: Prestamo) => number, extra = {}) => celda(suyos.reduce((t, p) => t + f(p), 0), suyos[0]!, { bold: true, fontSize: 11.5, ...extra });
+      return [{ text: String(suyos.length), bold: true, fontSize: 11.5 }, suma((p) => p.monto), suma((p) => p.estado.abonado), suma((p) => p.estado.total, { color: PRIMARIO })];
+    })]),
+    subtitulo('Detalle de cuentas'),
+    cuadro(['*', 62, 88, 88, 88], [cabecera(['Referencia', 'Estado'], ['Original', 'Abonado', 'Saldo']), ...ps.map((p): TableCell[] => {
       const { estado: e } = p;
-      const abonos = [...p.abonos].reverse();
-      const conInteres = p.tasa > 0;
-      return [subtitulo(p.concepto), datos([
-        ['Prestado', `${plata(p.monto, p)}, el ${fechaLarga(p.inicio)}`], ['Ha abonado', plata(e.abonado, p)], ['Forma de pago', describirForma(p)],
-        ...(conInteres ? [['Interés', `${pct(p.tasa)} anual${p.tasa_mora ? `, y ${pct(p.tasa_mora)} por atraso` : ''}`], ['Intereses a hoy', plata(e.interes + e.mora, p)]] as [string, string][] : []),
-        ...(e.vencido ? [['Atrasado', `${plata(e.al_dia, p)}, desde el ${fechaLarga(e.atrasado_desde)}`]] as [string, string][] : []), ...(e.proxima ? [['Próximo pago', `${plata(e.proxima.monto, p)}, el ${fechaLarga(e.proxima.fecha)}`]] as [string, string][] : []), ['Total por pagar', plata(e.total, p)]]),
-      ...(abonos.length ? [{ table: { headerRows: 1, dontBreakRows: true, widths: conInteres ? ['*', 80, 80, 80, 80] : ['*', 100, 100], body: [encabezados(['Abonos'], conInteres ? ['Monto', 'A intereses', 'A la deuda', 'Quedó en'] : ['Monto', 'Quedó en']),
-        ...abonos.map((a): TableCell[] => { const r = e.reparto[a.id]!; return [{ text: fechaLarga(a.fecha) }, celda(a.monto, p), ...(conInteres ? [celda(r.interes + r.mora, p), celda(r.capital, p)] : []), celda(r.saldo, p)]; })] }, layout: LINEAS, margin: [0, 0, 0, 14] } as Content] : [{ text: 'Sin abonos.', color: SUAVE, margin: [0, 0, 0, 14] } as Content]),
-      ...(e.cuotas.length > 1 && e.total ? [{ table: { headerRows: 1, dontBreakRows: true, widths: conInteres ? ['*', 90, 90, 70] : ['*', 110, 80], body: [encabezados(['Pagos previstos'], [...(conInteres ? ['Interés'] : []), 'Pago', 'Estado']),
-        ...e.cuotas.map((x): TableCell[] => [{ text: fechaLarga(x.fecha) }, ...(conInteres ? [celda(x.interes, p)] : []), celda(x.pago, p), { text: ESTADO[x.estado], alignment: 'right', color: x.estado === 'atrasada' ? ROJO : SUAVE }])] }, layout: LINEAS, margin: [0, 0, 0, 18] } as Content] : [])];
-    }),
+      const lineas = [`Prestado el ${numerica(p.inicio)}. ${describirForma(p)}.`,
+        ...(p.tasa ? [`Interés del ${pct(p.tasa)} anual${p.tasa_mora ? `, y ${pct(p.tasa_mora)} por atraso` : ''}. Intereses a hoy: ${plata(e.interes + e.mora, p)}.`] : []),
+        ...(e.proxima ? [`Próximo pago: ${plata(e.proxima.monto, p)}, el ${numerica(e.proxima.fecha)}.`] : [])];
+      return [{ stack: [{ text: p.concepto, bold: true }, ...lineas.map((text) => ({ text, color: SUAVE, fontSize: 8 })), ...(e.vencido ? [{ text: `Atrasado: ${plata(e.al_dia, p)}, desde el ${numerica(e.atrasado_desde)}.`, color: ROJO, fontSize: 8 }] : [])] },
+        situacion(p), celda(p.monto, p), celda(e.abonado, p), celda(e.total, p, { bold: true })];
+    })]),
+    subtitulo('Historial de abonos'),
+    abonos.length ? cuadro([54, '*', 70, 28, ...(conInteres ? [78] : []), 82, 82], [cabecera(['Fecha', 'Referencia', 'Método', 'N.º'], [...(conInteres ? ['A intereses'] : []), 'Monto', 'Quedó en']),
+      ...abonos.map(({ a, p }): TableCell[] => { const r = p.estado.reparto[a.id]!; return [{ text: numerica(a.fecha) }, { text: p.concepto }, { text: a.medio || 'Sin indicar' }, { text: String(a.id) }, ...(conInteres ? [celda(r.interes + r.mora, p)] : []), celda(a.monto, p, { bold: true }), celda(r.saldo, p)]; })]) : { text: 'Sin abonos.', color: SUAVE, margin: [0, 0, 0, 14] },
+    ...ps.filter((p) => p.estado.cuotas.length > 1 && p.estado.total).flatMap((p): Content[] => [subtitulo(ps.length > 1 ? `Pagos previstos: ${p.concepto}` : 'Pagos previstos'),
+      cuadro(['*', ...(p.tasa ? [90] : []), 90, 74], [cabecera(['Fecha'], [...(p.tasa ? ['Interés'] : []), 'Pago', 'Estado']),
+        ...p.estado.cuotas.map((x): TableCell[] => [{ text: numerica(x.fecha) }, ...(p.tasa ? [celda(x.interes, p)] : []), celda(x.pago, p), { text: ESTADO[x.estado], alignment: 'right', color: x.estado === 'atrasada' ? ROJO : SUAVE }])])]),
   ]);
 }
 
+/** Recibo pequeño, con los recuadros y el monto resaltado del Control Mensual. */
 export function pdfComprobante(p: Prestamo, a: Abono, d: Deudor, yo: string): Promise<Blob> {
   const r = p.estado.reparto[a.id]!;
-  return crear(`Comprobante de abono n.º ${a.id}`, `${fechaLarga(a.fecha)}. ${nota([p])}`, [
-    { table: { widths: ['*'], body: [[{ stack: [{ text: 'Monto recibido', color: SUAVE }, { text: plata(a.monto, p), bold: true, fontSize: 22, color: PRIMARIO }, { text: montoEnLetras(a.monto, p.moneda), color: SUAVE }], fillColor: FONDO, margin: [12, 10, 12, 10] }]] }, layout: 'noBorders', margin: [0, 0, 0, 14] },
-    datos([['Recibido de', `${d.nombre}${d.cedula ? `, cédula ${d.cedula}` : ''}`], ['Recibido por', yo], ['Préstamo', `${p.concepto}, por ${plata(p.monto, p)}`], ['Forma de pago', a.medio || 'Sin indicar'],
-      ...(p.tasa ? [['A intereses', plata(r.interes + r.mora, p)], ['A la deuda', plata(r.capital, p)]] as [string, string][] : []), ['Quedó debiendo', plata(r.saldo, p)], ...(a.nota ? [['Nota', a.nota]] as [string, string][] : [])]),
-    firmas([[yo, 'Recibe']]),
-  ]);
+  const filas = (pares: [string, string][]): Content => ({ table: { widths: [74, '*'], body: pares.map(([k, v]): TableCell[] => [{ text: k, color: SUAVE, fontSize: 8 }, { text: v, bold: true }]) }, layout: { ...CUADRO, vLineWidth: (i: number) => (i === 1 ? 0 : 0.5), fillColor: () => null, paddingTop: () => 3.2, paddingBottom: () => 3.2 } });
+  return crear('Caudal', 'Comprobante de abono recibido', [
+    filas([['Comprobante', `N.º ${a.id}`], ['Fecha', numerica(a.fecha)], ['Método', a.medio || 'Sin indicar'], ['Persona', d.nombre], ...(d.cedula ? [['Cédula', d.cedula]] as [string, string][] : []), ['Recibido por', yo], ['Referencia', p.concepto]]),
+    { table: { widths: ['*'], body: [[{ stack: [{ text: 'Monto recibido', color: SUAVE, fontSize: 8 }, { text: plata(a.monto, p), bold: true, fontSize: 16, color: PRIMARIO, alignment: 'right' }, { text: montoEnLetras(a.monto, p.moneda), color: SUAVE, fontSize: 7.5, alignment: 'right' }], fillColor: '#e6f4f1' }]] }, layout: { ...CUADRO, fillColor: () => null }, margin: [0, 6, 0, 6] },
+    filas([...(p.tasa ? [['A intereses', plata(r.interes + r.mora, p)], ['A la deuda', plata(r.capital, p)]] as [string, string][] : []), ['Saldo pendiente', plata(r.saldo, p)], ...(a.nota ? [['Nota', a.nota]] as [string, string][] : [])]),
+    { text: 'Documento generado desde Caudal', color: SUAVE, fontSize: 7, alignment: 'center', margin: [0, 7, 0, 0] },
+  ], true);
 }
 
 /* Documentos para firmar, con el texto que ya usaba el Control Mensual. */
 const firmas = (quienes: [string, string][]): Content => ({ columns: quienes.map(([nombre, rol]) => ({ width: 230, stack: [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 210, y2: 0, lineWidth: 0.8 }] }, { text: nombre, bold: true, margin: [0, 5, 0, 0] }, { text: rol, color: SUAVE }] })), columnGap: 30, margin: [0, 56, 0, 0], unbreakable: true } as Content);
 const calidades = (nombre: string, x: { cedula: string; estado_civil: string; ocupacion: string; direccion: string }) =>
   [nombre.toUpperCase(), 'mayor de edad', x.estado_civil.toLowerCase(), x.ocupacion.toLowerCase(), x.direccion && `con domicilio en ${x.direccion}`, `cédula número ${x.cedula}`].filter(Boolean).join(', ');
-const enLetras = (v: number, p: Prestamo) => `${montoEnLetras(v, p.moneda).toUpperCase()} (${plata(v, p)}${p.moneda === 'CRC' ? ' colones' : ''})`;
+const enLetras = (v: number, p: Prestamo) => `${montoEnLetras(v, p.moneda).toUpperCase()} (${plata(v, p)})`;
 function pagos(p: Prestamo): string {
   const c = p.estado.cuotas;
   // Un plan que empezó después del préstamo reparte solo lo que faltaba: el documento vale por el saldo de ese día.
@@ -69,7 +88,7 @@ export function pdfPagare(p: Prestamo, d: Deudor, yo: Prestamista, nombre: strin
   const contacto = [d.telefono && `teléfono ${d.telefono}`, d.correo && `correo ${d.correo}`].filter(Boolean).join(' y ');
   const lugar = yo.lugar || 'San José';
   const fecha = fechaLarga(p.plan_desde);
-  return crear(`Pagaré n.º ${p.id}`, `Por ${plata(base(p), p)} ${p.moneda === 'CRC' ? 'colones' : ''}. ${lugar}, ${fecha}.`, [
+  return crear(`Pagaré n.º ${p.id}`, `Por ${plata(base(p), p)}. ${lugar}, ${fecha}.`, [
     parrafo(`Yo, ${calidades(d.nombre, d)}, en adelante EL DEUDOR, por medio de este PAGARÉ me obligo de forma incondicional a pagar a la orden de ${calidades(nombre, yo)}, en adelante EL ACREEDOR, la suma de ${enLetras(base(p), p)}, en ${lugar} o mediante transferencia a la cuenta que EL ACREEDOR indique.`),
     parrafo(`Esta suma se pagará ${pagos(p)}.`), parrafo(intereses(p)),
     parrafo('La falta de pago en la fecha convenida facultará al tenedor de este pagaré para dar por vencida anticipadamente la totalidad de la obligación y exigir de inmediato el pago del saldo y los gastos de cobro judicial y extrajudicial.'),
@@ -84,7 +103,7 @@ export function pdfContrato(p: Prestamo, d: Deudor, yo: Prestamista, nombre: str
   const monto = base(p);
   const medios = (t: string, x: string) => [t && `teléfono ${t}`, x && `correo ${x}`].filter(Boolean).join(' y ') || 'los medios que oportunamente comunique';
   const clausula = (titulo: string, text: string): Content => ({ text: [{ text: `${titulo}. `, bold: true }, text], alignment: 'justify', lineHeight: 1.2, margin: [0, 0, 0, 8] });
-  return crear(`Contrato de préstamo personal n.º ${p.id}`, `Por ${plata(monto, p)} ${p.moneda === 'CRC' ? 'colones' : ''}. ${lugar}, ${fechaLarga(p.plan_desde)}.`, [
+  return crear(`Contrato de préstamo personal n.º ${p.id}`, `Por ${plata(monto, p)}. ${lugar}, ${fechaLarga(p.plan_desde)}.`, [
     datos([['Monto', plata(monto, p)], ['Moneda', MONEDAS[p.moneda][0]], ['Interés', p.tasa ? `${pct(p.tasa)} anual${p.tasa_mora ? `. Por atraso: ${pct(p.tasa_mora)}` : ''}` : 'Sin intereses'], ['Forma de pago', describirForma(p)], ...(c.length ? [['Total por pagar', plata(c.reduce((t, x) => t + x.pago, 0), p)]] as [string, string][] : [])]),
     parrafo(`Entre nosotros, ${calidades(nombre, yo)}, en adelante EL ACREEDOR, y ${calidades(d.nombre, d)}, en adelante EL DEUDOR, convenimos en celebrar este contrato de préstamo personal, que se regirá por las siguientes cláusulas:`),
     clausula('PRIMERA, monto y destino', `EL ACREEDOR otorga a EL DEUDOR un préstamo por la suma de ${enLetras(monto, p)}, para: ${p.concepto}.`),

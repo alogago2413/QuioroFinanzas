@@ -529,7 +529,7 @@ describe('dinero prestado', () => {
     await correr('2031-01-27'); await correr('2031-01-28');
     expect(correos).toHaveLength(1);
     expect(correos[0]).toMatchObject({ para: 'rosa@prueba.test', de: 'Otra (Caudal)', responder: 'nueva@prueba.test' });
-    expect(correos[0].texto).toContain('40\u202f000');
+    expect(correos[0].texto).toContain('40\u00a0000,00');
     expect(correos[0].texto).toContain('SINPE 8888-0000');
     expect(correos[0].texto).not.toMatch(/inter[eé]s|Celular/i);
     expect(correos[0].html).not.toContain('<img>');

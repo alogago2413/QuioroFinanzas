@@ -12,7 +12,8 @@ describe('montos', () => {
   ])('lee %s', (texto, centimos, moneda) => expect(leerMonto(texto)).toEqual({ centimos, moneda }));
   it.each(['', 'gratis', '10 de 20', null, undefined, {}, NaN])('rechaza %s', (x) => expect(leerMonto(x)).toBeNull());
   it('formatea', () => {
-    expect(formatoDinero(1250050)).toBe('₡12\u202f500,50');
+    expect(formatoDinero(1250050)).toBe('₡12\u00a0500,50');
+    expect(formatoDinero(69424000)).toBe('₡694\u00a0240,00');
     expect(formatoDinero(-899, 'USD')).toBe('−$8,99');
   });
 });

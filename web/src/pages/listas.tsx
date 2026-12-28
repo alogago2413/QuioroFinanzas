@@ -56,7 +56,7 @@ function Todas() {
       <div className="rejilla">{abiertas.map((l) => (
         <Link key={l.id} to={`/listas/${l.id}`} className="panel lista-tarjeta">
           <div className="panel-alto"><h2><span className="ficha" data-color={3} aria-hidden><ShoppingBasket size={17} /></span>{l.nombre}</h2></div><small>{lugarDe(l)}</small>
-          <span className="cifra"><Dinero v={l.echados ? l.canasto : l.estimado} /></span><small>{l.echados ? <>en el canasto, de <Dinero v={l.estimado} /> estimados</> : 'estimados'}</small>
+          <span className="cifra">{l.echados ? <Dinero v={l.canasto} /> : l.articulos}</span><small>{l.echados ? 'en el canasto' : l.articulos === 1 ? 'artículo por comprar' : 'artículos por comprar'}</small>
           <Barra valor={l.echados} total={l.articulos} /><small>{l.articulos === 0 ? 'Todavía sin artículos' : `${l.echados} de ${l.articulos} artículos echados`}</small>
         </Link>))}</div>
       {compradas.length > 0 && <section className="panel"><h2>Compradas</h2><ul className="lista">{compradas.map((l) => (
@@ -137,7 +137,6 @@ function Una({ id }: { id: string }) {
   const entrada = useRef<HTMLInputElement>(null);
   const [nombre, setNombre] = useState('');
   const [cantidad, setCantidad] = useState('1');
-  const [precio, setPrecio] = useState(0);
   const [abrir, setAbrir] = useState<'editar' | 'pagar' | 'borrar' | null>(null);
   const [articulo, setArticulo] = useState<Articulo | null>(null);
   const [comprar, setComprar] = useState<Articulo | null>(null);
@@ -149,6 +148,7 @@ function Una({ id }: { id: string }) {
   const estimado = articulos.reduce((t, a) => t + totalDe(a), 0);
   const disponible = partida ? partida.planeado - partida.real : null;
   const resto = disponible == null ? null : disponible - canasto;
+  const faltan = articulos.filter((a) => !a.en_canasto).length;
   const sinPrecio = articulos.filter((a) => a.en_canasto && !a.precio).length;
 
   /** Se ve al instante y se guarda detrás: en el súper la conexión puede ser lenta. */
@@ -160,24 +160,20 @@ function Una({ id }: { id: string }) {
     accion.mutate({ ruta: `/listas/${l.id}/articulos/${a.id}`, metodo: 'PUT', cuerpo: { nombre: nuevo.nombre, cantidad: nuevo.cantidad, precio: nuevo.precio, costo: nuevo.costo, en_canasto: Boolean(nuevo.en_canasto) } }, { onError: () => void consultas.invalidateQueries({ queryKey: clave }) });
   };
   const echar = (a: Articulo) => (a.en_canasto ? cambiar(a, { en_canasto: 0, costo: null }) : setComprar(a));
+  /** Al armar la lista no se pide precio: el de la última vez se guarda para proponerlo en la tienda. */
+  const conocido = (t: string) => conocidos.find((x) => x.nombre.toLowerCase() === t.trim().toLowerCase())?.precio ?? 0;
   const agregar = (e: FormEvent) => {
     e.preventDefault();
-    accion.mutate({ ruta: `/listas/${l.id}/articulos`, cuerpo: { nombre, cantidad: Number(cantidad.replace(',', '.')) || 1, precio } }, { onSuccess: () => { setNombre(''); setCantidad('1'); setPrecio(0); entrada.current?.focus(); } });
+    accion.mutate({ ruta: `/listas/${l.id}/articulos`, cuerpo: { nombre, cantidad: Number(cantidad.replace(',', '.')) || 1, precio: conocido(nombre) } }, { onSuccess: () => { setNombre(''); setCantidad('1'); entrada.current?.focus(); } });
   };
-  const escribir = (t: string) => {
-    setNombre(t);
-    const antes = conocidos.find((x) => x.nombre.toLowerCase() === t.trim().toLowerCase());
-    if (antes) setPrecio(antes.precio);
-  };
-  const grupo = (titulo: string, filas: Articulo[], total: number) => filas.length > 0 && (
-    <section className="panel tablero"><div className="art-alto"><h2>{titulo} ({filas.length})</h2><span><Dinero v={total} /></span></div>
+  const grupo = (titulo: string, filas: Articulo[], total?: number) => filas.length > 0 && (
+    <section className="panel tablero"><div className="art-alto"><h2>{titulo} ({filas.length})</h2>{total != null && <span><Dinero v={total} /></span>}</div>
       {filas.map((a) => (
-        <div key={a.id} className="art" data-echado={a.en_canasto || undefined}>
+        <div key={a.id} className="art" data-echado={a.en_canasto || undefined} data-simple={!a.en_canasto || undefined}>
           <button type="button" className="echar" aria-pressed={Boolean(a.en_canasto)} disabled={cerrada} aria-label={a.en_canasto ? `Sacar ${a.nombre} del canasto` : `Ya compré ${a.nombre}`} onClick={() => echar(a)}><Check size={19} strokeWidth={3} /></button>
           <button type="button" className="sin-estilo" disabled={cerrada} onClick={() => setArticulo(a)}><b>{a.nombre}</b></button>
           {cerrada ? <small>{a.cantidad.toLocaleString('es-CR')} ×</small> : <span className="cantidad"><button type="button" className="icono" disabled={a.cantidad <= 1} aria-label={`Menos ${a.nombre}`} onClick={() => cambiar(a, { cantidad: Math.max(1, a.cantidad - 1) })}><Minus size={15} /></button><span>{a.cantidad.toLocaleString('es-CR')}</span><button type="button" className="icono" aria-label={`Más ${a.nombre}`} onClick={() => cambiar(a, { cantidad: a.cantidad + 1 })}><Plus size={15} /></button></span>}
-          {cerrada ? <Dinero v={a.precio} /> : <Precio a={a} guardar={(p) => cambiar(a, { precio: p })} />}
-          <Dinero v={totalDe(a)} />
+          {Boolean(a.en_canasto) && <>{cerrada ? <Dinero v={a.precio} /> : <Precio a={a} guardar={(p) => cambiar(a, { precio: p })} />}<Dinero v={totalDe(a)} /></>}
         </div>))}
     </section>
   );
@@ -196,21 +192,20 @@ function Una({ id }: { id: string }) {
       <section className="canasto" data-pasado={(resto != null && resto < 0 && !cerrada) || undefined} aria-label="Resumen de la compra">
         {cerrada ? <div><span><small>Pagado</small><b><Dinero v={l.total} /></b></span><span><small>Según la lista</small><b><Dinero v={canasto} /></b></span></div> : <>
           <div><span><small>En el canasto</small><b><Dinero v={canasto} /></b></span>
-            {resto != null ? <span><small>{resto < 0 ? 'Se pasó del presupuesto por' : 'Le quedan del presupuesto'}</small><b><Dinero v={Math.abs(resto)} /></b></span> : <span><small>Toda la lista</small><b><Dinero v={estimado} /></b></span>}</div>
-          <Barra valor={canasto} total={disponible != null && disponible > 0 ? disponible : estimado} />
-          <small>{articulos.filter((a) => a.en_canasto).length} de {articulos.length} artículos{disponible != null && <>. Toda la lista suma <Dinero v={estimado} /></>}{sinPrecio > 0 && `. ${sinPrecio} sin precio`}</small></>}
+            {resto != null ? <span><small>{resto < 0 ? 'Se pasó del presupuesto por' : 'Le quedan del presupuesto'}</small><b><Dinero v={Math.abs(resto)} /></b></span> : <span><small>Faltan</small><b>{faltan} {faltan === 1 ? 'artículo' : 'artículos'}</b></span>}</div>
+          {disponible != null && disponible > 0 ? <Barra valor={canasto} total={disponible} /> : <Barra valor={articulos.length - faltan} total={articulos.length} />}
+          <small>{articulos.filter((a) => a.en_canasto).length} de {articulos.length} artículos{sinPrecio > 0 && `. ${sinPrecio} sin precio`}</small></>}
       </section>
       {!cerrada && (
         <form className="panel agregar" onSubmit={agregar}>
-          <div className="campo"><label htmlFor="art-nombre">Artículo</label><input ref={entrada} id="art-nombre" list="conocidos" required maxLength={80} autoComplete="off" placeholder="Arroz, 2 kg" value={nombre} onChange={(e) => escribir(e.target.value)} /></div>
+          <div className="campo"><label htmlFor="art-nombre">Artículo</label><input ref={entrada} id="art-nombre" list="conocidos" required maxLength={80} autoComplete="off" placeholder="Arroz, 2 kg" value={nombre} onChange={(e) => setNombre(e.target.value)} /></div>
           <div className="campo"><label htmlFor="art-cant">Cantidad</label><input id="art-cant" inputMode="decimal" pattern="\d+([.,]\d+)?" title="Un número, por ejemplo 2 o 1,5" value={cantidad} onChange={(e) => setCantidad(e.target.value)} /></div>
-          <div className="campo"><label htmlFor="art-precio">Precio c/u</label><CampoMonto id="art-precio" valor={precio} cambiar={setPrecio} /></div>
           <button type="submit" className="boton primario" disabled={accion.isPending} aria-label="Agregar a la lista"><Plus size={17} aria-hidden />Agregar</button>
-          <datalist id="conocidos">{conocidos.map((x) => <option key={x.nombre} value={x.nombre}>{formatoDinero(x.precio)}</option>)}</datalist>
+          <datalist id="conocidos">{conocidos.map((x) => <option key={x.nombre} value={x.nombre} />)}</datalist>
         </form>
       )}
-      {articulos.length === 0 && <section className="panel"><Vacio titulo="La lista está vacía">Agregue lo que va a comprar. El precio puede ponerlo ahora o en la tienda; la próxima vez Caudal se lo recuerda.</Vacio></section>}
-      {grupo(cerrada ? 'No se compró' : 'Por comprar', articulos.filter((a) => !a.en_canasto), estimado - canasto)}
+      {articulos.length === 0 && <section className="panel"><Vacio titulo="La lista está vacía">Agregue lo que va a comprar y cuánto. El precio se pone en la tienda, al marcar cada artículo.</Vacio></section>}
+      {grupo(cerrada ? 'No se compró' : 'Por comprar', articulos.filter((a) => !a.en_canasto))}
       {grupo(cerrada ? 'Comprado' : 'En el canasto', articulos.filter((a) => a.en_canasto), canasto)}
       {pdf && <CompartirPdf titulo={l.nombre} cerrar={() => setPdf(false)} preparar={async () => (await import('../pdf.ts')).pdfLista(l, articulos, partida ? `${partida.nombre}, ${nombreMes(partida.mes)}` : lugarDe(l))} />}
       {comprar && <Comprar a={comprar} cerrar={() => setComprar(null)} guardar={(x) => { cambiar(comprar, x); setComprar(null); }} />}
@@ -219,7 +214,7 @@ function Una({ id }: { id: string }) {
       {abrir === 'borrar' && <Confirmar titulo="Borrar lista" boton="Borrar" cerrar={() => setAbrir(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/listas/${l.id}`, metodo: 'DELETE', listo: 'Lista borrada' }, { onSuccess: () => navegar('/listas') })}><p>Se borrará “{l.nombre}” con sus artículos. {cerrada && 'El gasto registrado se conserva.'}</p></Confirmar>}
       {articulo && <Ventana titulo="Editar artículo" cerrar={() => setArticulo(null)}><Formulario boton="Guardar" cerrar={() => setArticulo(null)} inicial={{ ...articulo }}
         borrar={() => accion.mutate({ ruta: `/listas/${l.id}/articulos/${articulo.id}`, metodo: 'DELETE' }, { onSuccess: () => setArticulo(null) })}
-        campos={[{ n: 'nombre', e: 'Artículo', t: 'texto', max: 80 }, { n: 'cantidad', e: 'Cantidad', t: 'numero', media: true, paso: 0.001, ayuda: 'Acepta decimales, por ejemplo 1,5 kg.' }, { n: 'precio', e: 'Precio c/u', t: 'monto', media: true, opcional: true }]}
+        campos={[{ n: 'nombre', e: 'Artículo', t: 'texto', max: 80 }, { n: 'cantidad', e: 'Cantidad', t: 'numero', media: true, paso: 0.001, ayuda: 'Acepta decimales, por ejemplo 1,5 kg.' }, { n: 'precio', e: 'Precio c/u', t: 'monto', media: true, opcional: true, si: () => Boolean(articulo.en_canasto) }]}
         guardar={(v) => { cambiar(articulo, { nombre: v.nombre as string, cantidad: Number(v.cantidad), precio: v.precio as number }); setArticulo(null); }} /></Ventana>}
     </>
   );

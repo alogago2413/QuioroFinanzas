@@ -17,7 +17,10 @@ export const TIPO_CUENTA: Record<TipoCuenta, string> = { credito: 'Tarjeta de cr
 
 export function Dinero({ v, m = 'CRC', signo, tono }: { v: number; m?: Moneda; signo?: boolean; tono?: 'auto' | 'positivo' | 'negativo' }) {
   const clase = tono === 'auto' ? (v < 0 ? 'negativo' : v > 0 ? 'positivo' : '') : tono ?? '';
-  return <span className={`dinero ${clase}`}>{formatoDinero(v, m, { signo })}</span>;
+  // El símbolo va aparte para separarlo del primer número: en letra grande se encimaban.
+  const s = simbolo(m);
+  const [antes, despues] = formatoDinero(v, m, { signo }).split(s);
+  return <span className={`dinero ${clase}`}>{antes}<span className="simbolo">{s}</span>{despues}</span>;
 }
 export function IconoCategoria({ c }: { c?: Categoria | null }) {
   const I = ICONOS[c?.icono ?? 'etiqueta'] ?? Tag;
