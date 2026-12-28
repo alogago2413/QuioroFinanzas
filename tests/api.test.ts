@@ -322,14 +322,15 @@ describe('plan del mes', () => {
     expect(con.bruto - con.de_ley - con.voluntarias).toBe(con.neto);
     expect(con.componentes.find((c: Json) => c.deuda_id === id)).toMatchObject({ nombre: 'Personal, Junta', monto: 50_000 });
     let d = await ver();
-    expect([d.saldo, d.pagos.length, d.pagos[0].interes]).toEqual([455_000_00, 1, 5_000_00]);
+    const interes = 5_000_00; // sin escoger otra cosa, la tasa anual entre 12
+    expect([d.saldo, d.pagos.length, d.pagos[0].interes]).toEqual([450_000_00 + interes, 1, interes]);
     // Guardarlo igual no repite el pago; el pago no se borra desde la deuda.
     expect((await ana.pedir('PUT', `/salarios/${salario}`, cuerpo(50_000))).estado).toBe(200);
-    expect((await ver()).saldo).toBe(455_000_00);
+    expect((await ver()).saldo).toBe(450_000_00 + interes);
     expect((await ana.pedir('DELETE', `/deudas/pagos/${d.pagos[0].id}`)).estado).toBe(409);
     expect((await ana.pedir('PUT', `/salarios/${salario}`, cuerpo(60_000))).estado).toBe(200);
     d = await ver();
-    expect([d.saldo, d.pagos.length]).toEqual([445_000_00, 1]);
+    expect([d.saldo, d.pagos.length]).toEqual([440_000_00 + interes, 1]);
     // Nadie rebaja una deuda ajena y un error no deja nada a medias.
     expect((await eva2.pedir('POST', '/salarios', cuerpo(1))).estado).toBe(422);
     expect((await eva2.pedir('GET', '/salarios')).datos.salarios).toEqual([]);
@@ -363,6 +364,21 @@ describe('plan del mes', () => {
     expect((await eva2.pedir('PUT', '/perfil/recorrido')).estado).toBe(200);
     expect((await eva2.pedir('GET', '/pendientes')).datos.recorrido).toBe(false);
     expect((await ana.pedir('GET', '/pendientes')).datos.recorrido).toBe(true);
+  });
+
+  it('interés por los días del mes, si la deuda lo dice, y la póliza no baja la deuda', async () => {
+    // Montos ficticios; el interés es saldo × tasa × días del mes / 365, sin redondear hacia arriba.
+    const base = { nombre: 'Con póliza', acreedor: 'Junta', saldo: 1_000_000_00, cuota: 30_000_00, dia: 28, inicio: '2024-01-01', tasa_sabida: true, tasa: 10, en_presupuesto: false, en_planilla: true, por_dias: true, activo: true };
+    expect((await ana.pedir('POST', '/deudas', { ...base, cargo: 30_000_00 })).estado).toBe(422);
+    const { id } = (await ana.pedir('POST', '/deudas', { ...base, cargo: 1_500_00 })).datos;
+    const salario = (mes: number, dia: string) => ana.pedir('POST', '/salarios', { anio: 2025, mes, fecha_pago: dia, entrada: { base: 800_000, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {}, deudas: [{ id, activo: true, valor: 30_000 }] } });
+    const a = (await salario(2, '2025-02-28')).datos.id;
+    const ver = async () => (await ana.pedir('GET', '/deudas')).datos.find((d: Json) => d.id === id);
+    const interes = Math.floor(1_000_000_00 * 10 * 28 / 36500);
+    expect(await ver()).toMatchObject({ saldo: 1_000_000_00 - (30_000_00 - 1_500_00 - interes), pagos: [{ interes: interes + 1_500_00 }] });
+    await ana.pedir('DELETE', `/salarios/${a}`);
+    expect((await ver()).saldo).toBe(1_000_000_00);
+    await ana.pedir('DELETE', `/deudas/${id}`);
   });
 
   it('avisos del inicio: deuda sin pago, ahorro atrasado y préstamo sin abonos', async () => {
