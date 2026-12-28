@@ -38,6 +38,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "lucide-react": "^1.96.0",
+    "pdfjs-dist": "^6.5.438",
     "pdfmake": "^0.3.16",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
