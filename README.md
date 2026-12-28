@@ -34,6 +34,17 @@ Las opciones van en un archivo `.env`; la lista está en [Variables de entorno](
 
 Las compras históricas importadas aparecen en Movimientos y Tarjetas marcadas como **Aparte** y no suman en el presupuesto: el sistema anterior ya las tenía dentro de los pagos del mes y se contarían dos veces.
 
+## Cómo le pagan
+
+En **Mi perfil → Datos personales** cada persona dice si le pagan **semanal, bisemanal, quincenal o mensual**. Si no lo indica, es quincenal. De ahí sale cómo se divide cada mes: los filtros del presupuesto, sus totales, el PDF, la colilla y lo que se propone al crear ingresos, gastos y ahorros.
+
+- Con pago semanal o bisemanal se pide la fecha de un pago; los demás se calculan a partir de ese. Cada parte va de un día de pago al siguiente, y los días antes del primer pago del mes cuentan en la primera.
+- Los totales de arriba siguen el filtro: todo el mes, lo pendiente o una parte. Un gasto variable se reparte parejo entre las partes.
+- Un pago cuenta en la parte del mes de su línea, aunque se haga otro día.
+- Al cambiar la forma de pago, los presupuestos ya creados se dividen de la forma nueva sin cambiar sus líneas.
+
+Un gasto fijo puede dividirse entre las dos quincenas, o repetirse en cada pago si es semanal o bisemanal. Al editar o borrar un ingreso o gasto fijo se puede llevar el cambio a los presupuestos abiertos, del mes en curso en adelante: no toca donde ya hay algo pagado y, al editar, tampoco lo ajustado a mano.
+
 ## Cómo se crea un presupuesto
 
 En **Presupuesto → Nuevo presupuesto** elija el mes y con qué empezar: sus ingresos y gastos fijos, una copia de otro mes o en blanco. Después agregue, cambie o quite líneas. Si el mes ya existe, el mismo botón ofrece abrirlo o empezarlo de nuevo. Al rehacerlo, lo ya pagado o recibido vuelve a la línea que se llame igual; lo que no tenga línea queda como gasto extra.
