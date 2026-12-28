@@ -79,6 +79,8 @@ Cada persona agrega las que usa. Todas tienen **compra** y **venta** en colones:
 - La **forma de pago** puede ser sin fecha fija, un solo pago, cada semana, quincena o mes, o cada cierta cantidad de días. De ahí salen las fechas y lo atrasado.
 - Al registrar un abono se abre su **comprobante**: se envía por correo con el PDF adjunto, por WhatsApp o se descarga. WhatsApp abre el mensaje escrito y usted lo envía; el PDF se adjunta desde el menú de compartir del teléfono.
 - Si activa los recordatorios de un préstamo, Caudal le escribe a la persona según su forma de pago: vea [docs/RECORDATORIOS.md](docs/RECORDATORIOS.md#a-quien-le-debe).
+- **Enviar estado de cuenta** manda un correo con el detalle y el PDF adjunto: cada préstamo con sus movimientos, su saldo y los pagos que faltan. Los recordatorios automáticos llevan el detalle en el correo, sin PDF.
+- Los PDF se abren dentro de Caudal, con botones para enviar, compartir o descargar.
 - El estado de cuenta, el pagaré y el contrato se generan en PDF. Los dos últimos son modelos generales: pida a un abogado que los revise.
 - Los abonos no crean movimientos. Si quiere ver ese dinero en una cuenta, anote el ingreso aparte.
 
@@ -120,11 +122,15 @@ Cada persona escoge en **Mi perfil** su moneda principal: con ella empieza cada 
 Para registrarse, la persona escribe su nombre, su correo y su contraseña dos veces. Le llega un enlace que vence en 24 horas; al abrirlo confirma con esa contraseña y se crea la cuenta. Luego espera la aprobación de un superadministrador, y entra con la contraseña que registró.
 
 - **¿Olvidó su contraseña?** envía un enlace de un solo uso que vence en 1 hora. Al cambiarla se cierran las sesiones abiertas.
+- La contraseña lleva al menos 10 caracteres, con minúscula, mayúscula, número y símbolo. La pantalla marca lo que ya cumple y dice si es débil, regular o fuerte. Las que ya existían siguen sirviendo.
+- La sesión se cierra a los 15 minutos sin usarse, con un aviso un minuto antes.
 - Todo cambio de contraseña se avisa al correo registrado. Si cambia de correo, el nuevo se confirma antes de usarse y se avisa al anterior.
 - Hay topes de intentos y de correos: 5 registros por hora desde una misma conexión, 3 al día por dirección y 60 al día en total. Los correos de registro no llevan texto escrito por quien llenó el formulario.
 - Sin correo de salida configurado ([docs/RECORDATORIOS.md](docs/RECORDATORIOS.md)), el registro y el olvido no se ofrecen: el superadministrador crea las cuentas y entrega el enlace.
 
 El superadministrador aprueba, crea, corrige, bloquea o borra cuentas y genera enlaces para poner la contraseña. No tiene presupuesto propio ni puede ver montos ni movimientos ajenos desde la aplicación. Una cuenta nueva empieza en blanco. Quien administre el servidor sí tiene acceso al archivo de la base.
+
+En **Accesos** queda cada intento de entrar durante 180 días: persona, fecha, IP, lugar aproximado, equipo y resultado. El lugar lo deduce Vercel de la IP; en una instalación propia no se conoce. En **Bitácora** queda lo que se hace en la administración.
 
 ## Estructura
 
