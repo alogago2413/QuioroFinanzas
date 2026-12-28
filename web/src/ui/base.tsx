@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
-  Banknote, BookOpen, Car, ChevronLeft, ChevronRight, CreditCard, Dumbbell, Gift, HeartPulse, House, Landmark, PawPrint, Plane, ReceiptText, Repeat, Shirt, ShoppingBag, ShoppingCart,
+  Banknote, BookOpen, Car, ChevronDown, ChevronLeft, ChevronRight, CreditCard, Dumbbell, Gift, HeartPulse, House, Landmark, PawPrint, Plane, ReceiptText, Repeat, Shirt, ShoppingBag, ShoppingCart,
   Smartphone, Tag, Ticket, Utensils, X, type LucideIcon, Eye, EyeOff } from 'lucide-react';
 import { formatoDinero, leerMonto, MONEDAS, simbolo, type Moneda } from '../../../shared/dinero.ts';
 import { nombreMes, sumarMeses } from '../../../shared/fechas.ts';
@@ -111,6 +111,31 @@ export interface Campo {
   /** Va dentro de «Más detalles». */ mas?: boolean;
   /** Control a la medida, para `t: 'propio'`. */ ver?: (v: Valores, poner: Poner, id: string) => ReactNode;
 }
+/** Texto libre que propone lo que ya usó antes. Con flechas y Enter se escoge; también se puede escribir algo nuevo. */
+export function CampoSugerido({ valor, cambiar, sugerencias, ...resto }: { valor: string; cambiar: (v: string) => void; sugerencias: string[]; id: string; required?: boolean; maxLength?: number; placeholder?: string; ref?: Ref<HTMLInputElement>; 'aria-describedby'?: string }) {
+  const [abierta, setAbierta] = useState(false);
+  const [activa, setActiva] = useState(-1);
+  const texto = sinTildes(valor.trim());
+  const todas = sugerencias.some((s) => sinTildes(s) === texto); // ya escogida: se muestran las demás
+  const lista = sugerencias.filter((s) => !texto || todas || sinTildes(s).includes(texto)).slice(0, 40);
+  const ver = abierta && lista.length > 0;
+  const escoger = (s: string) => { cambiar(s); setAbierta(false); setActiva(-1); };
+  return (
+    <span className="sugerido" data-abierto={ver || undefined}>
+      <input {...resto} type="text" role="combobox" aria-expanded={ver} aria-controls={`${resto.id}-l`} aria-autocomplete="list" aria-activedescendant={ver && activa >= 0 ? `${resto.id}-l${activa}` : undefined} autoComplete="off" value={valor}
+        onFocus={() => setAbierta(true)} onClick={() => setAbierta(true)} onBlur={() => { setAbierta(false); setActiva(-1); }} onChange={(e) => { cambiar(e.target.value); setAbierta(true); setActiva(-1); }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && ver) { e.preventDefault(); e.stopPropagation(); setAbierta(false); }
+          if (e.key === 'Enter' && ver && activa >= 0) { e.preventDefault(); escoger(lista[activa]!); }
+          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && lista.length) { e.preventDefault(); setAbierta(true); setActiva((a) => (e.key === 'ArrowDown' ? (a + 1) % lista.length : a <= 0 ? lista.length - 1 : a - 1)); }
+        }} />
+      {sugerencias.length > 0 && <ChevronDown size={16} aria-hidden />}
+      <ul id={`${resto.id}-l`} role="listbox" aria-label="Lo que ya usó" hidden={!ver} ref={(el) => { if (ver && activa < 0) el?.scrollIntoView({ block: 'nearest' }); }} onMouseDown={(e) => e.preventDefault()}>{lista.map((s, i) => <li key={s} id={`${resto.id}-l${i}`} role="option" aria-selected={i === activa} data-elegida={sinTildes(s) === texto || undefined}
+        ref={i === activa ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} onClick={() => escoger(s)}>{s}</li>)}</ul>
+    </span>
+  );
+}
+const sinTildes = (t: string) => t.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
 type Poner = (n: string, x: unknown) => void;
 /** Contraseña con botón para verla. Con `igual` dice, mientras se escribe, si coincide con la otra. */
 function CampoClave({ id, valor, igual, cambiar, ...resto }: { id: string; valor: string; igual?: string; cambiar: (v: string) => void; autoComplete: string; minLength?: number; maxLength: number; required: boolean; 'aria-describedby'?: string }) {
@@ -149,7 +174,7 @@ export function Formulario({ campos, inicial, guardar, boton, ocupado, cerrar, e
               case 'color': return <div className="colores">{[1, 2, 3, 4, 5, 6, 7, 0].map((k) => <button key={k} type="button" className="ficha" data-color={k} aria-pressed={x === k} aria-label={['Gris', 'Azul', 'Naranja', 'Verde', 'Amarillo', 'Rojo', 'Celeste', 'Morado'][k]} onClick={() => poner(c.n, k)} />)}</div>;
               case 'icono': return <div className="colores">{Object.entries(ICONOS).map(([k, I]) => <button key={k} type="button" className="ficha" data-color={x === k ? v.color as number : 'no'} aria-pressed={x === k} aria-label={k} onClick={() => poner(c.n, k)}><I size={17} /></button>)}</div>;
               case 'clave': return <CampoClave {...comun} valor={x as string} igual={c.igualA ? v[c.igualA] as string : undefined} autoComplete={c.auto ?? 'off'} minLength={c.auto === 'new-password' ? 10 : undefined} maxLength={c.max ?? 120} cambiar={(t) => poner(c.n, t)} />;
-              default: return <><input {...comun} list={c.sugerencias?.length ? `${id}-l` : undefined} type={c.t === 'correo' ? 'email' : 'text'} maxLength={c.max ?? 120} autoComplete={c.auto ?? 'off'} value={x as string} onChange={(e) => poner(c.n, e.target.value)} />{c.sugerencias?.length ? <datalist id={`${id}-l`}>{c.sugerencias.map((s) => <option key={s} value={s} />)}</datalist> : null}</>;
+              default: return c.sugerencias ? <CampoSugerido {...comun} sugerencias={c.sugerencias} maxLength={c.max ?? 120} valor={x as string} cambiar={(t) => poner(c.n, t)} /> : <input {...comun} type={c.t === 'correo' ? 'email' : 'text'} maxLength={c.max ?? 120} autoComplete={c.auto ?? 'off'} value={x as string} onChange={(e) => poner(c.n, e.target.value)} />;
             }
           })();
           if (c.t === 'si') return <label key={c.n} className="interruptor"><input type="checkbox" checked={Boolean(x)} onChange={(e) => poner(c.n, e.target.checked)} /><span><b>{c.e}</b>{ayuda && <small>{ayuda}</small>}</span></label>;
@@ -185,9 +210,9 @@ export const formasDePago = (cuentas: Cuenta[] | undefined, actual?: number | nu
   const orden: TipoCuenta[] = ['efectivo', 'credito', 'debito', 'cuenta', 'sinpe'];
   return [['', vacia], ...(cuentas ?? []).filter((c) => c.activo || c.id === actual).sort((a, b) => orden.indexOf(a.tipo) - orden.indexOf(b.tipo)).map((c): [number, string, string?] => [c.id, c.ultimos4 && !c.nombre.includes(c.ultimos4) ? `${c.nombre} •• ${c.ultimos4}` : c.nombre, c.tipo === 'efectivo' ? undefined : esTarjeta(c.tipo) ? 'Tarjetas' : 'Cuentas'])];
 };
-/** La principal primero, luego colones y las monedas que la persona configuró. */
-export const opcionesMoneda = (tasas: Tasa[] | undefined, principal: Moneda, actual?: Moneda): [string, string][] =>
-  [...new Set<Moneda>([principal, 'CRC', ...(tasas ?? []).map((t) => t.moneda), ...(actual ? [actual] : [])])].map((m) => [m, MONEDAS[m][0]]);
+/** La principal primero, luego colones (si los usa) y las monedas que la persona agregó. */
+export const opcionesMoneda = (tasas: Tasa[] | undefined, principal: Moneda, actual?: Moneda, colones = true): [string, string][] =>
+  [...new Set<Moneda>([principal, ...(colones ? ['CRC' as const] : []), ...(tasas ?? []).map((t) => t.moneda), ...(actual ? [actual] : [])])].map((m) => [m, MONEDAS[m][0]]);
 export const efectivoDe = (cuentas: Cuenta[] | undefined): number | null => cuentas?.find((c) => c.tipo === 'efectivo')?.id ?? null;
 export const QUINCENAS: [number, string][] = [[1, 'I quincena'], [2, 'II quincena']];
 /** La quincena se ajusta sola al escribir el día. */

@@ -15,13 +15,17 @@ export interface AjustesPlanilla {
   adelanto: number; aplicar_renta: boolean; base_renta: 'bruto' | 'deducciones_ley' | 'tasa_ccss';
   tasa_ccss: number; tramos: Tramo[]; incentivos: Incentivo[];
 }
+/** Una deuda que se rebaja en este salario. `valor` va en colones, como el resto de la planilla. */
+export interface DeudaPlanilla { id: number; nombre: string; activo: boolean; valor: number }
 export interface EntradaSalario {
   base: number; otros_ingresos: number; otras_deducciones: number;
   /** Primera quincena escrita a mano; null = porcentaje de adelanto. */
   primera: number | null;
   rubros: Record<string, { activo: boolean; valor: number; retroactivo: number }>;
+  /** Los salarios guardados antes de que existieran no la traen. */
+  deudas?: DeudaPlanilla[];
 }
-export interface Componente { nombre: string; clase: 'ingreso' | 'deduccion'; monto: number; de_ley: boolean; tasa: number }
+export interface Componente { nombre: string; clase: 'ingreso' | 'deduccion'; monto: number; de_ley: boolean; tasa: number; deuda_id?: number }
 export interface ResultadoSalario {
   bruto: number; de_ley: number; voluntarias: number; renta: number; base_gravable: number;
   neto: number; primera: number; segunda: number; componentes: Componente[];
@@ -110,6 +114,11 @@ export function calcularSalario(entrada: EntradaSalario, rubros: Rubro[], ajuste
   if (renta > 0) {
     deLey += renta;
     componentes.push({ nombre: 'Impuesto sobre la renta', clase: 'deduccion', monto: renta, de_ley: true, tasa: 0 });
+  }
+  for (const d of entrada.deudas ?? []) {
+    if (!d.activo || d.valor <= 0) continue;
+    voluntarias += d.valor;
+    componentes.push({ nombre: d.nombre, clase: 'deduccion', monto: d.valor, de_ley: false, tasa: 0, deuda_id: d.id });
   }
   if (entrada.otras_deducciones) {
     componentes.push({ nombre: 'Otras deducciones', clase: 'deduccion', monto: entrada.otras_deducciones, de_ley: false, tasa: 0 });

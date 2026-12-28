@@ -3,13 +3,17 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ChevronLeft, Pencil, Plus, Printer } from 'lucide-react';
 import { aCentimos } from '../../../shared/dinero.ts';
 import { fechaLarga, hoy, nombreMes } from '../../../shared/fechas.ts';
-import { calcularSalario, type AjustesPlanilla, type Componente, type EntradaSalario, type Incentivo, type ResultadoIncentivo, type Rubro } from '../../../shared/planilla.ts';
+import { calcularSalario, type AjustesPlanilla, type Componente, type DeudaPlanilla, type EntradaSalario, type Incentivo, type ResultadoIncentivo, type Rubro } from '../../../shared/planilla.ts';
 import { usar, usarAccion } from '../api.ts';
 import { CampoMonto, Carga, Confirmar, Dinero, Encabezado, Formulario, Pestanas, Vacio, Ventana, type Valores } from '../ui/base.tsx';
 
 interface Salario { id: number; anio: number; mes: number; fecha_pago: string; bruto: number; de_ley: number; voluntarias: number; neto: number; primera: number; segunda: number; componentes: Componente[]; entrada: EntradaSalario | null; nota: string }
-interface Datos { anio: number; rubros: Rubro[]; ajustes: AjustesPlanilla; en_plan: string[]; salarios: Salario[]; incentivos: ResultadoIncentivo[] }
+interface DeudaRebajada { id: number; nombre: string; acreedor: string; cuota: number; saldo: number; tasa: number }
+interface Datos { deudas: DeudaRebajada[]; anio: number; rubros: Rubro[]; ajustes: AjustesPlanilla; en_plan: string[]; salarios: Salario[]; incentivos: ResultadoIncentivo[] }
 const mesIso = (s: { anio: number; mes: number }) => `${s.anio}-${String(s.mes).padStart(2, '0')}`;
+/** Lo que se propone rebajar: la cuota o, si ya falta menos, lo que queda con el interés del mes. */
+const rebajo = (d: DeudaRebajada) => Math.min(d.cuota, d.saldo + Math.round(d.saldo * d.tasa / 1200)) / 100;
+const nombreDeuda = (d: DeudaRebajada) => (d.acreedor ? `${d.nombre}, ${d.acreedor}` : d.nombre);
 const C = ({ v }: { v: number }) => <Dinero v={aCentimos(v)} />;
 
 /** La colilla completa, en su propia página. */
@@ -17,7 +21,7 @@ function Colilla({ s, editar }: { s: Salario; editar: () => void }) {
   const accion = usarAccion();
   const navegar = useNavigate();
   const [borrar, setBorrar] = useState(false);
-  const grupo = (t: string, f: (c: Componente) => boolean) => { const l = s.componentes.filter(f); return l.length > 0 && <tbody><tr className="sub"><th colSpan={2}>{t}</th></tr>{l.map((c, i) => <tr key={i}><td>{c.nombre}{c.tasa > 0 && <small> {c.tasa.toLocaleString('es-CR')} %</small>}</td><td className="num"><C v={c.monto} /></td></tr>)}</tbody>; };
+  const grupo = (t: string, f: (c: Componente) => boolean) => { const l = s.componentes.filter(f); return l.length > 0 && <tbody><tr className="sub"><th colSpan={2}>{t}</th></tr>{l.map((c, i) => <tr key={i}><td>{c.deuda_id ? <Link to={`/deudas/${c.deuda_id}`}>{c.nombre}</Link> : c.nombre}{c.tasa > 0 && <small> {c.tasa.toLocaleString('es-CR')} %</small>}</td><td className="num"><C v={c.monto} /></td></tr>)}</tbody>; };
   return (
     <>
       <Link to={`/salarios?anio=${s.anio}`} className="volver no-imprimir"><ChevronLeft size={16} aria-hidden />Salarios</Link>
@@ -31,7 +35,7 @@ function Colilla({ s, editar }: { s: Salario; editar: () => void }) {
       </div>
       <section className="panel"><table>{grupo('Ingresos', (c) => c.clase === 'ingreso')}{grupo('Deducciones de ley', (c) => c.clase === 'deduccion' && c.de_ley)}{grupo('Otras deducciones', (c) => c.clase === 'deduccion' && !c.de_ley)}
         <tfoot><tr><td>Salario bruto</td><td className="num"><Dinero v={s.bruto} /></td></tr><tr><td>Total de deducciones</td><td className="num"><Dinero v={-(s.de_ley + s.voluntarias)} /></td></tr><tr className="total"><td>Salario neto</td><td className="num"><Dinero v={s.neto} /></td></tr><tr><td>I quincena</td><td className="num"><Dinero v={s.primera} /></td></tr><tr><td>II quincena</td><td className="num"><Dinero v={s.segunda} /></td></tr></tfoot></table></section>
-      {borrar && <Confirmar titulo="Borrar salario" boton="Borrar" cerrar={() => setBorrar(false)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/salarios/${s.id}`, metodo: 'DELETE', listo: 'Salario borrado' }, { onSuccess: () => navegar('/salarios') })}><p>Se borrará el salario de {nombreMes(mesIso(s))}. También dejará de contar para el aguinaldo.</p></Confirmar>}
+      {borrar && <Confirmar titulo="Borrar salario" boton="Borrar" cerrar={() => setBorrar(false)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/salarios/${s.id}`, metodo: 'DELETE', listo: 'Salario borrado' }, { onSuccess: () => navegar('/salarios') })}><p>Se borrará el salario de {nombreMes(mesIso(s))}. También dejará de contar para el aguinaldo{s.entrada?.deudas?.some((x) => x.activo) && ' y se quitarán los pagos de deudas que anotó'}.</p></Confirmar>}
     </>
   );
 }
@@ -49,14 +53,17 @@ function EditorSalario({ d, s, cerrar }: { d: Datos; s?: Salario; cerrar: () => 
     return {
       base: de?.base ?? s?.componentes[0]?.monto ?? base?.valor ?? 0, otros_ingresos: s?.entrada?.otros_ingresos ?? 0, otras_deducciones: s?.entrada?.otras_deducciones ?? 0, primera: s?.entrada?.primera ?? null,
       rubros: Object.fromEntries(d.rubros.filter((r) => r.activo).map((r) => { const x = de?.rubros[r.id]; return [r.id, { activo: x?.activo ?? true, valor: s?.entrada && x ? x.valor : r.valor, retroactivo: s?.entrada?.rubros[r.id]?.retroactivo ?? 0 }]; })),
+      // Uno nuevo trae todas las deudas de planilla. Al editar, las que no estaban entran apagadas para no cobrarlas sin querer.
+      deudas: [...(s?.entrada?.deudas ?? []), ...d.deudas.filter((x) => x.saldo > 0 && !s?.entrada?.deudas?.some((y) => y.id === x.id)).map((x) => ({ id: x.id, nombre: nombreDeuda(x), activo: !s, valor: rebajo(x) }))],
     };
   });
   const r = useMemo(() => calcularSalario(e, d.rubros, d.ajustes), [e, d]);
   const rubro = (id: number, x: Partial<EntradaSalario['rubros'][string]>) => setE((a) => ({ ...a, rubros: { ...a.rubros, [id]: { ...a.rubros[id]!, ...x } } }));
+  const deuda = (id: number, x: Partial<DeudaPlanilla>) => setE((a) => ({ ...a, deudas: a.deudas!.map((y) => (y.id === id ? { ...y, ...x } : y)) }));
   const montoDe = (n: string) => r.componentes.find((c) => c.nombre === n)?.monto ?? 0;
   const guardar = () => {
     const [anio, m] = mes.split('-').map(Number);
-    accion.mutate({ ruta: s ? `/salarios/${s.id}` : '/salarios', metodo: s ? 'PUT' : 'POST', cuerpo: { anio, mes: m, fecha_pago: fecha, nota, entrada: e }, listo: 'Salario guardado' }, { onSuccess: cerrar });
+    accion.mutate({ ruta: s ? `/salarios/${s.id}` : '/salarios', metodo: s ? 'PUT' : 'POST', cuerpo: { anio, mes: m, fecha_pago: fecha, nota, entrada: { ...e, deudas: e.deudas!.map(({ id, activo, valor }) => ({ id, activo, valor })) } }, listo: 'Salario guardado' }, { onSuccess: cerrar });
   };
   const filas = (clase: Rubro['clase']) => lista.filter((x) => x.clase === clase).map((x) => {
     const v = e.rubros[x.id]!;
@@ -81,6 +88,11 @@ function EditorSalario({ d, s, cerrar }: { d: Datos; s?: Salario; cerrar: () => 
             </div>
             {lista.some((x) => x.clase === 'ingreso') && <><h3>Ingresos</h3>{filas('ingreso')}</>}
             <h3>Deducciones</h3>{filas('deduccion')}
+            {e.deudas!.length > 0 && <><h3>Préstamos que le rebajan</h3>{e.deudas!.map((x) => (
+              <div key={x.id} className="rubro" data-inactivo={!x.activo || undefined}>
+                <label className="interruptor"><input type="checkbox" checked={x.activo} onChange={(ev) => deuda(x.id, { activo: ev.target.checked })} /><span><b>{x.nombre}</b></span></label>
+                <CampoMonto valor={aCentimos(x.valor)} cambiar={(m) => deuda(x.id, { valor: m / 100 })} /><C v={x.activo ? x.valor : 0} />
+              </div>))}<p className="suave">Al guardar el salario, estos pagos se anotan solos en cada deuda.</p></>}
             <div className="campos">
               <div className="campo" data-media><label htmlFor="s-ded">Otras deducciones</label><CampoMonto id="s-ded" valor={aCentimos(e.otras_deducciones)} cambiar={(m) => setE((a) => ({ ...a, otras_deducciones: m / 100 }))} /></div>
               <div className="campo" data-media><label htmlFor="s-pri">Adelanto, I quincena</label><CampoMonto id="s-pri" valor={aCentimos(e.primera ?? 0)} cambiar={(m) => setE((a) => ({ ...a, primera: m ? m / 100 : null }))} /><small>Vacío: {d.ajustes.adelanto} % del neto.</small></div>
@@ -128,7 +140,9 @@ function Ajustes({ d }: { d: Datos }) {
     <div className="dos">
       <section className="panel"><div className="panel-alto"><h2>Rubros del salario</h2><button type="button" className="boton chico" onClick={() => setRubro('nuevo')}><Plus size={15} aria-hidden />Agregar</button></div>
         {!d.rubros.some((r) => r.clase === 'deduccion') && <p className="suave">Todavía no tiene deducciones. <button type="button" className="enlace" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: '/salarios/rubros/sugeridos', listo: 'Deducciones agregadas' })}>Agregar las usuales de Costa Rica</button></p>}
-        <ul className="lista">{d.rubros.map((r) => <li key={r.id} data-inactivo={!r.activo || undefined}><button type="button" className="crece sin-estilo" onClick={() => setRubro(r)}><b>{r.nombre}</b><small>{r.es_base ? 'Base' : r.clase === 'ingreso' ? 'Ingreso' : r.de_ley ? 'Deducción de ley' : 'Deducción voluntaria'}</small></button><b>{r.calculo === 'porcentaje' ? `${r.valor.toLocaleString('es-CR')} %` : <C v={r.valor} />}</b></li>)}</ul></section>
+        <ul className="lista">{d.rubros.map((r) => <li key={r.id} data-inactivo={!r.activo || undefined}><button type="button" className="crece sin-estilo" onClick={() => setRubro(r)}><b>{r.nombre}</b><small>{r.es_base ? 'Base' : r.clase === 'ingreso' ? 'Ingreso' : r.de_ley ? 'Deducción de ley' : 'Deducción voluntaria'}</small></button><b>{r.calculo === 'porcentaje' ? `${r.valor.toLocaleString('es-CR')} %` : <C v={r.valor} />}</b></li>)}
+          {d.deudas.map((x) => <li key={`d${x.id}`} data-inactivo={x.saldo <= 0 || undefined}><Link className="crece sin-estilo" to={`/deudas/${x.id}`}><b>{nombreDeuda(x)}</b><small>{x.saldo > 0 ? 'Préstamo rebajado del salario' : 'Préstamo ya cancelado'}</small></Link><b><C v={x.cuota / 100} /></b></li>)}</ul>
+        <p className="suave">Un préstamo que le rebajan se agrega en <Link to="/deudas">Deudas</Link>, escogiendo “Me la rebajan del salario”.</p></section>
       <section className="panel"><h2>Renta y adelanto</h2>
         <form className="campos" onSubmit={(e) => { e.preventDefault(); accion.mutate({ ruta: '/salarios/ajustes', metodo: 'PUT', cuerpo: { ...general, tramos }, listo: 'Ajustes guardados' }); }}>
           <div className="campo"><label htmlFor="a-ad">Adelanto de la I quincena (% del neto)</label><input id="a-ad" type="number" min={0} max={100} step="any" value={general.adelanto} onChange={(e) => setGeneral({ ...general, adelanto: Number(e.target.value) })} /></div>

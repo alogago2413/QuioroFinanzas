@@ -10,9 +10,9 @@ export interface Movimiento {
 }
 export interface Ingreso { id: number; nombre: string; fuente: string; monto: number; quincena: 1 | 2; dia: number; desde: string; hasta: string | null; activo: number; nota: string }
 export interface GastoFijo { id: number; nombre: string; categoria_id: number | null; sobre: number; monto: number; quincena: 1 | 2; dia: number; monto2: number; dia2: number; activo: number; nota: string }
-export interface Pago { id: number; fecha: string; monto: number; interes: number; capital: number; movimiento_id: number | null; nota: string }
-export interface Deuda { id: number; nombre: string; acreedor: string; moneda: Moneda; monto_inicial: number; saldo: number; tasa: number; tasa_sabida: number; cuota: number; dia: number; inicio: string; en_presupuesto: number; activo: number; nota: string; pagos: Pago[] }
+export interface Pago { id: number; fecha: string; monto: number; interes: number; capital: number; movimiento_id: number | null; salario_id: number | null; nota: string }
+export interface Deuda { id: number; nombre: string; acreedor: string; moneda: Moneda; monto_inicial: number; saldo: number; tasa: number; tasa_sabida: number; cuota: number; dia: number; inicio: string; en_presupuesto: number; en_planilla: number; activo: number; nota: string; pagos: Pago[] }
 export interface Fondo { id: number; nombre: string; lugar: string; moneda: Moneda; color: number; activo: number; nota: string; saldo: number; movimientos: { id: number; fecha: string; monto: number; categoria_id: number | null; nota: string }[] }
 export interface Tasa { moneda: Moneda; compra: number; venta: number; automatica: number; fecha: string }
 export interface CompraWallet { id: number; tipo: 'gasto' | 'ingreso'; fecha: string; hora: string; monto: number; moneda: Moneda; cuenta_id: number | null; categoria_id: number | null; comercio: string; tarjeta: string; monto_texto: string; moneda_indicada: number }
-export interface Perfil { cedula: string; telefono: string; direccion: string; estado_civil: string; ocupacion: string; trabajo: string; lugar: string; como_pagar: string; moneda: Moneda }
+export interface Perfil { cedula: string; telefono: string; direccion: string; estado_civil: string; ocupacion: string; trabajo: string; lugar: string; como_pagar: string; moneda: Moneda; colones: boolean }

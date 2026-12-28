@@ -1,13 +1,14 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { aCentimos, aUnidades } from '../../shared/dinero.ts';
-import { diaDe, hoy } from '../../shared/fechas.ts';
-import { AJUSTES_INICIALES, calcularIncentivos, calcularSalario, type AjustesPlanilla, type Rubro } from '../../shared/planilla.ts';
+import { diaDe, hoy, nombreMes } from '../../shared/fechas.ts';
+import { AJUSTES_INICIALES, calcularIncentivos, calcularSalario, type AjustesPlanilla, type EntradaSalario, type Rubro } from '../../shared/planilla.ts';
 import * as f from '../campos.ts';
 import { actualizar, insertar, obtener } from '../crud.ts';
-import { db, transaccion } from '../db.ts';
+import { db, transaccion, type Consultas } from '../db.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
 import type { Entorno } from '../seguridad.ts';
+import { pagarDesdeSalario } from './deudas.ts';
 import { sugerirDeducciones } from '../semillas.ts';
 
 export const salarios = new Hono<Entorno>();
@@ -26,13 +27,14 @@ export async function leerRubros(uid: number): Promise<Rubro[]> {
 salarios.get('/', async (c) => {
   const uid = c.get('usuario').id;
   const anio = Number(c.req.query('anio')) || Number(hoy().slice(0, 4));
-  const [filas, rubros, ajustes, enPlan] = await Promise.all([
+  const [filas, rubros, ajustes, enPlan, deudas] = await Promise.all([
     db.todos<FilaSalario>('SELECT * FROM salarios WHERE user_id = ? ORDER BY anio DESC, mes DESC, id DESC', [uid]), leerRubros(uid), leerAjustes(uid),
     db.todos<{ nota: string }>("SELECT DISTINCT p.mes nota FROM partidas p WHERE p.user_id = ? AND p.tipo = 'ingreso' AND p.nombre LIKE 'Salario % (planilla)'", [uid]),
+    db.todos('SELECT id, nombre, acreedor, cuota, saldo, tasa FROM deudas WHERE user_id = ? AND en_planilla = 1 AND activo = 1 ORDER BY acreedor, id', [uid]),
   ]);
   const base = filas.map((s) => ({ anio: s.anio, mes: s.mes, bruto: aUnidades(s.bruto) }));
   return c.json({
-    anio, rubros, ajustes, en_plan: enPlan.map((p) => p.nota),
+    anio, rubros, ajustes, deudas, en_plan: enPlan.map((p) => p.nota),
     salarios: filas.map((s) => ({ ...s, componentes: JSON.parse(s.componentes) as unknown, entrada: s.entrada ? JSON.parse(s.entrada) as unknown : null })),
     incentivos: calcularIncentivos(anio, base, rubros, ajustes.incentivos),
   });
@@ -47,31 +49,58 @@ const esquema = z.object({
   entrada: z.object({
     base: z.number().min(0).max(1e12), otros_ingresos: decimal, otras_deducciones: decimal, primera: decimal.nullable(),
     rubros: z.record(z.string().regex(/^\d+$/), z.object({ activo: z.boolean(), valor: decimal, retroactivo: decimal })),
+    deudas: z.array(z.object({ id: z.number().int().positive(), activo: z.boolean(), valor: z.number().min(0).max(1e12) })).max(50).default([]),
   }),
 });
+const nombreDeduccion = (d: { nombre: string; acreedor: string }) => (d.acreedor ? `${d.nombre}, ${d.acreedor}` : d.nombre);
 /** El servidor siempre recalcula: no confía en los totales que muestra el navegador. */
-async function preparar(uid: number, d: z.output<typeof esquema>) {
-  const r = calcularSalario(d.entrada, await leerRubros(uid), await leerAjustes(uid));
+async function preparar(q: Consultas, uid: number, d: z.output<typeof esquema>, previa: EntradaSalario | null) {
+  const suyas = await q.todos<{ id: number; nombre: string; acreedor: string; moneda: string }>('SELECT id, nombre, acreedor, moneda FROM deudas WHERE user_id = ?', [uid]);
+  const deudas = new Map(d.entrada.deudas.map((x) => {
+    const deuda = suyas.find((y) => y.id === x.id && y.moneda === 'CRC');
+    // Una deuda que ya se borró conserva el nombre con el que salió en esta colilla.
+    const nombre = deuda ? nombreDeduccion(deuda) : previa?.deudas?.find((y) => y.id === x.id)?.nombre;
+    if (!nombre) throw new ErrorApi(422, 'Una de las deudas ya no existe.');
+    return [x.id, { ...x, nombre, valor: aUnidades(aCentimos(x.valor)) }];
+  }));
+  const entrada: EntradaSalario = { ...d.entrada, deudas: [...deudas.values()] };
+  const r = calcularSalario(entrada, await leerRubros(uid), await leerAjustes(uid));
   const neto = aCentimos(r.neto);
   const primera = aCentimos(r.primera);
-  return {
+  const fila = {
     anio: d.anio, mes: d.mes, fecha_pago: d.fecha_pago, nota: d.nota, bruto: aCentimos(r.bruto), de_ley: aCentimos(r.de_ley),
     voluntarias: aCentimos(r.voluntarias), renta: aCentimos(r.renta), neto, primera, segunda: neto - primera,
-    componentes: JSON.stringify(r.componentes), entrada: JSON.stringify(d.entrada),
+    componentes: JSON.stringify(r.componentes), entrada: JSON.stringify(entrada),
   };
+  return { fila, deducciones: [...deudas.values()].filter((x) => x.activo && x.valor > 0 && suyas.some((y) => y.id === x.id)).map((x) => ({ deuda_id: x.id, monto: aCentimos(x.valor) })) };
+}
+/** Guarda el salario y, en la misma operación, anota los pagos de las deudas que se rebajaron. */
+async function guardar(uid: number, d: z.output<typeof esquema>, id?: number): Promise<number> {
+  return transaccion(async (t) => {
+    const antes = id ? await obtener<FilaSalario>(t, 'salarios', uid, id) : null;
+    const { fila, deducciones } = await preparar(t, uid, d, antes?.entrada ? JSON.parse(antes.entrada) as EntradaSalario : null);
+    if (id) await actualizar(t, 'salarios', uid, id, fila);
+    const salario = id ?? await insertar(t, 'salarios', uid, fila);
+    await pagarDesdeSalario(t, uid, salario, d.fecha_pago, deducciones, `Planilla de ${nombreMes(`${d.anio}-${String(d.mes).padStart(2, '0')}`)}`);
+    return salario;
+  });
 }
 salarios.post('/', async (c) => {
   const uid = c.get('usuario').id;
-  return c.json({ id: await insertar(db, 'salarios', uid, await preparar(uid, await leerCuerpo(c, esquema))) }, 201);
+  return c.json({ id: await guardar(uid, await leerCuerpo(c, esquema)) }, 201);
 });
 salarios.put('/:id{[0-9]+}', async (c) => {
   const uid = c.get('usuario').id;
-  await actualizar(db, 'salarios', uid, idDe(c), await preparar(uid, await leerCuerpo(c, esquema)));
+  await guardar(uid, await leerCuerpo(c, esquema), idDe(c));
   return c.json({ ok: true });
 });
 salarios.delete('/:id{[0-9]+}', async (c) => {
-  const r = await db.correr('DELETE FROM salarios WHERE id = ? AND user_id = ?', [idDe(c), c.get('usuario').id]);
-  if (!r.filas) throw new ErrorApi(404, 'No se encontró el salario.');
+  const uid = c.get('usuario').id;
+  await transaccion(async (t) => {
+    const s = await obtener<FilaSalario>(t, 'salarios', uid, idDe(c));
+    await pagarDesdeSalario(t, uid, s.id, s.fecha_pago, [], '');
+    await t.correr('DELETE FROM salarios WHERE id = ? AND user_id = ?', [s.id, uid]);
+  });
   return c.json({ ok: true });
 });
 

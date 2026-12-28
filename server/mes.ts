@@ -38,7 +38,7 @@ async function partidasDeCatalogo(q: Consultas, uid: number, mes: string): Promi
     if (g.monto2 > 0 && !g.sobre) nuevas.push({ ...comun, planeado: g.monto2, quincena: 2, dia: g.dia2 || 30 });
   }
   for (const d of await q.todos<{ id: number; nombre: string; cuota: number; saldo: number; dia: number; moneda: string }>(
-    "SELECT * FROM deudas WHERE user_id = ? AND activo = 1 AND en_presupuesto = 1 AND cuota > 0 AND saldo > 0 AND moneda = 'CRC' AND substr(inicio, 1, 7) <= ? ORDER BY dia", [uid, mes])) {
+    "SELECT * FROM deudas WHERE user_id = ? AND activo = 1 AND en_presupuesto = 1 AND en_planilla = 0 AND cuota > 0 AND saldo > 0 AND moneda = 'CRC' AND substr(inicio, 1, 7) <= ? ORDER BY dia", [uid, mes])) {
     nuevas.push({ ...base, tipo: 'deuda', ref_id: d.id, nombre: d.nombre, planeado: d.cuota, quincena: d.dia <= 15 ? 1 : 2, dia: d.dia });
   }
   for (const a of (await listarAhorros(q, uid)).filter((x) => x.activo && x.cuota > 0)) {

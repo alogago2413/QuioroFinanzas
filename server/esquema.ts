@@ -216,6 +216,17 @@ export const MIGRACIONES: string[][] = [[
   'ALTER TABLE compras_wallet ADD COLUMN moneda_indicada INTEGER NOT NULL DEFAULT 1',
   // 0: la persona no sabe la tasa; lleva la deuda con el saldo que va viendo.
   'ALTER TABLE deudas ADD COLUMN tasa_sabida INTEGER NOT NULL DEFAULT 1',
+], [
+  // Deudas que se rebajan del salario: salen en la colilla y cada salario anota su pago.
+  'ALTER TABLE deudas ADD COLUMN en_planilla INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE deuda_pagos ADD COLUMN salario_id INTEGER REFERENCES salarios(id)',
+  'CREATE INDEX ix_deuda_pagos_salario ON deuda_pagos(salario_id) WHERE salario_id IS NOT NULL',
+  // Dónde se compró (la lista completa o un artículo) y el mes al que pertenece la lista, tenga o no presupuesto.
+  "ALTER TABLE listas ADD COLUMN lugar TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE listas ADD COLUMN periodo TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE lista_articulos ADD COLUMN lugar TEXT NOT NULL DEFAULT ''",
+  "UPDATE listas SET periodo = CASE WHEN mes <> '' THEN mes WHEN cerrada <> '' THEN substr(cerrada, 1, 7) ELSE substr(creada, 1, 7) END",
+  "UPDATE listas SET lugar = COALESCE((SELECT m.comercio FROM movimientos m WHERE m.id = listas.movimiento_id AND m.comercio <> listas.nombre), '') WHERE movimiento_id IS NOT NULL",
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */
