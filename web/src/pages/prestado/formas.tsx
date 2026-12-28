@@ -5,9 +5,10 @@ import { formatoDinero, type Moneda } from '../../../../shared/dinero.ts';
 import { CompartirPdf } from '../../ui/compartir-pdf.tsx';
 import { FORMAS, armarCuotas, avisoTope, describirAbono, describirForma, estadoPrestamo, paraCubrir, primeraSugerida, revisarCondiciones, type Condiciones, type Forma } from '../../../../shared/prestamos.ts';
 import { pedir, usar, usarAccion } from '../../api.ts';
+import { usarMoneda } from '../../cobro.ts';
 import type { Tasa } from '../../tipos.ts';
-import { Confirmar, Dinero, Formulario, Pestanas, Ventana, opcionesMoneda, type Campo, type Valores } from '../../ui/base.tsx';
-import { AVISOS, INSISTIR, MEDIOS, cuandoLargo, enColones, enlaceWhatsApp, type Abono, type DatosPrestado, type Deudor, type Prestamo } from './datos.tsx';
+import { Confirmar, Dinero, enColones, Formulario, Pestanas, Ventana, opcionesMoneda, type Campo, type Valores } from '../../ui/base.tsx';
+import { AVISOS, INSISTIR, MEDIOS, cuandoLargo, enlaceWhatsApp, type Abono, type DatosPrestado, type Deudor, type Prestamo } from './datos.tsx';
 
 const num = (x: unknown) => Number(x) || 0;
 export function FormaDeudor({ d, cerrar, listo, borrado }: { d: Deudor | null; cerrar: () => void; listo?: (id: number) => void; borrado?: () => void }) {
@@ -58,17 +59,18 @@ function Resultado({ v, abonos, tasas }: { v: Valores; abonos: Abono[]; tasas: T
 export function FormaPrestamo({ parte, p, deudor, datos, cerrar, listo }: { parte: 'todo' | 'datos' | 'pago'; p?: Prestamo; deudor?: number; datos: DatosPrestado; cerrar: () => void; listo?: (id: number) => void }) {
   const accion = usarAccion();
   const tasas = usar<Tasa[]>('/tasas');
+  const principal = usarMoneda();
   const abonos = p?.abonos ?? [];
   const creada = useRef(0); // si el préstamo se rechaza, al reintentar no se repite la persona
   const nueva = (v: Valores) => v.deudor_id === 'nueva';
   const conCorreo = (v: Valores) => (nueva(v) ? Boolean(v.correo_nuevo) : Boolean(datos.deudores.find((d) => d.id === v.deudor_id)?.correo));
   const inicial: Valores = p
     ? { ...p, sobre: p.plan_desde > p.inicio ? 'resto' : 'todo', con_interes: p.tasa > 0, tasa: p.tasa || '', tasa_mora: p.tasa_mora || '', por: p.cuotas ? 'cuotas' : 'cuota', cuotas: p.cuotas || '', cada: p.cada || '', recordar: Boolean(p.recordar), activo: Boolean(p.activo) }
-    : { deudor_id: deudor ?? datos.deudores.find((d) => d.activo)?.id ?? 'nueva', nombre_nuevo: '', correo_nuevo: '', concepto: '', moneda: 'CRC', monto: 0, inicio: hoy(), con_interes: false, tasa: '', tasa_mora: '', forma: 'libre', por: 'cuota', plan_desde: '', primera: '', cuotas: '', cuota: 0, dia1: 15, dia2: 30, cada: '', recordar: false, dias_aviso: 2, insistir: 7, nota: '', activo: true };
+    : { deudor_id: deudor ?? datos.deudores.find((d) => d.activo)?.id ?? 'nueva', nombre_nuevo: '', correo_nuevo: '', concepto: '', moneda: principal, monto: 0, inicio: hoy(), con_interes: false, tasa: '', tasa_mora: '', forma: 'libre', por: 'cuota', plan_desde: '', primera: '', cuotas: '', cuota: 0, dia1: 15, dia2: 30, cada: '', recordar: false, dias_aviso: 2, insistir: 7, nota: '', activo: true };
   const camposDatos: Campo[] = [
     { n: 'deudor_id', e: 'A quién le prestó', t: 'lista', op: [...datos.deudores.filter((d) => d.activo || d.id === p?.deudor_id).map((d): [number, string] => [d.id, d.nombre]), ...(p ? [] : [['nueva', 'Una persona nueva…'] as [string, string]])] },
     { n: 'nombre_nuevo', e: 'Nombre de la persona', t: 'texto', si: nueva }, { n: 'correo_nuevo', e: 'Correo de la persona', t: 'correo', opcional: true, max: 200, si: nueva },
-    { n: 'concepto', e: 'Para qué fue', t: 'texto' }, { n: 'monto', e: 'Cuánto le prestó', t: 'monto', media: true }, { n: 'moneda', e: 'Moneda', t: 'lista', media: true, op: opcionesMoneda(tasas.data, p?.moneda) }, { n: 'inicio', e: 'Fecha en que se lo dio', t: 'fecha' },
+    { n: 'concepto', e: 'Para qué fue', t: 'texto' }, { n: 'monto', e: 'Cuánto le prestó', t: 'monto', media: true }, { n: 'moneda', e: 'Moneda', t: 'lista', media: true, op: opcionesMoneda(tasas.data, principal, p?.moneda) }, { n: 'inicio', e: 'Fecha en que se lo dio', t: 'fecha' },
     { n: 'con_interes', e: 'Cobrar intereses', t: 'si', ayuda: 'Apagado: solo le devuelve lo que le prestó.' },
     { n: 'tasa', e: 'Interés anual (%)', t: 'numero', media: true, max: 200, si: (v) => Boolean(v.con_interes) }, { n: 'tasa_mora', e: 'Interés por atraso, anual (%)', t: 'numero', media: true, opcional: true, max: 200, si: (v) => Boolean(v.con_interes), ayuda: 'Sin él, lo atrasado sigue con el interés normal.' },
   ];
@@ -211,19 +213,5 @@ export function Comprobante({ p, a, d, yo, correoListo, cerrar }: { p: Prestamo;
         <a className="boton" href={enlaceWhatsApp(d.telefono, mensaje)} target="_blank" rel="noreferrer"><MessageCircle size={16} aria-hidden />Mensaje por WhatsApp</a>
         {correoListo && !d.correo && <small>Para enviarlo por correo, agregue la dirección en los datos de la persona.</small>}
       </>} />
-  );
-}
-
-export function MisDatos({ datos, cerrar }: { datos: DatosPrestado; cerrar: () => void }) {
-  const accion = usarAccion();
-  return (
-    <Ventana titulo="Mis datos de cobro" cerrar={cerrar}>
-      <Formulario boton="Guardar" cerrar={cerrar} ocupado={accion.isPending} inicial={{ ...datos.prestamista }}
-        campos={[
-          { n: 'como_pagar', e: 'Cómo le pueden pagar', t: 'nota', opcional: true, ayuda: 'Por ejemplo, su SINPE o cuenta. Sale en los correos.' }, { n: 'cedula', e: 'Su cédula', t: 'texto', opcional: true, media: true, max: 30, ayuda: 'Para el pagaré y el contrato.' }, { n: 'telefono', e: 'Su teléfono', t: 'texto', opcional: true, media: true, max: 30 },
-          { n: 'direccion', e: 'Su domicilio', t: 'texto', opcional: true, max: 200 }, { n: 'estado_civil', e: 'Estado civil', t: 'texto', opcional: true, media: true, max: 40 }, { n: 'ocupacion', e: 'Ocupación', t: 'texto', opcional: true, media: true, max: 80 }, { n: 'lugar', e: 'Lugar donde se firma', t: 'texto', opcional: true, max: 80 },
-        ]}
-        guardar={(v) => accion.mutate({ ruta: '/prestamos/prestamista', metodo: 'PUT', cuerpo: v, listo: 'Datos guardados' }, { onSuccess: cerrar })} />
-    </Ventana>
   );
 }

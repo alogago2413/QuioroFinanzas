@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { ChevronLeft, ChevronRight, Landmark, Pencil, Plus, Trash2 } from 'lucide-react';
 import { fechaCorta, fechaEnMes, fechaLarga, hoy, mesDe, nombreMes, sumarMeses } from '../../../shared/fechas.ts';
 import { usar, usarAccion } from '../api.ts';
+import { usarMoneda } from '../cobro.ts';
 import type { Deuda, Tasa } from '../tipos.ts';
 import { Barra, Carga, Confirmar, Dinero, Encabezado, Formulario, Vacio, Ventana, opcionesMoneda } from '../ui/base.tsx';
 
@@ -37,19 +38,26 @@ function Datos({ d }: { d: Deuda }) {
     <dl className="deuda-datos">
       <div><dt>Cuota</dt><dd>{d.cuota ? <Dinero v={d.cuota} m={d.moneda} /> : 'Sin cuota'}</dd></div>
       <div><dt>Próximo pago</dt><dd>{d.saldo > 0 ? fechaCorta(proximoPago(d)) : 'Ninguno'}</dd></div>
-      <div><dt>Interés anual</dt><dd>{d.tasa ? `${d.tasa.toLocaleString('es-CR')} %` : 'Sin interés'}</dd></div>
-      <div><dt>Termina</dt><dd className="mayuscula">{termina(d)}</dd></div>
+      <div><dt>Interés anual</dt><dd>{!d.tasa_sabida ? 'No la sabe' : d.tasa ? `${d.tasa.toLocaleString('es-CR')} %` : 'Sin interés'}</dd></div>
+      <div><dt>{d.tasa_sabida ? 'Termina' : 'Termina, aproximado'}</dt><dd className="mayuscula">{termina(d)}</dd></div>
     </dl>
   );
 }
+
+const Chip = ({ d }: { d: Deuda }) => <span className="estado" data-estado={d.en_presupuesto && d.moneda === 'CRC' ? 'hecho' : undefined}>{d.en_presupuesto && d.moneda === 'CRC' ? 'En el presupuesto' : 'Fuera del presupuesto'}</span>;
+/** El lugar o la persona a quien le debe. "Junta" y "junta " son el mismo; sin indicarlo, la deuda va sola. */
+const claveDe = (d: Deuda) => d.acreedor.trim().toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ');
+const rutaLugar = (d: Deuda) => (claveDe(d) ? `/deudas/lugar/${encodeURIComponent(claveDe(d))}` : `/deudas/${d.id}`);
 
 export default function Deudas() {
   const tasas = usar<Tasa[]>('/tasas');
   const { data, error } = usar<Deuda[]>('/deudas');
   const accion = usarAccion();
+  const principal = usarMoneda();
   const [editar, setEditar] = useState<Deuda | 'nueva' | null>(null);
   const [pagar, setPagar] = useState<Deuda | null>(null);
-  const { id } = useParams();
+  const { id, lugar } = useParams();
+  const [saldo, setSaldo] = useState<Deuda | null>(null);
   const navegar = useNavigate();
   const [borrar, setBorrar] = useState<Deuda | null>(null);
   if (!data) return <Carga error={error} />;
@@ -58,27 +66,56 @@ export default function Deudas() {
   const interes = ver ? Math.min(interesDelMes(ver), ver.cuota) : 0;
   const activas = data.filter((d) => d.activo && d.saldo > 0);
   const enCrc = (v: number, m: Deuda['moneda']) => (m === 'CRC' ? v : Math.round(v * (tasas.data?.find((t) => t.moneda === m)?.venta ?? 0)));
-  const suma = (f: (d: Deuda) => number) => activas.reduce((t, d) => t + enCrc(f(d), d.moneda), 0);
-  const siguiente = activas.filter((d) => d.cuota > 0).sort((a, b) => proximoPago(a).localeCompare(proximoPago(b)))[0];
+  const suma = (f: (d: Deuda) => number, lista = activas) => lista.reduce((t, d) => t + enCrc(f(d), d.moneda), 0);
+  const proxima = (lista: Deuda[]) => lista.filter((d) => d.saldo > 0 && d.cuota > 0).sort((a, b) => proximoPago(a).localeCompare(proximoPago(b)))[0];
+  const siguiente = proxima(activas);
+  const grupos = [...Map.groupBy(data, (d) => claveDe(d) || `#${d.id}`).values()].map((l) => ({ l, vivas: l.filter((d) => d.activo && d.saldo > 0) })).sort((a, b) => suma((d) => d.saldo, b.vivas) - suma((d) => d.saldo, a.vivas));
+  const deLugar = lugar ? data.filter((d) => claveDe(d) === lugar) : [];
+  const vivasLugar = deLugar.filter((d) => d.activo && d.saldo > 0);
+  const lugares = [...new Map(data.filter((d) => d.acreedor).map((d) => [claveDe(d), d.acreedor.trim()])).values()].sort((a, b) => a.localeCompare(b, 'es'));
+  const alPresupuesto = (d: Deuda) => accion.mutate({ ruta: `/deudas/${d.id}`, metodo: 'PATCH', cuerpo: { en_presupuesto: !d.en_presupuesto }, listo: d.en_presupuesto ? 'Ya no entra en los presupuestos que cree' : 'Entrará en los presupuestos que cree' });
   return (
     <>
       {ver ? <>
-        <Link to="/deudas" className="volver"><ChevronLeft size={16} aria-hidden />Deudas</Link>
-        <Encabezado titulo={ver.nombre} bajada={ver.acreedor || undefined}><button type="button" className="boton" onClick={() => setEditar(ver)}><Pencil size={15} aria-hidden />Editar</button>{ver.saldo > 0 && <button type="button" className="boton primario" onClick={() => setPagar(ver)}>Registrar pago</button>}</Encabezado>
+        <Link to={ver.acreedor ? rutaLugar(ver) : '/deudas'} className="volver"><ChevronLeft size={16} aria-hidden />{ver.acreedor || 'Deudas'}</Link>
+        <Encabezado titulo={ver.nombre} bajada={ver.acreedor || undefined}><button type="button" className="boton" onClick={() => setSaldo(ver)}>Corregir saldo</button><button type="button" className="boton" onClick={() => setEditar(ver)}><Pencil size={15} aria-hidden />Editar</button>{ver.saldo > 0 && <button type="button" className="boton primario" onClick={() => setPagar(ver)}>Registrar pago</button>}</Encabezado>
         <section className="deuda-alto">
           <div><small>Debe</small><b className="cifra"><Dinero v={ver.saldo} m={ver.moneda} /></b></div>
           <Avance d={ver} /><Datos d={ver} />
         </section>
-        {ver.saldo > 0 && ver.cuota > 0 && <section className="panel"><h2>Su cuota</h2>
+        {ver.saldo > 0 && <section className="panel"><div className="panel-alto"><h2>Presupuesto del mes</h2><Chip d={ver} /></div>
+          {ver.moneda !== 'CRC' ? <p className="suave">Los presupuestos se llevan en colones, así que esta deuda no entra sola. Puede agregarla como gasto fijo.</p>
+            : <><p className="suave">{ver.en_presupuesto ? ver.cuota ? <>La cuota de <Dinero v={ver.cuota} /> entra sola en cada presupuesto que cree.</> : 'Falta poner la cuota para que entre en el presupuesto.' : 'La cuota no se agrega a los presupuestos. Aquí sigue llevando el saldo y los pagos.'}</p><div className="acciones"><button type="button" className="boton chico" disabled={accion.isPending} onClick={() => alPresupuesto(ver)}>{ver.en_presupuesto ? 'No agregarla más' : 'Agregarla cada mes'}</button></div></>}
+        </section>}
+        {ver.saldo > 0 && ver.cuota > 0 && !ver.tasa_sabida && <section className="panel"><h2>Su cuota</h2><p className="suave">Con el saldo de hoy le {faltan === 1 ? 'falta 1 cuota' : `faltan unas ${faltan} cuotas`}, sin contar intereses. Cada vez que pague, anote en cuánto quedó la deuda para que el dato sea exacto.</p></section>}
+        {ver.saldo > 0 && ver.cuota > 0 && Boolean(ver.tasa_sabida) && <section className="panel"><h2>Su cuota</h2>
           {faltan == null ? <p className="nota-aviso">La cuota no alcanza a cubrir el interés: si sigue así, la deuda no baja.</p> : <>
             <div className="reparto" aria-hidden><span style={{ flexGrow: ver.cuota - interes }} /><span style={{ flexGrow: interes }} /></div>
             <div className="reparto-datos"><span><small>Baja la deuda</small><b><Dinero v={ver.cuota - interes} m={ver.moneda} /></b></span><span><small>Se va en intereses</small><b><Dinero v={interes} m={ver.moneda} /></b></span></div>
             <p className="suave">{faltan === 1 ? 'Le falta 1 cuota' : `Le faltan unas ${faltan} cuotas`}{ver.tasa > 0 && <> y pagará cerca de <Dinero v={interesRestante(ver)} m={ver.moneda} /> más en intereses</>}.</p></>}
         </section>}
-        <section className="panel"><div className="panel-alto"><h2>Pagos</h2>{ver.pagos.length > 0 && <span className="suave">A intereses: <Dinero v={ver.pagos.reduce((t, p) => t + p.interes, 0)} m={ver.moneda} /></span>}</div>{ver.pagos.length === 0 ? <p className="suave">Todavía no hay pagos.</p> : <ul className="lista">{ver.pagos.map((p) => <li key={p.id}><span className="crece"><b>{fechaLarga(p.fecha)}</b><small>Capital <Dinero v={p.capital} m={ver.moneda} />, interés <Dinero v={p.interes} m={ver.moneda} /></small></span><Dinero v={p.monto} m={ver.moneda} />{!p.movimiento_id && <button type="button" className="icono" disabled={accion.isPending} aria-label="Borrar pago" onClick={() => accion.mutate({ ruta: `/deudas/pagos/${p.id}`, metodo: 'DELETE', listo: 'Pago borrado' })}><Trash2 size={16} /></button>}</li>)}</ul>}</section>
+        <section className="panel"><div className="panel-alto"><h2>Pagos</h2>{ver.pagos.length > 0 && <span className="suave">A intereses y cargos: <Dinero v={ver.pagos.reduce((t, p) => t + p.interes, 0)} m={ver.moneda} /></span>}</div>{ver.pagos.length === 0 ? <p className="suave">Todavía no hay pagos.</p> : <ul className="lista">{ver.pagos.map((p) => <li key={p.id}><span className="crece"><b>{fechaLarga(p.fecha)}</b><small>{p.capital < 0 ? <>La deuda subió <Dinero v={-p.capital} m={ver.moneda} /></> : <>Bajó la deuda <Dinero v={p.capital} m={ver.moneda} /></>}{p.interes > 0 && <>, intereses y cargos <Dinero v={p.interes} m={ver.moneda} /></>}</small></span><Dinero v={p.monto} m={ver.moneda} />{!p.movimiento_id && <button type="button" className="icono" disabled={accion.isPending} aria-label="Borrar pago" onClick={() => accion.mutate({ ruta: `/deudas/pagos/${p.id}`, metodo: 'DELETE', listo: 'Pago borrado' })}><Trash2 size={16} /></button>}</li>)}</ul>}</section>
         {ver.nota && <section className="panel"><h2>Nota</h2><p>{ver.nota}</p></section>}
+      </> : deLugar.length > 0 ? <>
+        <Link to="/deudas" className="volver"><ChevronLeft size={16} aria-hidden />Deudas</Link>
+        <Encabezado titulo={deLugar[0]!.acreedor} bajada="Todo lo que debe en este lugar."><button type="button" className="boton primario" onClick={() => setEditar('nueva')}><Plus size={18} aria-hidden />Otra deuda aquí</button></Encabezado>
+        <section className="deuda-alto resumen">
+          <div><small>Debe aquí</small><b className="cifra"><Dinero v={suma((d) => d.saldo, vivasLugar)} /></b></div>
+          <dl className="deuda-datos">
+            <div><dt>Deudas pendientes</dt><dd>{vivasLugar.length}</dd></div>
+            <div><dt>Paga por mes</dt><dd><Dinero v={suma((d) => d.cuota, vivasLugar)} /></dd></div>
+            <div><dt>Próximo pago</dt><dd>{proxima(vivasLugar) ? `${fechaCorta(proximoPago(proxima(vivasLugar)!))}, ${proxima(vivasLugar)!.nombre}` : 'Sin cuotas'}</dd></div>
+          </dl>
+        </section>
+        {deLugar.map((d) => (
+          <article key={d.id} className="panel deuda" data-inactivo={!d.activo || undefined}>
+            <div className="deuda-que"><Link className="crece sin-estilo" to={`/deudas/${d.id}`}><b>{d.nombre}</b></Link><span className="derecha"><small>{d.saldo > 0 ? 'Debe' : 'Cancelada'}</small><b className="cifra media"><Dinero v={d.saldo} m={d.moneda} /></b></span></div>
+            <Avance d={d} /><Datos d={d} />
+            {d.saldo > 0 && mesesRestantes(d) == null && d.cuota > 0 && <p className="nota-aviso">La cuota no alcanza a cubrir el interés.</p>}
+            <div className="acciones"><Chip d={d} />{d.saldo > 0 && <button type="button" className="boton primario chico" onClick={() => setPagar(d)}>Registrar pago</button>}<Link className="boton chico" to={`/deudas/${d.id}`}>Ver detalle<ChevronRight size={15} aria-hidden /></Link></div>
+          </article>))}
       </> : <>
-      <Encabezado titulo="Deudas" bajada="Lo que debe, cuánto paga y cuándo termina."><button type="button" className="boton primario" onClick={() => setEditar('nueva')}><Plus size={18} aria-hidden />Nueva deuda</button></Encabezado>
+      <Encabezado titulo="Deudas" bajada="A quién le debe y cuánto. Entre a cada uno para ver el detalle."><button type="button" className="boton primario" onClick={() => setEditar('nueva')}><Plus size={18} aria-hidden />Nueva deuda</button></Encabezado>
       {activas.length > 0 && <section className="deuda-alto resumen">
         <div><small>Debe en total</small><b className="cifra"><Dinero v={suma((d) => d.saldo)} /></b></div>
         <dl className="deuda-datos">
@@ -87,38 +124,44 @@ export default function Deudas() {
           <div><dt>Próximo pago</dt><dd>{siguiente ? `${fechaCorta(proximoPago(siguiente))}, ${siguiente.nombre}` : 'Sin cuotas'}</dd></div>
         </dl>
       </section>}
-      {data.length === 0 && <section className="panel"><Vacio titulo="No tiene deudas registradas">Agregue un préstamo para ver cuándo termina y cuánto va a intereses.</Vacio></section>}
-      {data.map((d) => (
-        <article key={d.id} className="panel deuda" data-inactivo={!d.activo || undefined}>
-          <div className="deuda-que">
-            <span className="ficha" data-color={d.saldo > 0 ? 5 : 3} aria-hidden><Landmark size={17} /></span>
-            <Link className="crece sin-estilo" to={`/deudas/${d.id}`}><b>{d.nombre}</b>{d.acreedor && <small>{d.acreedor}</small>}</Link>
-            <span className="derecha"><small>{d.saldo > 0 ? 'Debe' : 'Cancelada'}</small><b className="cifra media"><Dinero v={d.saldo} m={d.moneda} /></b></span>
-          </div>
-          <Avance d={d} /><Datos d={d} />
-          {d.saldo > 0 && mesesRestantes(d) == null && d.cuota > 0 && <p className="nota-aviso">La cuota no alcanza a cubrir el interés.</p>}
-          <div className="acciones">{d.saldo > 0 && <button type="button" className="boton primario chico" onClick={() => setPagar(d)}>Registrar pago</button>}<button type="button" className="boton chico" onClick={() => setEditar(d)}><Pencil size={14} aria-hidden />Editar</button><Link className="boton chico" to={`/deudas/${d.id}`}>Ver detalle<ChevronRight size={15} aria-hidden /></Link></div>
-        </article>))}</>}
+      {data.length === 0 && <section className="panel"><Vacio titulo="No tiene deudas registradas">Agregue un préstamo, una compra a pagos o lo que deba. Si no sabe la tasa, basta con el saldo.</Vacio></section>}
+      <div className="grupos">{grupos.map(({ l, vivas }) => {
+        const d = l[0]!;
+        const p = proxima(vivas);
+        return (
+          <Link key={d.id} className="panel grupo" to={rutaLugar(d)} data-inactivo={vivas.length === 0 || undefined}><span className="ficha" data-color={vivas.length ? 5 : 3} aria-hidden><Landmark size={18} /></span>
+            <span className="crece"><b>{d.acreedor || d.nombre}</b><small>{!d.acreedor ? 'Sin indicar a quién' : l.length === 1 ? d.nombre : `${vivas.length} ${vivas.length === 1 ? 'deuda pendiente' : 'deudas pendientes'}`}</small></span>
+            <span className="derecha"><small>{vivas.length ? 'Debe' : 'Cancelada'}</small><b className="cifra media"><Dinero v={suma((x) => x.saldo, vivas)} /></b></span>
+            <span className="grupo-pie"><span className="suave">{suma((x) => x.cuota, vivas) > 0 && <>Paga <b><Dinero v={suma((x) => x.cuota, vivas)} /></b> por mes</>}{p && <>. Próximo pago: {fechaCorta(proximoPago(p))}</>}</span><ChevronRight size={17} aria-hidden /></span></Link>);
+      })}</div></>}
       {editar && (
         <Ventana titulo={editar === 'nueva' ? 'Nueva deuda' : 'Editar deuda'} cerrar={() => setEditar(null)}>
           <Formulario boton="Guardar" cerrar={() => setEditar(null)} ocupado={accion.isPending} borrar={editar === 'nueva' ? undefined : () => { setBorrar(editar); setEditar(null); }}
-            inicial={editar === 'nueva' ? { nombre: '', acreedor: '', moneda: 'CRC', monto_inicial: 0, saldo: 0, tasa: 0, cuota: 0, dia: 1, inicio: hoy(), en_presupuesto: true, activo: true, nota: '' } : { ...editar, en_presupuesto: Boolean(editar.en_presupuesto), activo: Boolean(editar.activo) }}
-            alCambiar={(v, n) => (n === 'monto_inicial' && editar === 'nueva' ? { ...v, saldo: v.monto_inicial } : v)}
+            inicial={editar === 'nueva' ? { nombre: '', acreedor: deLugar[0]?.acreedor ?? '', moneda: principal, monto_inicial: 0, saldo: 0, tasa_sabida: false, tasa: 0, cuota: 0, dia: 1, inicio: hoy(), en_presupuesto: true, activo: true, nota: '' } : { ...editar, tasa_sabida: Boolean(editar.tasa_sabida), en_presupuesto: Boolean(editar.en_presupuesto), activo: Boolean(editar.activo) }}
             campos={[
-              { n: 'nombre', e: 'Nombre', t: 'texto' }, { n: 'acreedor', e: 'A quién le debe', t: 'texto', opcional: true, media: true, max: 80 }, { n: 'moneda', e: 'Moneda', t: 'lista', media: true, op: opcionesMoneda(tasas.data) },
-              { n: 'monto_inicial', e: 'Monto original', t: 'monto', media: true }, { n: 'saldo', e: 'Saldo de hoy', t: 'monto', media: true, opcional: true }, { n: 'cuota', e: 'Cuota mensual', t: 'monto', media: true, opcional: true }, { n: 'tasa', e: 'Interés anual (%)', t: 'numero', media: true, max: 200 },
+              { n: 'acreedor', e: 'A quién le debe', t: 'texto', opcional: true, max: 80, sugerencias: lugares, ayuda: 'Banco, tienda o persona. Las deudas del mismo lugar se ven juntas.' }, { n: 'nombre', e: 'Qué debe', t: 'texto', media: true, ayuda: 'Por ejemplo, Préstamo personal.' }, { n: 'moneda', e: 'Moneda', t: 'lista', media: true, op: opcionesMoneda(tasas.data, principal) },
+              { n: 'saldo', e: 'Cuánto debe hoy', t: 'monto', media: true, opcional: editar !== 'nueva' }, { n: 'monto_inicial', e: 'Monto original', t: 'monto', media: true, opcional: true, ayuda: 'Vacío: se parte de lo que debe hoy.' },
+              { n: 'tasa_sabida', e: 'Sé la tasa de interés', t: 'si', ayuda: 'Si no la sabe, déjelo apagado y vaya anotando el saldo con cada pago.' }, { n: 'tasa', e: 'Interés anual (%)', t: 'numero', media: true, max: 200, si: (v) => Boolean(v.tasa_sabida) }, { n: 'cuota', e: 'Cuota mensual', t: 'monto', media: true, opcional: true },
               { n: 'dia', e: 'Día de pago', t: 'dia', media: true }, { n: 'inicio', e: 'Fecha de inicio', t: 'fecha', media: true },
               { n: 'en_presupuesto', e: 'Agregar la cuota al presupuesto de cada mes', t: 'si', ayuda: 'Apáguelo si ya se la rebajan del salario o la tiene como gasto fijo.', si: (v) => v.moneda === 'CRC' }, { n: 'activo', e: 'Activa', t: 'si' }, { n: 'nota', e: 'Nota', t: 'nota', opcional: true },
             ]}
-            guardar={(v) => { const cuerpo = Object.fromEntries(['nombre', 'acreedor', 'moneda', 'monto_inicial', 'saldo', 'tasa', 'cuota', 'dia', 'inicio', 'en_presupuesto', 'activo', 'nota'].map((k) => [k, v[k]])); accion.mutate({ ruta: editar === 'nueva' ? '/deudas' : `/deudas/${editar.id}`, metodo: editar === 'nueva' ? 'POST' : 'PUT', cuerpo, listo: 'Deuda guardada' }, { onSuccess: () => setEditar(null) }); }} />
+            guardar={(v) => { const cuerpo = Object.fromEntries(['nombre', 'acreedor', 'moneda', 'monto_inicial', 'saldo', 'tasa_sabida', 'tasa', 'cuota', 'dia', 'inicio', 'en_presupuesto', 'activo', 'nota'].map((k) => [k, v[k]])); accion.mutate({ ruta: editar === 'nueva' ? '/deudas' : `/deudas/${editar.id}`, metodo: editar === 'nueva' ? 'POST' : 'PUT', cuerpo: { ...cuerpo, tasa: Number(v.tasa) || 0 }, listo: 'Deuda guardada' }, { onSuccess: () => setEditar(null) }); }} />
         </Ventana>
       )}
       {pagar && (
         <Ventana titulo={`Pago a ${pagar.nombre}`} cerrar={() => setPagar(null)}>
-          <Formulario boton="Registrar pago" cerrar={() => setPagar(null)} ocupado={accion.isPending} inicial={{ monto: pagar.cuota, fecha: hoy(), interes: Math.round(pagar.saldo * pagar.tasa / 1200), nota: '', moneda: pagar.moneda }}
-            campos={[{ n: 'monto', e: 'Monto pagado', t: 'monto', grande: true }, { n: 'interes', e: 'De eso, a intereses', t: 'monto', opcional: true, media: true, ayuda: 'Estimado con el saldo de hoy. Corríjalo con su recibo.' }, { n: 'fecha', e: 'Fecha', t: 'fecha', media: true }, { n: 'nota', e: 'Nota', t: 'nota', opcional: true }]}
+          <Formulario boton="Registrar pago" cerrar={() => setPagar(null)} ocupado={accion.isPending} inicial={{ monto: pagar.cuota, fecha: hoy(), interes: Math.round(pagar.saldo * pagar.tasa / 1200), queda: Math.max(0, pagar.saldo - pagar.cuota), nota: '', moneda: pagar.moneda }}
+            alCambiar={(v, n) => (n === 'monto' ? { ...v, queda: Math.max(0, pagar.saldo - Number(v.monto)) } : v)}
+            campos={[{ n: 'monto', e: 'Monto pagado', t: 'monto', grande: true }, { n: 'interes', e: 'De eso, a intereses', t: 'monto', opcional: true, media: true, ayuda: 'Estimado con el saldo de hoy. Corríjalo con su recibo.', si: () => Boolean(pagar.tasa_sabida) }, { n: 'queda', e: 'Cuánto debe después de pagar', t: 'monto', opcional: true, media: true, ayuda: 'Corríjalo con el saldo que le muestren. La diferencia se anota como intereses o cargos.', si: () => !pagar.tasa_sabida }, { n: 'fecha', e: 'Fecha', t: 'fecha', media: true }, { n: 'nota', e: 'Nota', t: 'nota', opcional: true }]}
             extra={() => pagar.en_presupuesto ? <p className="nota-aviso">Este pago solo baja el saldo. Para que cuente en el mes, páguelo desde el presupuesto.</p> : null}
-            guardar={(v) => accion.mutate({ ruta: `/deudas/${pagar.id}/pagos`, cuerpo: { monto: v.monto, interes: v.interes, fecha: v.fecha, nota: v.nota }, listo: 'Pago registrado' }, { onSuccess: () => setPagar(null) })} />
+            guardar={(v) => accion.mutate({ ruta: `/deudas/${pagar.id}/pagos`, cuerpo: { monto: v.monto, ...(pagar.tasa_sabida ? { interes: v.interes } : { queda: v.queda }), fecha: v.fecha, nota: v.nota }, listo: 'Pago registrado' }, { onSuccess: () => setPagar(null) })} />
+        </Ventana>
+      )}
+      {saldo && (
+        <Ventana titulo={`Saldo de ${saldo.nombre}`} cerrar={() => setSaldo(null)}>
+          <Formulario boton="Guardar saldo" cerrar={() => setSaldo(null)} ocupado={accion.isPending} inicial={{ saldo: saldo.saldo, moneda: saldo.moneda }}
+            campos={[{ n: 'saldo', e: 'Cuánto debe hoy', t: 'monto', grande: true, opcional: true, ayuda: 'El que le muestra el banco o la tienda. No se anota como pago.' }]}
+            guardar={(v) => accion.mutate({ ruta: `/deudas/${saldo.id}`, metodo: 'PATCH', cuerpo: { saldo: v.saldo }, listo: 'Saldo corregido' }, { onSuccess: () => setSaldo(null) })} />
         </Ventana>
       )}
       {borrar && <Confirmar titulo="Borrar deuda" boton="Borrar" cerrar={() => setBorrar(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/deudas/${borrar.id}`, metodo: 'DELETE', listo: 'Deuda borrada' }, { onSettled: () => setBorrar(null), onSuccess: () => navegar('/deudas') })}><p>Se borrará “{borrar.nombre}” con sus pagos. No se puede deshacer.</p></Confirmar>}

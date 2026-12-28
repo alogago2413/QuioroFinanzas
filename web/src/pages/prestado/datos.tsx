@@ -1,7 +1,6 @@
 import type { Moneda } from '../../../../shared/dinero.ts';
 import type { AbonoBase, Condiciones, EstadoPrestamo } from '../../../../shared/prestamos.ts';
 import { fechaCorta, fechaLarga, hoy } from '../../../../shared/fechas.ts';
-import type { Tasa } from '../../tipos.ts';
 
 export interface Deudor { id: number; nombre: string; cedula: string; correo: string; telefono: string; direccion: string; estado_civil: string; ocupacion: string; nota: string; activo: number }
 export interface Abono extends AbonoBase { medio: string; nota: string }
@@ -13,8 +12,6 @@ export interface CorreoEnviado { id: number; deudor_id: number; creado: string; 
 export interface DatosPrestado { deudores: Deudor[]; prestamos: Prestamo[]; correos: CorreoEnviado[]; prestamista: Prestamista; correo_listo: boolean }
 
 export const pendiente = (p: Prestamo) => Boolean(p.activo) && p.estado.total > 0;
-/** Lo que le deben, en colones, con el precio de compra de cada moneda. */
-export const enColones = (monto: number, m: Moneda, tasas: Tasa[] | undefined) => Math.round(monto * (m === 'CRC' ? 1 : tasas?.find((t) => t.moneda === m)?.compra ?? 0));
 
 export const MEDIOS = ['SINPE Móvil', 'Transferencia', 'Efectivo', 'Depósito', 'Otro'];
 /** Abre WhatsApp con el mensaje escrito; la persona lo revisa y lo envía. Sin teléfono, WhatsApp pregunta a quién. */
