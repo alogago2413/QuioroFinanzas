@@ -542,6 +542,36 @@ it('listas de compras: se arman, se pagan contra el presupuesto y se reabren', a
   expect((await ana.pedir('DELETE', `/listas/${id}`)).estado).toBe(200);
 });
 
+it('un gasto fijo se divide en las dos quincenas y el cambio llega a los presupuestos abiertos sin pagos', async () => {
+  const [a, b, c] = [0, 1, 2].map((n) => sumarMeses(hoy().slice(0, 7), 30 + n)) as [string, string, string];
+  const cuerpo = { nombre: 'Verdura', categoria_id: null, sobre: false, monto: 3000000, quincena: 1, dia: 5, activo: true };
+  const id = (await ana.pedir('POST', '/gastos-fijos', cuerpo)).datos.id;
+  for (const m of [a, b, c]) await ana.pedir('POST', '/meses', { mes: m });
+  const ver = async (m: string) => (await ana.pedir('GET', `/meses/${m}`)).datos.partidas.filter((p: Json) => p.nombre === 'Verdura').map((p: Json) => [p.planeado, p.quincena, p.dia]);
+  const linea = async (m: string) => (await ana.pedir('GET', `/meses/${m}`)).datos.partidas.find((p: Json) => p.nombre === 'Verdura');
+  // En uno ya pagó y en otro cambió el monto a mano: esos dos no se tocan.
+  await ana.pedir('POST', `/partidas/${(await linea(a)).id}/registro`, { fecha: `${a}-05`, monto: 3000000, cuenta_id: null, completo: true });
+  await ana.pedir('PUT', `/partidas/${(await linea(b)).id}`, { nombre: 'Verdura', categoria_id: null, sobre: false, planeado: 2500000, quincena: 1, dia: 5 });
+  const dividido = { ...cuerpo, monto: 1500000, monto2: 1500000, dia2: 20 };
+  expect((await ana.pedir('PUT', `/gastos-fijos/${id}?aplicar=1`, dividido)).datos.meses).toBe(1);
+  expect(await ver(a)).toEqual([[3000000, 1, 5]]);
+  expect(await ver(b)).toEqual([[2500000, 1, 5]]);
+  expect(await ver(c)).toEqual([[1500000, 1, 5], [1500000, 2, 20]]);
+  // Sin pedirlo, los presupuestos no cambian; y volver a un solo pago deja una sola línea.
+  expect((await ana.pedir('PUT', `/gastos-fijos/${id}`, dividido)).datos.meses).toBe(0);
+  await ana.pedir('PUT', `/gastos-fijos/${id}?aplicar=1`, { ...cuerpo, quincena: 2, dia: 20 });
+  expect(await ver(c)).toEqual([[3000000, 2, 20]]);
+  expect((await ana.pedir('PUT', `/gastos-fijos/${id}`, { ...dividido, quincena: 2 })).estado).toBe(422);
+  // Una línea del mes también se puede dividir.
+  expect((await ana.pedir('PUT', `/partidas/${(await linea(c)).id}`, { nombre: 'Verdura', categoria_id: null, sobre: false, planeado: 1000000, quincena: 1, dia: 15, segunda: { planeado: 2000000, dia: 30 } })).estado).toBe(200);
+  expect(await ver(c)).toEqual([[1000000, 1, 15], [2000000, 2, 30]]);
+  // Al borrarlo se puede quitar también de los presupuestos, menos donde ya pagó.
+  expect((await ana.pedir('DELETE', `/gastos-fijos/${id}?aplicar=1`)).datos.meses).toBe(2);
+  expect([await ver(a), await ver(b), await ver(c)]).toEqual([[[3000000, 1, 5]], [], []]);
+  for (const x of (await ana.pedir('GET', `/meses/${a}`)).datos.movimientos) await ana.pedir('DELETE', `/movimientos/${x.id}`);
+  for (const m of [a, b, c]) await ana.pedir('DELETE', `/meses/${m}`);
+});
+
 it('al rehacer un presupuesto, lo ya pagado vuelve a su línea', async () => {
   const m = '2031-08';
   const ver = async () => (await ana.pedir('GET', `/meses/${m}`)).datos;
