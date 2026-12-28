@@ -400,6 +400,10 @@ describe('plan del mes', () => {
     const datos = { nombre: 'Ana', cedula: '1-1111-1111', trabajo: 'Oficina', como_pagar: 'SINPE' };
     expect((await ana.pedir('PUT', '/perfil', datos)).estado).toBe(200);
     expect((await ana.pedir('GET', '/perfil')).datos).toMatchObject({ cedula: '1-1111-1111', trabajo: 'Oficina', moneda: 'CRC' });
+    for (const [escrito, queda] of [['ucr', 'Universidad de Costa Rica (UCR)'], ['FUNDACION UCR', 'Fundación UCR'], ['Caja', 'Caja Costarricense de Seguro Social (CCSS)'], ['Mi negocio', 'Mi negocio']]) {
+      await ana.pedir('PUT', '/perfil', { ...datos, trabajo: escrito });
+      expect((await ana.pedir('GET', '/perfil')).datos.trabajo).toBe(queda);
+    }
     expect((await ana.pedir('PUT', '/perfil/moneda', { moneda: 'JPY' })).estado).toBe(422);
     expect((await ana.pedir('PUT', '/perfil/moneda', { moneda: 'USD' })).estado).toBe(200);
     expect((await eva2.pedir('GET', '/perfil')).datos).toMatchObject({ cedula: '', moneda: 'CRC' });
