@@ -45,6 +45,8 @@ async function registrar(p: Persona, nombre: string, correo: string): Promise<vo
   } finally { sustituirEnvio(); }
 }
 
+let empresa = 0;
+let empresaEva = 0;
 beforeAll(async () => {
   await migrar();
   app = crearApp();
@@ -98,7 +100,8 @@ describe('plan del mes', () => {
     expect((await ana.pedir('GET', '/tasas')).datos).toEqual([]);
     expect((await ana.pedir('POST', '/categorias/sugeridas')).datos.cantidad).toBe(11);
     expect((await ana.pedir('POST', '/categorias/sugeridas')).datos.cantidad).toBe(0);
-    await ana.pedir('POST', '/salarios/rubros/sugeridos');
+    empresa = (await ana.pedir('POST', '/empresas', { nombre: 'Oficina', sector: 'privada', pension: 'jupema', puesto: '' })).datos.id;
+    empresaEva = (await eva2.pedir('POST', '/empresas', { nombre: 'Oficina', sector: 'privada', pension: 'ccss', puesto: '' })).datos.id;
     categoria = (await ana.pedir('GET', '/categorias')).datos.find((c: Json) => c.nombre === 'Supermercado').id;
     const crear = async (ruta: string, d: unknown) => { const r = await ana.pedir('POST', ruta, d); expect(r.datos).toHaveProperty('id'); };
     await crear('/ingresos', { nombre: 'Salario', monto: 50000000, quincena: 1, dia: 15, desde: '2026-01', activo: true });
@@ -349,7 +352,7 @@ describe('plan del mes', () => {
     const ver = async () => (await ana.pedir('GET', '/deudas')).datos.find((d: Json) => d.id === id);
     expect(await ver()).toMatchObject({ en_planilla: 1, en_presupuesto: 0 }); // nunca se cuenta dos veces
     expect((await ana.pedir('GET', '/salarios')).datos.deudas.map((d: Json) => d.id)).toEqual([id]);
-    const cuerpo = (valor: number, activo = true, dia = 28) => ({ anio, mes: m, fecha_pago: `${sumarMeses(mes, -3)}-${dia}`, entrada: { base: 800_000, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {}, deudas: [{ id, activo, valor }] } });
+    const cuerpo = (valor: number, activo = true, dia = 28, empresa_id = empresa) => ({ empresa_id, anio, mes: m, fecha_pago: `${sumarMeses(mes, -3)}-${dia}`, entrada: { base: 800_000, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {}, deudas: [{ id, activo, valor }] } });
     const salario = (await ana.pedir('POST', '/salarios', cuerpo(50_000))).datos.id;
     const colilla = async () => (await ana.pedir('GET', '/salarios')).datos.salarios.find((s: Json) => s.id === salario);
     const con = await colilla();
@@ -367,7 +370,8 @@ describe('plan del mes', () => {
     d = await ver();
     expect([d.saldo, d.pagos.length]).toEqual([440_000_00 + interes, 1]);
     // Nadie rebaja una deuda ajena y un error no deja nada a medias.
-    expect((await eva2.pedir('POST', '/salarios', cuerpo(1))).estado).toBe(422);
+    expect((await eva2.pedir('POST', '/salarios', cuerpo(1, true, 28, empresaEva))).estado).toBe(422);
+    expect((await eva2.pedir('POST', '/salarios', { ...cuerpo(1), entrada: { ...cuerpo(1).entrada, deudas: [] } })).estado).toBe(422); // tampoco con la empresa de otra persona
     expect((await eva2.pedir('GET', '/salarios')).datos.salarios).toEqual([]);
     expect((await ana.pedir('PUT', `/salarios/${salario}`, cuerpo(60_000, false))).estado).toBe(200);
     d = await ver();
@@ -406,7 +410,7 @@ describe('plan del mes', () => {
     const base = { nombre: 'Con póliza', acreedor: 'Junta', saldo: 1_000_000_00, cuota: 30_000_00, dia: 28, inicio: '2024-01-01', tasa_sabida: true, tasa: 10, en_presupuesto: false, en_planilla: true, por_dias: true, activo: true };
     expect((await ana.pedir('POST', '/deudas', { ...base, cargo: 30_000_00 })).estado).toBe(422);
     const { id } = (await ana.pedir('POST', '/deudas', { ...base, cargo: 1_500_00 })).datos;
-    const salario = (mes: number, dia: string) => ana.pedir('POST', '/salarios', { anio: 2025, mes, fecha_pago: dia, entrada: { base: 800_000, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {}, deudas: [{ id, activo: true, valor: 30_000 }] } });
+    const salario = (mes: number, dia: string) => ana.pedir('POST', '/salarios', { empresa_id: empresa, anio: 2025, mes, fecha_pago: dia, entrada: { base: 800_000, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {}, deudas: [{ id, activo: true, valor: 30_000 }] } });
     const a = (await salario(2, '2025-02-28')).datos.id;
     const ver = async () => (await ana.pedir('GET', '/deudas')).datos.find((d: Json) => d.id === id);
     const interes = Math.floor(1_000_000_00 * 10 * 28 / 36500);
@@ -450,13 +454,9 @@ describe('plan del mes', () => {
   });
 
   it('perfil: datos personales y moneda principal, cada quien los suyos', async () => {
-    const datos = { nombre: 'Ana', cedula: '1-1111-1111', trabajo: 'Oficina', como_pagar: 'SINPE' };
+    const datos = { nombre: 'Ana', cedula: '1-1111-1111', como_pagar: 'SINPE' };
     expect((await ana.pedir('PUT', '/perfil', datos)).estado).toBe(200);
-    expect((await ana.pedir('GET', '/perfil')).datos).toMatchObject({ cedula: '1-1111-1111', trabajo: 'Oficina', moneda: 'CRC' });
-    for (const [escrito, queda] of [['ucr', 'Universidad de Costa Rica (UCR)'], ['FUNDACION UCR', 'Fundación UCR'], ['Caja', 'Caja Costarricense de Seguro Social (CCSS)'], ['Mi negocio', 'Mi negocio']]) {
-      await ana.pedir('PUT', '/perfil', { ...datos, trabajo: escrito });
-      expect((await ana.pedir('GET', '/perfil')).datos.trabajo).toBe(queda);
-    }
+    expect((await ana.pedir('GET', '/perfil')).datos).toMatchObject({ cedula: '1-1111-1111', moneda: 'CRC' });
     expect((await ana.pedir('PUT', '/perfil/moneda', { moneda: 'JPY' })).estado).toBe(422);
     expect((await ana.pedir('PUT', '/perfil/moneda', { moneda: 'USD' })).estado).toBe(200);
     expect((await eva2.pedir('GET', '/perfil')).datos).toMatchObject({ cedula: '', moneda: 'CRC' });
@@ -500,7 +500,7 @@ describe('plan del mes', () => {
 
 it('salario: el servidor recalcula y lo lleva al plan', async () => {
   const [anio, m] = mes.split('-').map(Number);
-  const { id } = (await ana.pedir('POST', '/salarios', { anio, mes: m, fecha_pago: `${mes}-28`, entrada: { base: 1000000, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {} } })).datos;
+  const { id } = (await ana.pedir('POST', '/salarios', { empresa_id: empresa, anio, mes: m, fecha_pago: `${mes}-28`, entrada: { base: 1000000, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {} } })).datos;
   const s = (await ana.pedir('GET', '/salarios')).datos.salarios[0];
   expect(s.bruto).toBe(100000000);
   expect(s.neto).toBe(100000000 - 10830000 - 820000);
@@ -517,6 +517,83 @@ it('salario: el servidor recalcula y lo lleva al plan', async () => {
     expect(cuantos).toContain(lineas.length);
     expect(lineas.reduce((t: number, p: Json) => t + p.planeado, 0)).toBe(s.neto);
   }
+});
+
+it('empresas: rebajos por régimen, incentivos por sector y colillas separadas', async () => {
+  const crear = async (d: Json) => (await ana.pedir('POST', '/empresas', { puesto: '', ...d })).datos.id as number;
+  const ver = async (id: number, anio = 2025) => { const d = (await ana.pedir('GET', `/salarios?anio=${anio}`)).datos; return { e: d.empresas.find((x: Json) => x.id === id), salarios: d.salarios.filter((s: Json) => s.empresa_id === id), plan: d.en_plan }; };
+  const activos = (e: Json) => e.rubros.filter((r: Json) => r.activo && r.clase === 'deduccion').map((r: Json) => r.nombre);
+  const ucr = await crear({ nombre: 'ucr', sector: 'publica', pension: 'jupema' });
+  const una = await crear({ nombre: 'UNA', sector: 'publica', pension: 'jupema' });
+  const fundacion = await crear({ nombre: 'FUNDACION UCR', sector: 'privada', pension: 'jupema' });
+  expect((await ver(ucr)).e).toMatchObject({ nombre: 'Universidad de Costa Rica (UCR)', pension: 'jupema' });
+  expect(activos((await ver(ucr)).e)).toEqual(['CCSS Enfermedad y Maternidad', 'JUPEMA', 'Banco Popular', 'Junta UCR', 'Póliza Vida Magisterio']);
+  expect(activos((await ver(una)).e)).toEqual(['CCSS Enfermedad y Maternidad', 'JUPEMA', 'Banco Popular', 'Póliza Vida Magisterio']);
+  expect((await ver(fundacion)).e.pension).toBe('ccss'); // en lo privado siempre es la CCSS
+  expect(activos((await ver(fundacion)).e)).toEqual(['CCSS Enfermedad y Maternidad', 'CCSS Invalidez, Vejez y Muerte', 'Banco Popular']);
+  expect((await ana.pedir('POST', '/empresas', { nombre: 'Universidad Nacional', sector: 'publica', pension: 'ccss', puesto: '' })).estado).toBe(409);
+  // El salario escolar solo existe en lo público, aunque se mande guardado.
+  const incentivos = async (id: number) => (await ver(id)).e.incentivos.map((i: Json) => [i.id, i.activo]);
+  expect(await incentivos(una)).toEqual([['aguinaldo', true], ['salario_escolar', true]]);
+  expect(await incentivos(fundacion)).toEqual([['aguinaldo', true]]);
+  expect((await ana.pedir('PUT', `/salarios/ajustes/${fundacion}`, (await ver(una)).e.ajustes)).estado).toBe(200);
+  expect(await incentivos(fundacion)).toEqual([['aguinaldo', true]]);
+  expect((await eva2.pedir('PUT', `/salarios/ajustes/${una}`, (await ver(una)).e.ajustes)).estado).toBe(404);
+  // Al pasarse a la CCSS cambia la pensión y vuelve si se corrige.
+  const editar = (id: number, d: Json) => ana.pedir('PUT', `/empresas/${id}`, { puesto: '', activo: true, ...d });
+  await editar(una, { nombre: 'UNA', sector: 'publica', pension: 'ccss' });
+  expect(activos((await ver(una)).e)).toEqual(['CCSS Enfermedad y Maternidad', 'CCSS Invalidez, Vejez y Muerte', 'Banco Popular']);
+  await editar(una, { nombre: 'UNA', sector: 'publica', pension: 'jupema' });
+  expect(activos((await ver(una)).e)).toHaveLength(4);
+  // Cada empresa calcula con lo suyo y su aguinaldo no suma lo de otra.
+  const pagar = async (empresa_id: number, base: number, m = 5, anio = 2025) => (await ana.pedir('POST', '/salarios', { empresa_id, anio, mes: m, fecha_pago: `${anio}-${String(m).padStart(2, '0')}-28`, entrada: { base, otros_ingresos: 0, otras_deducciones: 0, primera: null, rubros: {}, deudas: [] } })).datos.id;
+  await pagar(una, 600_000); await pagar(fundacion, 240_000);
+  expect((await ver(una)).salarios[0].de_ley).toBe(Math.round(600_000 * 14.5) + 19_970_00);
+  expect((await ver(fundacion)).salarios[0].de_ley).toBe(Math.round(240_000 * 10.83));
+  expect((await ver(una)).e.incentivos[0].bruto).toBe(50_000);
+  expect((await ver(fundacion)).e.incentivos[0].bruto).toBe(20_000);
+  // En el presupuesto cada una lleva sus líneas y repetirlo no las duplica.
+  const [anio, m] = mes.split('-').map(Number) as [number, number];
+  const lineas = async () => (await ana.pedir('GET', `/meses/${mes}`)).datos.partidas.filter((p: Json) => p.nombre.includes('(planilla)'));
+  const antes = (await lineas()).length;
+  const nuevo = await pagar(fundacion, 240_000, m, anio);
+  for (let i = 0; i < 2; i += 1) expect((await ana.pedir('POST', `/salarios/${nuevo}/al-plan`)).estado).toBe(200);
+  expect((await lineas()).length).toBe(antes + 2);
+  expect((await lineas()).some((p: Json) => p.nombre === 'Salario I quincena de Fundación UCR (planilla)')).toBe(true);
+  expect((await ver(fundacion)).plan).toContain(`${mes}:${fundacion}`);
+  // Una deuda se rebaja solo en la empresa indicada.
+  const deuda = (await ana.pedir('POST', '/deudas', { nombre: 'De planilla', acreedor: '', saldo: 10_000_00, cuota: 1_000_00, dia: 1, inicio: '2025-01-01', en_presupuesto: false, en_planilla: true, activo: true, empresa_id: una })).datos.id;
+  const deLaDeuda = async () => (await ana.pedir('GET', '/salarios')).datos.deudas.find((x: Json) => x.id === deuda).empresa_id;
+  expect(await deLaDeuda()).toBe(una);
+  expect((await eva2.pedir('POST', '/deudas', { nombre: 'Ajena', acreedor: '', saldo: 1000, cuota: 100, dia: 1, inicio: '2025-01-01', en_presupuesto: false, en_planilla: true, activo: true, empresa_id: una })).estado).toBe(422);
+  await ana.pedir('DELETE', `/deudas/${deuda}`);
+  // Con salarios no se borra; sin ellos, sí.
+  expect((await ana.pedir('DELETE', `/empresas/${una}`)).estado).toBe(409);
+  expect((await eva2.pedir('DELETE', `/empresas/${ucr}`)).estado).toBe(404);
+  expect((await ana.pedir('DELETE', `/empresas/${ucr}`)).estado).toBe(200);
+  for (const s of [...(await ver(una)).salarios, ...(await ver(fundacion)).salarios]) await ana.pedir('DELETE', `/salarios/${s.id}`);
+  for (const id of [una, fundacion]) expect((await ana.pedir('DELETE', `/empresas/${id}`)).estado).toBe(200);
+  for (const p of (await lineas()).filter((x: Json) => x.nombre.includes('Fundación'))) await ana.pedir('DELETE', `/partidas/${p.id}`);
+});
+
+it('varios movimientos a la vez: categoría, cuenta y borrado, solo los propios', async () => {
+  const nuevo = async (d: Json = {}) => (await ana.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: '2025-03-10', monto: 100_00, moneda: 'CRC', cuenta_id: null, comercio: 'Lote', en_presupuesto: false, ...d })).datos.id as number;
+  const cuenta = (await ana.pedir('GET', '/cuentas')).datos[0].id;
+  const categoria_id = (await ana.pedir('GET', '/categorias')).datos[0].id;
+  const l = [await nuevo(), await nuevo(), await nuevo({ tipo: 'ingreso' })];
+  const otro = await nuevo({ comercio: 'Aparte del lote' });
+  expect(new Set((await ana.pedir('GET', '/movimientos/ids?mes=2025-03&buscar=Lote&tipo=gasto')).datos)).toEqual(new Set([l[0], l[1], otro]));
+  const ver = async (id: number) => (await ana.pedir('GET', `/movimientos/${id}`)).datos.movimiento;
+  expect((await ana.pedir('POST', '/movimientos/clasificar', { ids: l, categoria_id })).estado).toBe(200);
+  expect((await ana.pedir('POST', '/movimientos/cuenta', { ids: l, cuenta_id: cuenta })).datos.cambiados).toBe(3);
+  expect(await ver(l[1]!)).toMatchObject({ categoria_id, cuenta_id: cuenta });
+  expect((await ver(otro)).cuenta_id).toBeNull();
+  for (const [ruta, d] of [['borrar', {}], ['clasificar', { categoria_id }], ['cuenta', { cuenta_id: cuenta }]] as const) expect([404, 422], ruta).toContain((await eva2.pedir('POST', `/movimientos/${ruta}`, { ids: l, ...d })).estado);
+  expect((await ana.pedir('POST', '/movimientos/borrar', { ids: [l[0], 999_999] })).estado).toBe(404); // o todos o ninguno
+  expect((await ver(l[0]!)).id).toBe(l[0]);
+  expect((await ana.pedir('POST', '/movimientos/borrar', { ids: l })).datos.borrados).toBe(3);
+  expect((await ana.pedir('GET', '/movimientos/ids?mes=2025-03&buscar=Lote')).datos).toEqual([otro]);
+  await ana.pedir('DELETE', `/movimientos/${otro}`);
 });
 
 it('listas de compras: se arman, se pagan contra el presupuesto y se reabren', async () => {
