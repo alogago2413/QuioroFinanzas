@@ -381,6 +381,24 @@ describe('plan del mes', () => {
     await ana.pedir('DELETE', `/deudas/${id}`);
   });
 
+  it('abonos extraordinarios: bajan solo el saldo y el plan se guarda aparte', async () => {
+    const { id } = (await ana.pedir('POST', '/deudas', { nombre: 'Para adelantar', acreedor: '', saldo: 1_000_000_00, cuota: 60_000_00, cargo: 1_000_00, dia: 1, inicio: `${sumarMeses(mes, -2)}-01`, tasa_sabida: true, tasa: 12, en_presupuesto: false, activo: true })).datos;
+    const ver = async () => (await ana.pedir('GET', '/deudas')).datos.find((d: Json) => d.id === id);
+    const abonar = (d: Json) => ana.pedir('POST', `/deudas/${id}/pagos`, { fecha: hoy(), extra: true, ...d });
+    expect((await ana.pedir('PATCH', `/deudas/${id}`, { extra: 25_000_00 })).estado).toBe(200);
+    expect((await eva2.pedir('PATCH', `/deudas/${id}`, { extra: 1 })).estado).toBe(404);
+    expect((await abonar({ monto: 100_000_00 })).estado).toBe(201);
+    expect(await ver()).toMatchObject({ extra: 25_000_00, cuota: 60_000_00, saldo: 900_000_00, pagos: [{ extra: 1, interes: 0, capital: 100_000_00 }] });
+    // El abono no cuenta como la cuota del mes: se sigue avisando que falta.
+    if (hoy().slice(8) !== '01') expect((await ana.pedir('GET', '/inicio')).datos.avisos.map((a: Json) => a.clave)).toContain(`deuda:${id}`);
+    expect((await abonar({ monto: 900_001_00 })).estado).toBe(422);
+    expect((await abonar({ monto: 50_000_00, interes: 2_000_00 })).estado).toBe(201);
+    expect((await ver()).saldo).toBe(852_000_00);
+    for (const p of (await ver()).pagos) await ana.pedir('DELETE', `/deudas/pagos/${p.id}`);
+    expect((await ver()).saldo).toBe(1_000_000_00);
+    await ana.pedir('DELETE', `/deudas/${id}`);
+  });
+
   it('avisos del inicio: deuda sin pago, ahorro atrasado y préstamo sin abonos', async () => {
     const previo = sumarMeses(mes, -2);
     const deuda = (await ana.pedir('POST', '/deudas', { nombre: 'Tele', acreedor: '', saldo: 100_00, cuota: 1_00, dia: 1, inicio: `${previo}-01`, tasa_sabida: true, tasa: 60, en_presupuesto: false, activo: true })).datos.id;
