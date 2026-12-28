@@ -33,7 +33,7 @@ const jefa = new Persona();
 const ana = new Persona();
 /** Segunda cuenta personal, para comprobar que nadie ve lo ajeno. */
 const eva2 = new Persona();
-const clave = 'una-clave-de-prueba';
+const clave = 'Una-clave-de-prueba-1';
 
 /** Registra y confirma con el enlace que llegaría por correo. */
 async function registrar(p: Persona, nombre: string, correo: string): Promise<void> {
@@ -625,7 +625,59 @@ it('el presupuesto se divide según cómo le pagan a cada persona', async () => 
   await ana.pedir('DELETE', `/ingresos/${id}`);
 });
 
-it('al rehacer un presupuesto, lo ya pagado vuelve a su línea', async () => {
+it('la línea y su pago se editan juntos', async () => {
+    const mes = '2033-03';
+    await ana.pedir('POST', '/meses', { mes, vacio: true });
+    const linea = { nombre: 'Internet', categoria_id: null, sobre: false, planeado: 20_000_00, quincena: 1, dia: 5 };
+    const { id } = (await ana.pedir('POST', `/meses/${mes}/partidas`, { tipo: 'gasto', ...linea })).datos;
+    const cambiar = (d: object) => ana.pedir('PUT', `/partidas/${id}`, { ...linea, ...d });
+    const ver = async () => { const { datos } = await ana.pedir('GET', `/meses/${mes}`); return { p: datos.partidas[0], movs: datos.movimientos }; };
+    expect((await cambiar({ pago: { monto: 19_500_00, fecha: '2033-03-05', cuenta_id: null } })).estado).toBe(200);
+    expect((await ver()).p).toMatchObject({ real: 19_500_00, hecho: true });
+    // Sin `pago` no se toca lo registrado; con él se cambia el mismo pago, no se agrega otro.
+    await cambiar({ nombre: 'Internet y cable', planeado: 21_000_00 });
+    await cambiar({ nombre: 'Internet y cable', pago: { monto: 21_000_00, fecha: '2033-03-06', cuenta_id: null } });
+    const uno = await ver();
+    expect(uno.p).toMatchObject({ nombre: 'Internet y cable', planeado: 20_000_00, real: 21_000_00 });
+    expect(uno.movs).toHaveLength(1);
+    expect(uno.movs[0]).toMatchObject({ nombre: 'Internet y cable', fecha: '2033-03-06', monto: 21_000_00 });
+    // Con dos pagos ya no se sabe cuál cambiar.
+    await ana.pedir('POST', `/partidas/${id}/registro`, { fecha: '2033-03-07', monto: 1_000_00, cuenta_id: null, completo: true });
+    expect((await cambiar({ pago: { monto: 5_00, fecha: '2033-03-06', cuenta_id: null } })).estado).toBe(409);
+    expect((await cambiar({ pago: null })).estado).toBe(200);
+    expect(await ver()).toMatchObject({ p: { real: 0, hecho: false }, movs: [] });
+    await ana.pedir('DELETE', `/meses/${mes}`);
+  });
+  it('quien administra ve los accesos y la bitácora', async () => {
+    const x = new Persona();
+    await x.pedir('POST', '/acceso/entrar', { correo: 'fantasma@prueba.test', clave: 'mala' });
+    const { datos } = await jefa.pedir('GET', '/admin/accesos');
+    expect(datos[0]).toMatchObject({ correo: 'fantasma@prueba.test', nombre: null, resultado: 'clave' });
+    expect(datos.some((a: Json) => a.correo === 'ana@prueba.test' && a.resultado === 'entro')).toBe(true);
+    expect(JSON.stringify(datos)).not.toContain('mala');
+    expect((await jefa.pedir('GET', '/admin/bitacora')).datos.length).toBeGreaterThan(0);
+    for (const r of ['/admin/accesos', '/admin/bitacora']) expect((await ana.pedir('GET', r)).estado).toBe(403);
+  });
+  it('la sesión vence por inactividad y solo usarla la alarga', async () => {
+    const { cliente } = await import('../server/db.ts');
+    const [{ vence }] = (await cliente.execute('SELECT vence FROM sesiones ORDER BY vence DESC LIMIT 1')).rows as unknown as [{ vence: number }];
+    expect(vence - Date.now()).toBeLessThanOrEqual(15 * 60_000);
+    const { user_id } = (await cliente.execute({ sql: 'SELECT id user_id FROM usuarios WHERE correo = ?', args: ['ana@prueba.test'] })).rows[0] as unknown as { user_id: number };
+    const poner = (en: number) => cliente.execute({ sql: 'UPDATE sesiones SET vence = ? WHERE user_id = ?', args: [Date.now() + en, user_id] });
+    const queda = async () => Number((await cliente.execute({ sql: 'SELECT MAX(vence) v FROM sesiones WHERE user_id = ?', args: [user_id] })).rows[0]!.v) - Date.now();
+    await poner(60_000);
+    await ana.pedir('GET', '/pendientes');
+    expect(await queda()).toBeLessThan(61_000);
+    expect((await ana.pedir('POST', '/acceso/seguir')).estado).toBe(200);
+    expect(await queda()).toBeGreaterThan(14 * 60_000);
+    await poner(30 * 86_400_000); // una sesión de las de antes
+    expect((await ana.pedir('GET', '/pendientes')).estado).toBe(401);
+    await poner(-1);
+    expect((await ana.pedir('POST', '/acceso/seguir')).estado).toBe(401);
+    await poner(15 * 60_000);
+    expect((await ana.pedir('GET', '/pendientes')).estado).toBe(200);
+  });
+  it('al rehacer un presupuesto, lo ya pagado vuelve a su línea', async () => {
   const m = '2031-08';
   const ver = async () => (await ana.pedir('GET', `/meses/${m}`)).datos;
   const gasto = async (nombre: string, quincena: number, dia: number) => (await ana.pedir('POST', '/gastos-fijos', { nombre, categoria_id: null, sobre: false, monto: 3000000, quincena, dia, activo: true })).datos.id as number;
@@ -729,8 +781,8 @@ it('inicio, tarjetas, reportes y exportación responden', async () => {
 it('cambiar la clave con enlace de un solo uso y borrar la cuenta', async () => {
   const id = (await jefa.pedir('GET', '/admin')).datos.usuarios.find((u: Json) => u.nombre === 'Ana').id;
   const { token } = (await jefa.pedir('POST', `/admin/usuarios/${id}/enlace`)).datos;
-  expect((await new Persona().pedir('POST', '/acceso/restablecer', { token, clave: 'otra-clave-larga', confirmar: 'otra-clave-larga' })).estado).toBe(200);
-  expect((await new Persona().pedir('POST', '/acceso/restablecer', { token, clave: 'otra-clave-larga', confirmar: 'otra-clave-larga' })).estado).toBe(403);
+  expect((await new Persona().pedir('POST', '/acceso/restablecer', { token, clave: 'Otra-clave-larga-1', confirmar: 'Otra-clave-larga-1' })).estado).toBe(200);
+  expect((await new Persona().pedir('POST', '/acceso/restablecer', { token, clave: 'Otra-clave-larga-1', confirmar: 'Otra-clave-larga-1' })).estado).toBe(403);
   expect((await ana.pedir('GET', '/inicio')).estado).toBe(401);
   expect((await jefa.pedir('DELETE', `/admin/usuarios/${id}`, { correo: 'otro' })).estado).toBe(422);
   expect((await jefa.pedir('DELETE', `/admin/usuarios/${id}`, { correo: 'ana@prueba.test' })).estado).toBe(200);
@@ -912,7 +964,7 @@ describe('dinero prestado', () => {
     expect(correos).toHaveLength(0);
     await correr('2031-01-27'); await correr('2031-01-28');
     expect(correos).toHaveLength(1);
-    expect(correos[0]).toMatchObject({ para: 'rosa@prueba.test', de: 'Otra (Caudal)', responder: 'nueva@prueba.test' });
+    expect(correos[0]).toMatchObject({ para: 'rosa@prueba.test', de: 'Otra', responder: 'nueva@prueba.test' });
     expect(correos[0].texto).toContain('40\u00a0000,00');
     expect(correos[0].texto).toContain('SINPE 8888-0000');
     expect(correos[0].texto).not.toMatch(/inter[eé]s|Celular/i);
@@ -933,6 +985,19 @@ describe('dinero prestado', () => {
     expect(correos).toHaveLength(4);
     const vista = await eva2.pedir('POST', `/prestamos/deudores/${persona}/correo`, { tipo: 'estado', mensaje: 'Gracias', enviar: false });
     expect(vista.datos.texto).toContain('Celular');
+    expect(vista.datos.mensaje).toContain('*Celular*');
+    // El estado de cuenta sale siempre con su PDF, y a la persona no se le dice por qué medio pagó.
+    await eva2.pedir('POST', `/prestamos/${otro}/abonos`, { fecha: hoy(), monto: 1_000_00, medio: 'Banco Popular' });
+    const enviados: Json[] = [];
+    sustituirEnvio(async (c) => { enviados.push(c); });
+    const enviar = (pdf: string) => eva2.pedir('POST', `/prestamos/deudores/${persona}/correo`, { tipo: 'estado', prestamo_id: otro, mensaje: '', enviar: true, pdf });
+    expect((await enviar('')).estado).toBe(422);
+    expect((await enviar(Buffer.from('<html>').toString('base64'))).estado).toBe(422);
+    expect((await enviar(Buffer.from('%PDF-1.4 prueba').toString('base64'))).estado).toBe(200);
+    sustituirEnvio();
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0].adjunto.nombre).toMatch(/^Estado-de-cuenta-.*\.pdf$/);
+    expect(enviados[0].html + enviados[0].texto).not.toContain('Banco Popular');
     expect((await eva2.pedir('POST', `/prestamos/deudores/${persona}/correo`, { tipo: 'estado', mensaje: '', enviar: true })).estado).toBe(409); // en las pruebas no hay correo
     for (const x of [id, otro]) await eva2.pedir('DELETE', `/prestamos/${x}`);
     expect((await eva2.pedir('DELETE', `/prestamos/deudores/${persona}`)).estado).toBe(200);

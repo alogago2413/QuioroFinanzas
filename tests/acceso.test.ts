@@ -12,8 +12,8 @@ const { prepararCodigoInicial } = await import('../server/routes/acceso.ts');
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
-const clave = 'una-clave-de-prueba';
-const otra = 'otra-clave-distinta';
+const clave = 'Una-clave-de-prueba-1';
+const otra = 'Otra-clave-distinta-1';
 let app: ReturnType<typeof crearApp>;
 let correos: Correo[] = [];
 const sesion = () => {
@@ -72,7 +72,7 @@ it('la respuesta no revela si el correo ya tiene cuenta', async () => {
   expect(correos[1]!.texto).not.toContain('#');
 });
 it('rechaza contraseñas distintas o débiles, nombres con enlaces y programas', async () => {
-  for (const x of [{ confirmar: otra }, { clave: '1234567890', confirmar: '1234567890' }, { clave: 'aaaaaaaaaaaa', confirmar: 'aaaaaaaaaaaa' }, { clave: 'mariaperez1', confirmar: 'mariaperez1' },
+  for (const x of [{ confirmar: otra }, { clave: '1234567890', confirmar: '1234567890' }, { clave: 'aaaaaaaaaaaa', confirmar: 'aaaaaaaaaaaa' }, { clave: 'Password.2026', confirmar: 'Password.2026' }, { clave: 'sinmayuscula-9', confirmar: 'sinmayuscula-9' }, { clave: 'Sin-numeros-aqui', confirmar: 'Sin-numeros-aqui' }, { clave: 'Mariaperez-1', confirmar: 'Mariaperez-1' },
     { nombre: 'Gane en www.malo.com' }, { nombre: 'Eva <b>' }, { nombre: 'https://malo.test' }]) {
     await cliente.execute('DELETE FROM limites');
     expect((await registro('mariaperez@prueba.test', x)).estado).toBe(422);
