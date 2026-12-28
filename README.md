@@ -48,7 +48,7 @@ Con el botón **PDF** el presupuesto se descarga, se imprime o se comparte desde
 
 ## Listas de compras
 
-- Arme la lista con cantidad y precio. Caudal recuerda el último precio de cada artículo.
+- Arme la lista solo con el artículo y la cantidad. El precio se pone en la tienda; Caudal propone el último que pagó.
 - En la tienda, marque lo que compró y anote cuánto llevó y cuánto le costó, por unidad o por el total. Arriba ve cuánto lleva y cuánto le queda del presupuesto.
 - Al terminar, el total queda como gasto de una línea del presupuesto del mes que escoja, como **gasto extra** o sin presupuesto. Si la compra ya llegó desde Wallet, elíjala para no contarla dos veces.
 - El botón **PDF** es opcional: sirve para imprimir la lista con casillas o compartirla.
