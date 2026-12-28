@@ -2,31 +2,36 @@
 
 Cada pago con Apple Pay puede llegar solo a Caudal mediante una automatización de Atajos.
 
-> **Sin probar todavía en un iPhone real.** La dirección que recibe las compras sí está probada. Los nombres de los menús pueden variar según la versión de iOS.
+> **Sin probar todavía en un iPhone real.** La dirección que recibe las compras sí está probada. Los pasos de iOS 27 salen de la [guía de Apple](https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios) y de guías de otras aplicaciones; alguna palabra puede variar según el idioma del teléfono.
 
 ## Crear la automatización
 
-1. En Caudal abra **Apple Wallet**, cree una llave y cópiela. Solo se muestra una vez.
-2. En el iPhone abra **Atajos > Automatización** y agregue una de tipo **Transacción** (en algunas versiones, **Wallet**).
-3. Elija las tarjetas y la opción de ejecutar inmediatamente, sin preguntar.
-4. Agregue la acción **Obtener contenido de URL** con la dirección que muestra Caudal, terminada en `/api/v1/transacciones`.
-5. Método **POST**. Encabezado `Authorization` con el valor `Bearer ` seguido de la llave.
-6. Cuerpo **JSON** con tres campos de texto, tomados de la **Entrada del atajo**:
+Los pasos completos, con botones para copiar, están en Caudal en **Apple Wallet**. Ábralos en el mismo iPhone.
+
+En **iOS 27** la automatización va dentro del atajo; ya no se crea desde una pestaña aparte:
+
+1. En Caudal cree una llave. Solo se muestra una vez.
+2. En **Atajos** toque **+**. Busque **Automatización**, escoja **Cartera** y **Cuando acerco una tarjeta de pago o pase**. Queda como el primer bloque.
+3. Agregue la acción **Obtener contenido de URL** con la dirección que muestra Caudal, terminada en `/api/v1/transacciones`.
+4. Método **POST**. Encabezado `Authorization` con el valor `Bearer ` seguido de la llave.
+5. Cuerpo **JSON** con tres campos de texto, tomados de la variable **Transacción** del primer bloque:
 
 | Campo | Dato |
 | --- | --- |
-| `monto` | Importe |
+| `monto` | Monto, Cantidad o Importe |
 | `comercio` | Comercio |
 | `tarjeta` | Tarjeta o pase |
 
-Apple describe el activador en su [guía de Atajos](https://support.apple.com/guide/shortcuts/apd58d46713f/ios).
+6. En el primer bloque encienda **Automatización** y apague **Confirmar antes de ejecutar**. En **ⓘ > Privacidad** permita ejecutarlo con el iPhone bloqueado.
 
-Para comprobar la llave sin comprar nada, haga otro atajo con método **GET** a `/api/v1/prueba` y el mismo encabezado.
+En **iOS 26 o anterior** se crea en la pestaña **Automatización**, con el tipo **Wallet** (**Transacción** hasta iOS 18) y **Ejecutar inmediatamente**. Los campos salen de la variable **Entrada del atajo**.
+
+Para comprobarlo sin comprar nada, ejecute el atajo a mano: llega sin datos de compra y Caudal lo anota como prueba. También responde a un `GET` en `/api/v1/prueba` con el mismo encabezado.
 
 ## Qué hace Caudal
 
 - Busca la tarjeta por su nombre en Wallet. Si no existe, la crea. Si quedó duplicada, edite la tarjeta original y escriba ahí el nombre de Wallet.
-- Deja la compra en **Movimientos > Por aprobar**. No cuenta en nada hasta que usted la apruebe. Si ya conoce el comercio, sugiere el mismo lugar.
+- Deja la compra en **Movimientos > Por aprobar**. No cuenta en nada hasta que usted la apruebe. Si ya conoce el comercio, al escoger un presupuesto propone la línea.
 - Convierte otras monedas con el tipo de cambio que usted definió en **Monedas**.
 - Ignora una compra idéntica recibida en menos de dos minutos. Dos compras reales iguales en ese lapso cuentan como una; anote la segunda a mano.
 

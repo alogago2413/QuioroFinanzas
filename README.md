@@ -1,6 +1,6 @@
 # Caudal
 
-Finanzas personales para varias personas: presupuesto mensual, cuentas con su saldo, compras por tarjeta desde el iPhone, salarios, ahorros, dinero guardado, deudas y reportes. Cada persona ve solo lo suyo.
+Finanzas personales para varias personas: presupuesto mensual, cuentas con su saldo, compras por tarjeta desde el iPhone, salarios, ahorros, dinero guardado, dinero prestado, deudas y reportes. Cada persona ve solo lo suyo.
 
 ## Usarlo en este equipo
 
@@ -20,6 +20,7 @@ El enlace inicial cambia en cada arranque y deja de existir al crear la cuenta.
 | `npm run build` | Compila la interfaz. Hágalo después de cambiar algo en `web/` |
 | `npm run respaldo` | Copia la base en `data/respaldos/`. Conserva las últimas 30 |
 | `npm run importar` | Importa el ControlMensual original. No lo modifica |
+| `npm run importar:prestamos -- "<ruta de control_casa.db>"` | Trae las cuentas por cobrar de ControlMensual a Dinero prestado. Se puede repetir: no duplica |
 
 Las opciones van en un archivo `.env`; la lista está en [Variables de entorno](docs/PUBLICAR.md#variables-de-entorno). `.env` y `data/` están en `.gitignore`: no los suba a un repositorio.
 
@@ -42,7 +43,7 @@ Con el botón **PDF** el presupuesto se descarga, se imprime o se comparte desde
 ## Movimientos y compras de Wallet
 
 - Lo que llega de Apple Wallet queda **por aprobar** y no cuenta en nada hasta que usted lo apruebe. Lo rechazado se puede recuperar.
-- Al aprobar, o al anotar uno a mano, usted escoge en cuál presupuesto cuenta, aunque sea de otro mes, y a qué línea pertenece o si es un gasto extra. También puede dejarlo sin presupuesto, solo para llevar el control.
+- Al aprobar, o al anotar uno a mano, usted escoge en cuál presupuesto cuenta, aunque sea de otro mes, y a qué línea pertenece o si es un gasto extra. Si no escoge nada, queda sin presupuesto y sin categoría, solo para llevar el control.
 - Un mes cerrado no recibe movimientos nuevos.
 
 ## Listas de compras
@@ -54,7 +55,16 @@ Con el botón **PDF** el presupuesto se descarga, se imprime o se comparte desde
 
 ## Monedas
 
-Cada persona agrega las que usa y decide su valor en colones: uno propio o, para el dólar y el euro, el que publica Hacienda. Los totales se muestran en colones. Lo ya registrado conserva el tipo de cambio de su día.
+Cada persona agrega las que usa. Todas tienen **compra** y **venta** en colones: el dólar puede tomarlas de Hacienda y las demás llevan un valor propio. La compra se usa para lo que recibe, tiene guardado o le deben; la venta, para lo que gasta o debe. Los totales se muestran en colones. Lo ya registrado conserva el tipo de cambio de su día.
+
+## Dinero prestado
+
+- Registre a la persona, con su correo y teléfono, y lo que le prestó. Con tasa 0 no se calcula ni se menciona ningún interés; si cobra intereses, define la tasa anual y, si quiere, otra por atraso.
+- La **forma de pago** puede ser sin fecha fija, un solo pago, cada semana, quincena o mes, o cada cierta cantidad de días. De ahí salen las fechas y lo atrasado.
+- Al registrar un abono se abre su **comprobante**: se envía por correo con el PDF adjunto, por WhatsApp o se descarga. WhatsApp abre el mensaje escrito y usted lo envía; el PDF se adjunta desde el menú de compartir del teléfono.
+- Si activa los recordatorios de un préstamo, Caudal le escribe a la persona según su forma de pago: vea [docs/RECORDATORIOS.md](docs/RECORDATORIOS.md#a-quien-le-debe).
+- El estado de cuenta, el pagaré y el contrato se generan en PDF. Los dos últimos son modelos generales: pida a un abogado que los revise.
+- Los abonos no crean movimientos. Si quiere ver ese dinero en una cuenta, anote el ingreso aparte.
 
 ## Recordatorios por correo
 
