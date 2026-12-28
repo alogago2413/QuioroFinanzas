@@ -6,8 +6,9 @@ import { diaDe, fechaEnMes, hoy, nombreMes, sumarMeses } from '../../../shared/f
 import { pendienteDe, type MovimientoPlan, type Partida, type ResumenMes } from '../../../shared/presupuesto.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Categoria, Cuenta, Estado } from '../tipos.ts';
+import { alDividir, camposDividir, partes } from '../dividir.ts';
 import { CompartirPdf } from '../ui/compartir-pdf.tsx';
-import { Barra, CampoMonto, Carga, Confirmar, diaMandaQuincena, Dinero, Encabezado, formasDePago, Formulario, IconoCategoria, MesNav, opcionesCategoria, Pestanas, QUINCENAS, Vacio, Ventana } from '../ui/base.tsx';
+import { Barra, CampoMonto, Carga, Confirmar, diaMandaQuincena, Dinero, Encabezado, formasDePago, Formulario, IconoCategoria, MesNav, opcionesCategoria, Pestanas, QUINCENAS, Vacio, Ventana, type Campo } from '../ui/base.tsx';
 import { CampoFecha } from '../ui/fecha.tsx';
 import { Cauce } from '../ui/graficos.tsx';
 import { Bloque, BorrarMovimiento, EditarMovimiento, Fila, FilaExtra, HECHO, porCategoria, QuitarLinea, Tipo, VERBO, type Contexto } from './plan-lineas.tsx';
@@ -37,25 +38,24 @@ export function RegistrarPartida({ p, mes, cerrar }: { p: Partida; mes: string; 
   );
 }
 
-export function EditorPartida({ p, mes, tipo, cerrar }: { p?: Partida; mes: string; tipo: 'ingreso' | 'gasto'; cerrar: () => void }) {
+export function EditorPartida({ p, mes, tipo, dividida, cerrar }: { p?: Partida; mes: string; tipo: 'ingreso' | 'gasto'; dividida?: boolean; cerrar: () => void }) {
   const categorias = usar<Categoria[]>('/categorias');
   const accion = usarAccion();
   const conCategoria = p ? p.tipo === 'gasto' : tipo === 'gasto';
-  const [borrar, setBorrar] = useState(false);
-  if (borrar && p) return <QuitarLinea p={p} cerrar={cerrar} />;
   return (
     <Ventana titulo={p ? 'Ajustar línea del presupuesto' : tipo === 'ingreso' ? 'Agregar ingreso' : 'Agregar gasto'} cerrar={cerrar}>
-      <Formulario boton="Guardar" cerrar={cerrar} ocupado={accion.isPending} alCambiar={diaMandaQuincena} borrar={p ? () => setBorrar(true) : undefined}
-        inicial={{ nombre: '', categoria_id: null, sobre: false, planeado: 0, quincena: 1, dia: 1, repetir: false, ...p }}
+      <Formulario boton="Guardar" cerrar={cerrar} ocupado={accion.isPending} alCambiar={conCategoria ? alDividir('planeado') : diaMandaQuincena}
+        inicial={{ nombre: '', categoria_id: null, sobre: false, planeado: 0, quincena: 1, dia: 1, repetir: false, dia2: 30, ...p }}
         campos={[
           { n: 'planeado', e: 'Monto', t: 'monto', grande: true }, { n: 'nombre', e: 'Nombre', t: 'texto' },
           { n: 'categoria_id', e: 'Categoría', t: 'lista', opcional: true, op: opcionesCategoria(categorias.data, p?.categoria_id), si: () => conCategoria },
           { n: 'sobre', e: 'Es un gasto variable', t: 'si', ayuda: 'Las compras de esta categoría se suman solas, como en el súper o la gasolina.', si: () => conCategoria },
-          { n: 'dia', e: 'Día', t: 'dia', media: true, si: (v) => !v.sobre }, { n: 'quincena', e: 'Quincena', t: 'segmento', media: true, op: QUINCENAS, si: (v) => !v.sobre },
+          ...(conCategoria ? camposDividir(!dividida) : [{ n: 'dia', e: 'Día', t: 'dia', media: true }, { n: 'quincena', e: 'Quincena', t: 'segmento', media: true, op: QUINCENAS }] satisfies Campo[]),
           { n: 'repetir', e: 'Repetir todos los meses', t: 'si', ayuda: 'Se agrega también a sus ingresos y gastos fijos, y saldrá en los presupuestos nuevos.', si: () => !p },
         ]}
         guardar={(v) => {
-          const cuerpo = { nombre: v.nombre, categoria_id: v.categoria_id, sobre: Boolean(v.sobre), planeado: v.planeado, quincena: v.quincena, dia: v.dia, ...(p ? {} : { tipo, repetir: Boolean(v.repetir) }) };
+          const x = partes(v, 'planeado');
+          const cuerpo = { nombre: v.nombre, categoria_id: v.categoria_id, sobre: Boolean(v.sobre), planeado: x.monto, quincena: x.quincena, dia: x.dia, segunda: x.monto2 ? { planeado: x.monto2, dia: x.dia2 } : null, ...(p ? {} : { tipo, repetir: Boolean(v.repetir) }) };
           accion.mutate({ ruta: p ? `/partidas/${p.id}` : `/meses/${mes}/partidas`, metodo: p ? 'PUT' : 'POST', cuerpo, listo: 'Presupuesto actualizado' }, { onSuccess: cerrar });
         }} />
     </Ventana>
@@ -142,8 +142,8 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
   const [inicial, setInicial] = useState(false);
   const [pdf, setPdf] = useState(false);
   const [confirmar, setConfirmar] = useState<'cerrar' | 'borrar' | null>(null);
-  const [crear, setCrear] = useState<string | null>(null);
-  const encabezado = (menu?: ReactNode) => <><Link to="/plan" className="volver no-imprimir"><ChevronLeft size={16} aria-hidden />Todos los presupuestos</Link><Encabezado titulo={`Presupuesto de ${nombreMes(mes)}`}><MesNav mes={mes} ir={(m) => navegar(`/plan/${m}`)} /><button type="button" className="boton primario" onClick={() => setCrear(data && !data.existe ? mes : sumarMeses(mes, 1))}><Plus size={17} aria-hidden />Nuevo</button>{data?.existe && <button type="button" className="boton" onClick={() => setPdf(true)}><FileText size={17} aria-hidden />PDF</button>}{menu}{crear && <NuevoPresupuesto mes={crear} cerrar={() => setCrear(null)} />}</Encabezado></>;
+  const [crear, setCrear] = useState(false);
+  const encabezado = (menu?: ReactNode) => <><Link to="/plan" className="volver no-imprimir"><ChevronLeft size={16} aria-hidden />Todos los presupuestos</Link><Encabezado titulo={`Presupuesto de ${nombreMes(mes)}`}><MesNav mes={mes} ir={(m) => navegar(`/plan/${m}`)} />{data?.existe && <button type="button" className="boton" onClick={() => setPdf(true)}><FileText size={17} aria-hidden />PDF</button>}{menu}</Encabezado></>;
   if (!data) return <>{encabezado()}<Carga error={error} /></>;
   const { resumen: r, cerrado } = data;
   const cat = new Map(categorias.data?.map((c) => [c.id, c]));
@@ -151,8 +151,8 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
   if (!data.existe) return (
     <>{encabezado()}
       <section className="panel"><Vacio titulo={`Falta el presupuesto de ${nombreMes(mes)}`} accion={
-        <button type="button" className="boton primario" onClick={() => setCrear(mes)}><Plus size={17} aria-hidden />Crear presupuesto</button>}>
-        Puede partir de sus gastos fijos, copiar otro mes o empezar en blanco.</Vacio></section></>
+        <button type="button" className="boton primario" onClick={() => setCrear(true)}><Plus size={17} aria-hidden />Crear presupuesto</button>}>
+        Puede partir de sus gastos fijos, copiar otro mes o empezar en blanco.</Vacio></section>{crear && <NuevoPresupuesto mes={mes} cerrar={() => setCrear(false)} />}</>
   );
   const enVista = (fecha: string) => vista === 'todo' || (vista !== 'pendiente' && (diaDe(fecha) <= 15 ? 'q1' : 'q2') === vista);
   const sobres = data.partidas.filter((p) => p.sobre && (vista !== 'pendiente' || pendienteDe(p) > 0));
@@ -169,7 +169,7 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
   const kpi = (titulo: string, real: number, plan: number, tono: 'positivo' | 'negativo' | 'primario', fondo: string) => <div data-tono={fondo}><span className="rot">{titulo}</span><span className="valor"><Dinero v={real} /></span><Barra valor={real} total={plan} tono={tono} /><small>de <Dinero v={plan} /> presupuestados</small></div>;
   return (
     <>
-      {encabezado(<details className="menu"><summary className="icono" aria-label="Más acciones"><Ellipsis size={19} /></summary><div>
+      {encabezado(<details className="menu"><summary className="boton"><Ellipsis size={17} aria-hidden />Opciones</summary><div>
         {!cerrado && <button type="button" onClick={() => setInicial(true)}>Cambiar el saldo inicial</button>}
         {!cerrado && <button type="button" onClick={() => accion.mutate({ ruta: `/meses/${mes}/catalogo`, listo: 'Presupuesto al día' })}>Traer ingresos y gastos nuevos</button>}
         <button type="button" onClick={() => (cerrado ? accion.mutate({ ruta: `/meses/${mes}`, metodo: 'PATCH', cuerpo: { cerrado: false }, listo: 'Mes abierto' }) : setConfirmar('cerrar'))}>{cerrado ? 'Volver a abrir el mes' : 'Cerrar el mes'}</button>
@@ -204,7 +204,7 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
       {pdf && <PdfMes d={data} cerrar={() => setPdf(false)} />}
       {inicial && <EditorInicial mes={mes} actual={r.inicial} cerrar={() => setInicial(false)} />}
       {registrar && <RegistrarPartida p={registrar} mes={mes} cerrar={() => setRegistrar(null)} />}
-      {editar && <EditorPartida p={typeof editar === 'string' ? undefined : editar} tipo={typeof editar === 'string' ? editar : 'gasto'} mes={mes} cerrar={() => setEditar(null)} />}
+      {editar && <EditorPartida p={typeof editar === 'string' ? undefined : editar} tipo={typeof editar === 'string' ? editar : 'gasto'} dividida={typeof editar !== 'string' && data.partidas.some((p) => p.id !== editar.id && p.tipo === editar.tipo && p.nombre === editar.nombre)} mes={mes} cerrar={() => setEditar(null)} />}
       {deshacer && <Confirmar titulo="Deshacer registro" boton="Deshacer" cerrar={() => setDeshacer(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/partidas/${deshacer.id}/registro`, metodo: 'DELETE', listo: 'Registro deshecho' }, { onSuccess: () => setDeshacer(null) })}><p>“{deshacer.nombre}” volverá a quedar pendiente y se borrará lo que registró desde el presupuesto.</p></Confirmar>}
       {confirmar === 'cerrar' && <Confirmar titulo="Cerrar el mes" boton="Cerrar el mes" cerrar={() => setConfirmar(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/meses/${mes}`, metodo: 'PATCH', cuerpo: { cerrado: true }, listo: 'Mes cerrado' }, { onSuccess: () => setConfirmar(null) })}><p>El resultado mostrará solo lo que de verdad entró y salió. {r.pendientes.length > 0 && `Hay ${r.pendientes.length} pendientes que dejarán de contar.`} Puede volver a abrirlo cuando quiera.</p></Confirmar>}
       {confirmar === 'borrar' && <Confirmar titulo="Borrar el presupuesto" boton="Borrar" cerrar={() => setConfirmar(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/meses/${mes}`, metodo: 'DELETE', listo: 'Presupuesto borrado' }, { onSuccess: () => setConfirmar(null) })}><p>Se borra el presupuesto de {nombreMes(mes)}. Los pagos e ingresos ya registrados se conservan como movimientos y, si lo crea de nuevo, vuelven a la línea que se llame igual.</p></Confirmar>}

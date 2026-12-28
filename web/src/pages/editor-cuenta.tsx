@@ -1,13 +1,17 @@
-import { useState } from 'react';
 import { MONEDAS } from '../../../shared/dinero.ts';
 import { usar, usarAccion } from '../api.ts';
 import { usarMoneda } from '../cobro.ts';
 import type { Cuenta, Tasa, TipoCuenta } from '../tipos.ts';
-import { Carga, Confirmar, esTarjeta, Formulario, opcionesMoneda, TIPO_CUENTA, Ventana, type Campo, type Opciones, type Valores } from '../ui/base.tsx';
+import { Borrar } from '../ui/borrar.tsx';
+import { Carga, esTarjeta, Formulario, opcionesMoneda, TIPO_CUENTA, Ventana, type Campo, type Opciones, type Valores } from '../ui/base.tsx';
 
 /** Débito y SINPE ligados gastan de la cuenta: no llevan un saldo aparte. */
 export const usaBanco = (c: { tipo: string; banco_id?: unknown }) => Boolean(c.banco_id) && c.tipo !== 'credito' && c.tipo !== 'cuenta';
 const debe = (tipo: unknown) => tipo === 'credito';
+
+export function BorrarCuenta({ c, cerrar }: { c: Cuenta; cerrar: () => void }) {
+  return <Borrar que={esTarjeta(c.tipo) ? 'tarjeta' : 'cuenta'} ruta={`/cuentas/${c.id}`} listo={`${c.nombre}: borrada`} cerrar={cerrar}>Se borrará “{c.nombre}”. Si ya tiene movimientos no se puede borrar: ábrala con Editar y apague “Activa”, así se oculta sin perder el historial.</Borrar>;
+}
 
 /** Una tarjeta es con qué se paga; una cuenta es dónde está el dinero. Cada una tiene su formulario. */
 export function EditorCuenta({ clase, c, inicial, cerrar }: { clase: 'tarjeta' | 'cuenta'; c?: Cuenta; inicial?: Partial<Cuenta>; cerrar: () => void }) {
@@ -15,9 +19,7 @@ export function EditorCuenta({ clase, c, inicial, cerrar }: { clase: 'tarjeta' |
   const tasas = usar<Tasa[]>('/tasas');
   const principal = usarMoneda();
   const accion = usarAccion();
-  const [borrar, setBorrar] = useState(false);
   const nombre = clase === 'tarjeta' ? 'tarjeta' : 'cuenta';
-  if (borrar && c) return <Confirmar titulo={`Borrar ${nombre}`} boton="Borrar" cerrar={() => setBorrar(false)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/cuentas/${c.id}`, metodo: 'DELETE', listo: 'Borrada' }, { onSuccess: cerrar })}><p>Se borrará “{c.nombre}”. Si ya tiene movimientos, desactívela en su lugar.</p></Confirmar>;
   const titulo = c ? `Editar ${nombre}` : `Nueva ${nombre}`;
   if (!cuentas.data || !tasas.data) return <Ventana titulo={titulo} cerrar={cerrar}><Carga error={cuentas.error ?? tasas.error} /></Ventana>;
   const bancos = cuentas.data.filter((x) => x.tipo === 'cuenta' && x.id !== c?.id && (x.activo || x.id === c?.banco_id));
@@ -44,7 +46,7 @@ export function EditorCuenta({ clase, c, inicial, cerrar }: { clase: 'tarjeta' |
   ];
   return (
     <Ventana titulo={titulo} cerrar={cerrar}>
-      <Formulario boton="Guardar" cerrar={cerrar} ocupado={accion.isPending} borrar={c ? () => setBorrar(true) : undefined} campos={campos}
+      <Formulario boton="Guardar" cerrar={cerrar} ocupado={accion.isPending} campos={campos}
         inicial={{ tipo: clase === 'tarjeta' ? 'credito' : 'cuenta', nombre: '', institucion: '', ultimos4: '', alias_wallet: '', banco_id: null, moneda: principal, color: clase === 'tarjeta' ? 1 : 3, limite: 0, dia_corte: 0, dia_pago: 0, ...inicial, ...c, lleva: false, saldo: 0, activo: c ? Boolean(c.activo) : true }}
         guardar={(v) => {
           const { tipo, nombre: n, institucion, ultimos4, alias_wallet, banco_id, moneda, color, limite, dia_corte, dia_pago, activo } = v;

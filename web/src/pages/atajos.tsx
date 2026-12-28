@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Check, Copy, KeyRound, Trash2, TriangleAlert } from 'lucide-react';
+import { Check, Copy, KeyRound, TriangleAlert } from 'lucide-react';
 import { usar, usarAccion } from '../api.ts';
 import { useQueryClient } from '@tanstack/react-query';
 import { hoy } from '../../../shared/fechas.ts';
 import { EditorMovimiento } from './movimiento-editor.tsx';
 import { avisar } from '../ui/avisos.ts';
-import { Carga, Confirmar, Encabezado, Formulario, Pestanas, Vacio } from '../ui/base.tsx';
+import { Acciones, Carga, Confirmar, Encabezado, Formulario, Pestanas, Vacio } from '../ui/base.tsx';
 
 interface Llave { id: number; nombre: string; pista: string; creado: string; ultimo_uso: string | null; usos: number }
 interface Recepcion { id: number; creado: string; ok: number; detalle: string; comercio: string; tarjeta: string; monto: string }
@@ -50,7 +50,7 @@ export default function Atajos() {
           <section className="panel"><h2>Llaves</h2>
             {nueva && <div className="nota-ok"><p><b>Cópiela ahora.</b> Por seguridad no se vuelve a mostrar.</p><Copiar nombre="la llave" texto={nueva} /><div className="acciones"><button type="button" className="boton chico" disabled={probando} onClick={() => void probar(false)}>Probar la llave</button><button type="button" className="boton chico" disabled={probando} onClick={() => void probar(true)}>Simular una compra de ₡100</button></div></div>}
             {data.length === 0 && !nueva && <Vacio titulo="Sin llaves">Cree una por cada iPhone que quiera conectar.</Vacio>}
-            <ul className="lista">{data.map((l) => <li key={l.id}><span className="ficha" data-color={1}><KeyRound size={16} aria-hidden /></span><span className="crece"><b>{l.nombre}</b><small>Termina en {l.pista}. {l.ultimo_uso ? `${l.usos} ${l.usos === 1 ? 'compra' : 'compras'}, la última ${cuando(l.ultimo_uso)}` : 'Sin usar todavía'}</small></span><button type="button" className="icono" aria-label={`Borrar ${l.nombre}`} onClick={() => setBorrar(l)}><Trash2 size={16} /></button></li>)}</ul>
+            <ul className="lista">{data.map((l) => <li key={l.id}><span className="ficha" data-color={1}><KeyRound size={16} aria-hidden /></span><span className="crece"><b>{l.nombre}</b><small>Termina en {l.pista}. {l.ultimo_uso ? `${l.usos} ${l.usos === 1 ? 'compra' : 'compras'}, la última ${cuando(l.ultimo_uso)}` : 'Sin usar todavía'}</small></span><Acciones nombre={l.nombre} borrar={() => setBorrar(l)} /></li>)}</ul>
             <Formulario key={data.length} campos={[{ n: 'nombre', e: 'Nombre de la llave nueva', t: 'texto', max: 60 }]} inicial={{ nombre: data.length ? '' : 'Mi iPhone' }} boton="Crear llave" ocupado={accion.isPending} guardar={(v) => accion.mutate({ ruta: '/llaves', cuerpo: v }, { onSuccess: (r) => setNueva(r.token as string) })} />
           </section>
       <div className="dos">

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Check, ChevronRight, Pencil, ShoppingBasket, Trash2, Undo2 } from 'lucide-react';
-import { formatoDinero } from '../../../shared/dinero.ts';
+import { formatoDinero, type Moneda } from '../../../shared/dinero.ts';
 import { diaDe, diasDelMes, fechaCorta, fechaLarga, hoy } from '../../../shared/fechas.ts';
 import { estadoPartida, pendienteDe, type MovimientoPlan, type Partida } from '../../../shared/presupuesto.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Categoria, Movimiento } from '../tipos.ts';
-import { Barra, CampoMonto, Carga, Confirmar, Dinero, IconoCategoria, Ventana } from '../ui/base.tsx';
+import { Acciones, Barra, CampoMonto, Carga, Confirmar, Dinero, IconoCategoria, Ventana } from '../ui/base.tsx';
 import { FormularioMovimiento } from './movimiento-editor.tsx';
 
 export const VERBO = { ingreso: 'Recibir', gasto: 'Pagar', deuda: 'Pagar', ahorro: 'Ahorrar' } as const;
@@ -53,7 +53,7 @@ export function Fila({ p, movs, x, icono, abierta }: { p: Partida; movs: Movimie
         <span className="lin-plan num"><span className="rot-movil">de </span><MontoEditable p={p} fijo={x.cerrado || p.tipo === 'ahorro' || p.tipo === 'deuda'} /></span>
         <span className="lin-real num"><Dinero v={p.real} tono={pasado ? 'negativo' : undefined} /></span>
         <span className="lin-dif num suave">{falta > 0 ? <Dinero v={falta} /> : pasado ? <span className="negativo">+<Dinero v={p.real - p.planeado} /></span> : ''}</span>
-        <span className="lin-accion">{!x.cerrado && !hecho && !p.sobre && <button type="button" className="boton chico" onClick={() => x.registrar(p)}>{VERBO[p.tipo]}</button>}</span>
+        <span className="lin-accion">{!x.cerrado && !hecho && !p.sobre && <button type="button" className="boton chico" onClick={() => x.registrar(p)}>{VERBO[p.tipo]}</button>}{!x.cerrado && <Acciones iconos nombre={p.nombre} verbo="Quitar" editar={p.tipo === 'ingreso' || p.tipo === 'gasto' ? () => x.editar(p) : undefined} borrar={() => x.quitar(p)} />}</span>
       </div>
       {ver && <div className="lin-det">
         {movs.length > 0 ? <ul>{movs.map((m) => <li key={`${m.tipo}${m.id}`}><span className="det-fecha">{fechaCorta(m.fecha)}</span><span className="crece">{m.nombre || p.nombre}{x.cuenta(m.cuenta_id) && <small>{x.cuenta(m.cuenta_id)}</small>}</span><Monto m={m} />
@@ -62,12 +62,10 @@ export function Fila({ p, movs, x, icono, abierta }: { p: Partida; movs: Movimie
           : <p className="suave">{p.sobre ? 'Todavía no hay compras de esta categoría.' : `Todavía no hay nada registrado. Está previsto para el día ${p.dia}.`}</p>}
         {p.sobre && !x.cerrado && falta > 0 && hoy().startsWith(x.mes) && <p className="suave">Le queda <b><Dinero v={falta} /></b>: alcanza para <Dinero v={Math.floor(falta / dias / 100) * 100} /> por día.</p>}
         <div className="acciones">
-          {!x.cerrado && (p.tipo === 'ingreso' || p.tipo === 'gasto') && <button type="button" className="boton chico" onClick={() => x.editar(p)}><Pencil size={14} aria-hidden />Editar línea</button>}
           {!x.cerrado && !p.sobre && p.registros > 0 && <button type="button" className="boton chico" onClick={() => x.deshacer(p)}><Undo2 size={14} aria-hidden />Deshacer</button>}
           {!x.cerrado && p.sobre && <Link className="boton chico" to={`/listas?nueva=${p.id}`}><ShoppingBasket size={14} aria-hidden />Hacer lista de compras</Link>}
           {p.ref_id && p.tipo === 'deuda' && <Link className="boton chico" to={`/deudas/${p.ref_id}`}>Ver la deuda</Link>}
           {p.ref_id && p.tipo === 'ahorro' && <Link className="boton chico" to={`/ahorros/${p.ref_id}`}>Ver el ahorro</Link>}
-          {!x.cerrado && <button type="button" className="boton chico texto-peligro" onClick={() => x.quitar(p)}><Trash2 size={14} aria-hidden />Quitar del presupuesto</button>}
         </div>
       </div>}
     </div>
@@ -117,10 +115,10 @@ export function QuitarLinea({ p, cerrar }: { p: Partida; cerrar: () => void }) {
 }
 
 /** Borrar algo registrado: el dinero deja de contar en el presupuesto, en la cuenta y en la deuda o el ahorro. */
-export function BorrarMovimiento({ m, linea, cerrar }: { m: MovimientoPlan; linea?: Partida; cerrar: () => void }) {
+export function BorrarMovimiento({ m, linea, cerrar }: { m: { id: number; tipo: string; fecha: string; nombre: string; monto: number; moneda?: Moneda; partida_id: number | null }; linea?: Partida; cerrar: () => void }) {
   const accion = usarAccion();
   const nombre = m.nombre || linea?.nombre || 'Sin descripción';
-  return <Confirmar titulo="Borrar movimiento" boton="Borrar" cerrar={cerrar} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: m.tipo === 'ahorro' ? `/ahorros/movimientos/${m.id}` : `/movimientos/${m.id}`, metodo: 'DELETE', listo: 'Movimiento borrado' }, { onSuccess: cerrar })}><p>Se borrará “{nombre}” del {fechaLarga(m.fecha)}, por <b><Dinero v={Math.abs(m.monto)} /></b>.{linea?.tipo === 'deuda' && ' La deuda vuelve a subir lo que ese pago había bajado.'}{linea && !linea.sobre && ` “${linea.nombre}” volverá a quedar pendiente por ese monto.`} No se puede deshacer.</p></Confirmar>;
+  return <Confirmar titulo="Borrar movimiento" boton="Borrar" cerrar={cerrar} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: m.tipo === 'ahorro' ? `/ahorros/movimientos/${m.id}` : `/movimientos/${m.id}`, metodo: 'DELETE', listo: 'Movimiento borrado' }, { onSuccess: cerrar })}><p>Se borrará “{nombre}” del {fechaLarga(m.fecha)}, por <b><Dinero v={Math.abs(m.monto)} m={m.moneda} /></b>.{!linea && m.partida_id && ' Está en un presupuesto: su línea volverá a quedar pendiente.'}{linea?.tipo === 'deuda' && ' La deuda vuelve a subir lo que ese pago había bajado.'}{linea && !linea.sobre && ` “${linea.nombre}” volverá a quedar pendiente por ese monto.`} No se puede deshacer.</p></Confirmar>;
 }
 
 /** Editar un movimiento sin salir del presupuesto. Desde aquí también se pasa a una línea. */

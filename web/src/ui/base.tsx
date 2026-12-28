@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   Banknote, BookOpen, Car, ChevronDown, ChevronLeft, ChevronRight, CreditCard, Dumbbell, Gift, HeartPulse, House, Landmark, PawPrint, Plane, ReceiptText, Repeat, Shirt, ShoppingBag, ShoppingCart,
-  Smartphone, Tag, Ticket, Utensils, X, type LucideIcon, Eye, EyeOff } from 'lucide-react';
+  Pencil, Smartphone, Tag, Ticket, Trash2, Utensils, X, type LucideIcon, Eye, EyeOff } from 'lucide-react';
 import { formatoDinero, leerMonto, MONEDAS, simbolo, type Moneda } from '../../../shared/dinero.ts';
 import { CampoFecha } from './fecha.tsx';
 import { nombreMes, sumarMeses } from '../../../shared/fechas.ts';
@@ -97,6 +97,17 @@ export function CampoMonto({ valor, cambiar, id, moneda = 'CRC', grande, requeri
   );
 }
 
+/** Qué se puede hacer con cada cosa de una lista, siempre a la vista y con su nombre. `iconos` es para tablas apretadas. */
+export function Acciones({ nombre, editar, borrar, verbo = 'Borrar', iconos, children }: { nombre: string; editar?: () => void; borrar?: () => void; verbo?: string; iconos?: boolean; children?: ReactNode }) {
+  const clase = iconos ? 'icono' : 'boton chico';
+  return (
+    <span className="fila-acciones no-imprimir" data-iconos={iconos || undefined}>{children}
+      {editar && <button type="button" className={clase} onClick={editar} aria-label={`Editar ${nombre}`} title={iconos ? 'Editar' : undefined}><Pencil size={iconos ? 16 : 14} aria-hidden />{!iconos && 'Editar'}</button>}
+      {borrar && <button type="button" className={`${clase} texto-peligro`} onClick={borrar} aria-label={`${verbo} ${nombre}`} title={iconos ? verbo : undefined}><Trash2 size={iconos ? 16 : 14} aria-hidden />{!iconos && verbo}</button>}
+    </span>
+  );
+}
+
 /* Formulario a partir de una descripción de campos: todas las ventanas de la aplicación se ven y validan igual. */
 export type Valores = Record<string, unknown>;
 /** El tercer dato, si viene, es el grupo en que se muestra la opción. */
@@ -105,7 +116,7 @@ export const ListaOpciones = ({ op }: { op: Opciones }) => <>{[...Map.groupBy(op
 export interface Campo {
   n: string; e: string;
   t: 'texto' | 'monto' | 'numero' | 'fecha' | 'mes' | 'dia' | 'lista' | 'segmento' | 'si' | 'nota' | 'color' | 'icono' | 'correo' | 'clave' | 'hora' | 'propio';
-  op?: Opciones | ((v: Valores) => Opciones); ayuda?: ReactNode | ((v: Valores) => ReactNode); opcional?: boolean; si?: (v: Valores) => boolean; media?: boolean; grande?: boolean; max?: number; paso?: number; auto?: string;
+  op?: Opciones | ((v: Valores) => Opciones); ayuda?: ReactNode | ((v: Valores) => ReactNode); opcional?: boolean; si?: (v: Valores) => boolean; media?: boolean; grande?: boolean; min?: number; max?: number; paso?: number; auto?: string;
   /** Debe repetir lo escrito en este otro campo. */ igualA?: string;
   /** Para `t: 'texto'`: lo que ya usó antes. */ sugerencias?: string[];
   /** Para `t: 'monto'` en una moneda distinta a la del formulario. */ moneda?: (v: Valores) => Moneda;
@@ -167,7 +178,7 @@ export function Formulario({ campos, inicial, guardar, boton, ocupado, cerrar, e
             switch (c.t) {
               case 'monto': return <CampoMonto id={id} valor={x as number} cambiar={(m) => poner(c.n, m)} moneda={c.moneda?.(v) ?? (v.moneda as Moneda) ?? 'CRC'} grande={c.grande} requerido={!c.opcional} />;
               case 'numero': return <input {...comun} type="number" inputMode="decimal" step={c.paso ?? 'any'} min={0} max={c.max} value={x as number} onChange={(e) => poner(c.n, e.target.value === '' ? '' : Number(e.target.value))} />;
-              case 'dia': return <input {...comun} type="number" inputMode="numeric" min={c.opcional ? 0 : 1} max={31} value={x ? x as number : ''} onChange={(e) => poner(c.n, Number(e.target.value))} />;
+              case 'dia': return <input {...comun} type="number" inputMode="numeric" min={c.min ?? (c.opcional ? 0 : 1)} max={c.max ?? 31} value={x ? x as number : ''} onChange={(e) => poner(c.n, Number(e.target.value))} />;
               case 'fecha': case 'mes': return <CampoFecha {...comun} tipo={c.t} valor={(x as string) ?? ''} cambiar={(f) => poner(c.n, f)} />;
               case 'hora': return <input {...comun} type="time" value={(x as string) ?? ''} onChange={(e) => poner(c.n, e.target.value)} />;
               case 'nota': return <textarea {...comun} rows={2} maxLength={500} value={x as string} onChange={(e) => poner(c.n, e.target.value)} />;
@@ -198,7 +209,7 @@ export function Formulario({ campos, inicial, guardar, boton, ocupado, cerrar, e
         {mas.length > 0 && <details className="mas-detalles" open={mas.some((c) => inicial[c.n] && !['comercio', 'moneda'].includes(c.n))}><summary>Más detalles</summary><div className="campos">{mas.map(dibujar)}</div></details>}
       </div>
       <footer>
-        {borrar && <button type="button" className="boton texto-peligro" onClick={borrar}>Borrar</button>}
+        {borrar && <button type="button" className="boton texto-peligro" onClick={borrar}><Trash2 size={15} aria-hidden />Borrar</button>}
         {cerrar && <button type="button" className="boton" onClick={cerrar}>Cancelar</button>}
         <button type="submit" className="boton primario" disabled={ocupado}>{ocupado ? 'Guardando…' : typeof boton === 'function' ? boton(v) : boton}</button>
       </footer>

@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { Check, ChevronLeft, Copy, Ellipsis, FileText, MapPin, Minus, Plus, ShoppingBasket } from 'lucide-react';
+import { Check, ChevronLeft, Copy, Ellipsis, FileText, MapPin, Minus, Pencil, Plus, ShoppingBasket, Trash2 } from 'lucide-react';
 import { fechaCorta, hoy, mesDe, nombreMes, sumarDias } from '../../../shared/fechas.ts';
 import { formatoDinero } from '../../../shared/dinero.ts';
 import { consultas, usar, usarAccion } from '../api.ts';
@@ -8,7 +8,8 @@ import { SIN_ASIGNAR, camposDestino, cambioDestino, cuerpoDestino, destinoInicia
 import { lugarDe, totalDe, type Articulo, type Lista } from '../lista.ts';
 import type { Categoria, CompraWallet, Cuenta, Movimiento } from '../tipos.ts';
 import { CompartirPdf } from '../ui/compartir-pdf.tsx';
-import { Barra, CampoMonto, CampoSugerido, MesNav, Carga, Confirmar, Dinero, efectivoDe, Encabezado, formasDePago, Formulario, Vacio, Ventana, type Valores } from '../ui/base.tsx';
+import { Borrar } from '../ui/borrar.tsx';
+import { Acciones, Barra, CampoMonto, CampoSugerido, MesNav, Carga, Dinero, efectivoDe, Encabezado, formasDePago, Formulario, Vacio, Ventana, type Valores } from '../ui/base.tsx';
 
 interface Conocido { nombre: string; precio: number; lugar: string; fecha: string }
 interface Detalle { lista: Lista; articulos: Articulo[]; conocidos: Conocido[]; lugares: string[]; partida: { mes: string; nombre: string; planeado: number; real: number } | null }
@@ -43,12 +44,15 @@ function EditorLista({ l, linea, partida, periodo, cerrar }: { l?: Lista; linea?
   );
 }
 
+const BorrarLista = ({ l, cerrar, despues }: { l: Lista; cerrar: () => void; despues?: () => void }) => <Borrar que="lista" ruta={`/listas/${l.id}`} listo="Lista borrada" cerrar={cerrar} despues={despues}>Se borrará “{l.nombre}” con sus artículos. {l.cerrada && 'El gasto registrado se conserva.'}</Borrar>;
+
 function Todas() {
   const { data, error } = usar<Lista[]>('/listas');
   const [q, setQ] = useSearchParams();
   const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(q.get('mes') ?? '') ? q.get('mes')! : mesDe(hoy());
   const resumen = usar<{ lugares: { lugar: string; total: number }[] }>(`/listas/lugares?mes=${mes}`);
   const [nueva, setNueva] = useState(q.has('nueva'));
+  const [borrar, setBorrar] = useState<Lista | null>(null);
   const accion = usarAccion();
   const navegar = useNavigate();
   if (!data) return <Carga error={error} />;
@@ -59,11 +63,12 @@ function Todas() {
   const gastado = compradas.reduce((t, l) => t + l.total, 0);
   const lugares = resumen.data?.lugares ?? [];
   const tarjetas = (lista: Lista[], conMes = false) => <div className="rejilla">{lista.map((l) => (
-    <Link key={l.id} to={`/listas/${l.id}`} className="panel lista-tarjeta">
-      <div className="panel-alto"><h2><span className="ficha" data-color={3} aria-hidden><ShoppingBasket size={17} /></span>{l.nombre}</h2></div><small>{[conMes && nombreMes(l.periodo), l.lugar, lugarDe(l)].filter(Boolean).join(', ')}</small>
+    <article key={l.id} className="panel lista-tarjeta">
+      <div className="panel-alto"><h2><span className="ficha" data-color={3} aria-hidden><ShoppingBasket size={17} /></span><Link className="cubre" to={`/listas/${l.id}`}>{l.nombre}</Link></h2></div><small>{[conMes && nombreMes(l.periodo), l.lugar, lugarDe(l)].filter(Boolean).join(', ')}</small>
       <span className="cifra">{l.echados ? <Dinero v={l.canasto} /> : l.articulos}</span><small>{l.echados ? 'en el canasto' : l.articulos === 1 ? 'artículo por comprar' : 'artículos por comprar'}</small>
       <Barra valor={l.echados} total={l.articulos} /><small>{l.articulos === 0 ? 'Todavía sin artículos' : `${l.echados} de ${l.articulos} artículos echados`}</small>
-    </Link>))}</div>;
+      <Acciones nombre={l.nombre} borrar={() => setBorrar(l)}><Link className="boton chico" to={`/listas/${l.id}`}>Abrir</Link></Acciones>
+    </article>))}</div>;
   return (
     <>
       <Encabezado titulo="Listas de compras" bajada="Ármela en casa, márquela en el súper con lo que le costó y, al pagar, cárguela al presupuesto que quiera o a ninguno."><button type="button" className="boton primario" onClick={() => setNueva(true)}><Plus size={17} aria-hidden />Nueva lista</button></Encabezado>
@@ -73,8 +78,9 @@ function Todas() {
       {gastado > 0 && lugares.some((x) => x.lugar) && <section className="panel"><h2>Dónde compró</h2>{lugares.map((x) => <div key={x.lugar} className="medida"><div><span>{x.lugar || 'Sin indicar'}</span><span><b><Dinero v={x.total} /></b></span></div><Barra valor={x.total} total={lugares[0]!.total} tono="primario" /></div>)}</section>}
       {compradas.length > 0 && <section className="panel"><h2>Compradas</h2><ul className="lista">{compradas.map((l) => (
         <li key={l.id}><span className="ficha" data-color={3} aria-hidden><Check size={16} /></span><Link className="crece sin-estilo" to={`/listas/${l.id}`}><b>{l.nombre}</b><small>{[fechaCorta(l.cerrada), l.lugar, l.lugar ? '' : lugarDe(l).toLowerCase()].filter(Boolean).join(', ')}</small></Link><Dinero v={l.total} />
-          <button type="button" className="boton chico" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/listas/${l.id}/copiar`, listo: 'Lista copiada' }, { onSuccess: (r) => navegar(`/listas/${r.id as number}`) })}><Copy size={14} aria-hidden />Usar de nuevo</button></li>))}</ul></section>}
+          <button type="button" className="boton chico" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/listas/${l.id}/copiar`, listo: 'Lista copiada' }, { onSuccess: (r) => navegar(`/listas/${r.id as number}`) })}><Copy size={14} aria-hidden />Usar de nuevo</button><Acciones nombre={l.nombre} borrar={() => setBorrar(l)} /></li>))}</ul></section>}
       {otras.length > 0 && <><h2>Pendientes de otros meses</h2>{tarjetas(otras, true)}</>}
+      {borrar && <BorrarLista l={borrar} cerrar={() => setBorrar(null)} />}
       {nueva && <EditorLista periodo={mes} partida={Number(q.get('nueva')) || undefined} cerrar={() => { setNueva(false); if (q.has('nueva')) setQ({}, { replace: true }); }} />}
     </>
   );
@@ -155,6 +161,7 @@ function Una({ id }: { id: string }) {
   const [cantidad, setCantidad] = useState('1');
   const [abrir, setAbrir] = useState<'editar' | 'pagar' | 'borrar' | 'lugar' | null>(null);
   const [articulo, setArticulo] = useState<Articulo | null>(null);
+  const [quitar, setQuitar] = useState<Articulo | null>(null);
   const [comprar, setComprar] = useState<Articulo | null>(null);
   const [pdf, setPdf] = useState(false);
   if (!data) return <Carga error={error} />;
@@ -187,8 +194,8 @@ function Una({ id }: { id: string }) {
       {filas.map((a) => (
         <div key={a.id} className="art" data-echado={a.en_canasto || undefined} data-simple={!a.en_canasto || undefined} data-cerrada={cerrada || undefined}>
           <button type="button" className="echar" aria-pressed={Boolean(a.en_canasto)} disabled={cerrada} aria-label={a.en_canasto ? `Sacar ${a.nombre} del canasto` : `Ya compré ${a.nombre}`} onClick={() => echar(a)}><Check size={19} strokeWidth={3} /></button>
-          <button type="button" className="sin-estilo" onClick={() => setArticulo(a)}><b>{a.nombre}</b>{a.lugar && <small><MapPin size={12} aria-hidden /> {a.lugar}</small>}</button>
-          {cerrada ? <small>{a.cantidad.toLocaleString('es-CR')} ×</small> : <span className="cantidad"><button type="button" className="icono" disabled={a.cantidad <= 1} aria-label={`Menos ${a.nombre}`} onClick={() => cambiar(a, { cantidad: Math.max(1, a.cantidad - 1) })}><Minus size={15} /></button><span>{a.cantidad.toLocaleString('es-CR')}</span><button type="button" className="icono" aria-label={`Más ${a.nombre}`} onClick={() => cambiar(a, { cantidad: a.cantidad + 1 })}><Plus size={15} /></button></span>}
+          <button type="button" className="sin-estilo" onClick={() => setArticulo(a)}><b>{a.nombre}</b> <Pencil size={13} className="lapiz" aria-label={cerrada ? 'Cambiar dónde lo compró' : 'Editar'} />{a.lugar && <small><MapPin size={12} aria-hidden /> {a.lugar}</small>}</button>
+          {cerrada ? <small>{a.cantidad.toLocaleString('es-CR')} ×</small> : <span className="art-controles"><span className="cantidad"><button type="button" className="icono" disabled={a.cantidad <= 1} aria-label={`Menos ${a.nombre}`} onClick={() => cambiar(a, { cantidad: Math.max(1, a.cantidad - 1) })}><Minus size={15} /></button><span>{a.cantidad.toLocaleString('es-CR')}</span><button type="button" className="icono" aria-label={`Más ${a.nombre}`} onClick={() => cambiar(a, { cantidad: a.cantidad + 1 })}><Plus size={15} /></button></span><Acciones iconos nombre={a.nombre} borrar={() => setQuitar(a)} /></span>}
           {Boolean(a.en_canasto) && <>{cerrada ? <Dinero v={a.precio} /> : <Precio a={a} guardar={(p) => cambiar(a, { precio: p })} />}<Dinero v={totalDe(a)} /></>}
         </div>))}
     </section>
@@ -199,7 +206,7 @@ function Una({ id }: { id: string }) {
       <Encabezado titulo={l.nombre} bajada={cerrada ? `Comprada el ${fechaCorta(l.cerrada)}${l.lugar && ` en ${l.lugar}`}` : partida ? `Se carga a ${partida.nombre}, ${nombreMes(partida.mes)}` : l.mes ? `Gasto extra de ${nombreMes(l.mes)}` : `Lista de ${nombreMes(l.periodo)}, sin presupuesto`}>
         {!cerrada && <button type="button" className="boton primario" disabled={articulos.length === 0} onClick={() => setAbrir('pagar')}>Terminar compra</button>}
         {articulos.length > 0 && <button type="button" className="boton" onClick={() => setPdf(true)}><FileText size={17} aria-hidden />PDF</button>}
-        <details className="menu"><summary className="icono" aria-label="Más acciones"><Ellipsis size={19} /></summary><div>
+        <details className="menu"><summary className="boton"><Ellipsis size={17} aria-hidden />Opciones</summary><div>
           {!cerrada && <button type="button" onClick={() => setAbrir('editar')}>Cambiar nombre o presupuesto</button>}
           <button type="button" onClick={() => setAbrir('lugar')}>{l.lugar ? 'Cambiar dónde compró' : 'Indicar dónde compró'}</button>
           <button type="button" onClick={() => accion.mutate({ ruta: `/listas/${l.id}/copiar`, listo: 'Lista copiada' }, { onSuccess: (r) => navegar(`/listas/${r.id as number}`) })}>Hacer una copia</button>
@@ -230,9 +237,9 @@ function Una({ id }: { id: string }) {
       {abrir === 'lugar' && <Ventana titulo="Dónde compró" cerrar={() => setAbrir(null)}><Formulario boton="Guardar" cerrar={() => setAbrir(null)} ocupado={accion.isPending} inicial={{ lugar: l.lugar }}
         campos={[{ n: 'lugar', e: 'Lugar de toda la compra', t: 'texto', opcional: true, max: 80, sugerencias: lugares, ayuda: 'Si algo lo compró en otro lado, toque ese artículo y cámbielo ahí.' }]}
         guardar={(v) => accion.mutate({ ruta: `/listas/${l.id}`, metodo: 'PATCH', cuerpo: { lugar: v.lugar }, listo: 'Lugar guardado' }, { onSuccess: () => setAbrir(null) })} /></Ventana>}
-      {abrir === 'borrar' && <Confirmar titulo="Borrar lista" boton="Borrar" cerrar={() => setAbrir(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/listas/${l.id}`, metodo: 'DELETE', listo: 'Lista borrada' }, { onSuccess: () => navegar('/listas') })}><p>Se borrará “{l.nombre}” con sus artículos. {cerrada && 'El gasto registrado se conserva.'}</p></Confirmar>}
+      {abrir === 'borrar' && <BorrarLista l={l} cerrar={() => setAbrir(null)} despues={() => navegar('/listas')} />}
+      {quitar && <Borrar que="artículo" boton="Quitar" ruta={`/listas/${l.id}/articulos/${quitar.id}`} listo={`${quitar.nombre}: quitado`} cerrar={() => setQuitar(null)}>Se quitará “{quitar.nombre}” de la lista.</Borrar>}
       {articulo && <Ventana titulo={cerrada ? articulo.nombre : 'Editar artículo'} cerrar={() => setArticulo(null)}><Formulario boton="Guardar" cerrar={() => setArticulo(null)} inicial={{ ...articulo, lugar: articulo.lugar || l.lugar }}
-        borrar={cerrada ? undefined : () => accion.mutate({ ruta: `/listas/${l.id}/articulos/${articulo.id}`, metodo: 'DELETE' }, { onSuccess: () => setArticulo(null) })}
         campos={[{ n: 'nombre', e: 'Artículo', t: 'texto', max: 80, si: () => !cerrada }, { n: 'cantidad', e: 'Cantidad', t: 'numero', media: true, paso: 0.001, ayuda: 'Acepta decimales, por ejemplo 1,5 kg.', si: () => !cerrada }, { n: 'precio', e: 'Precio c/u', t: 'monto', media: true, opcional: true, si: () => !cerrada && Boolean(articulo.en_canasto) }, { n: 'lugar', e: cerrada || articulo.en_canasto ? 'Dónde lo compró' : 'Dónde comprarlo', t: 'texto', opcional: true, max: 80, sugerencias: lugares }]}
         guardar={(v) => {
           const lugar = propio(v.lugar as string, l.lugar);

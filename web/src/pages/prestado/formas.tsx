@@ -7,17 +7,17 @@ import { FORMAS, armarCuotas, avisoTope, describirAbono, describirForma, estadoP
 import { pedir, usar, usarAccion } from '../../api.ts';
 import { usarMoneda } from '../../cobro.ts';
 import type { Tasa } from '../../tipos.ts';
-import { Confirmar, Dinero, enColones, Formulario, Pestanas, Ventana, opcionesMoneda, type Campo, type Valores } from '../../ui/base.tsx';
+import { Borrar } from '../../ui/borrar.tsx';
+import { Dinero, enColones, Formulario, Pestanas, Ventana, opcionesMoneda, type Campo, type Valores } from '../../ui/base.tsx';
 import { AVISOS, INSISTIR, MEDIOS, cuandoLargo, enlaceWhatsApp, type Abono, type DatosPrestado, type Deudor, type Prestamo } from './datos.tsx';
 
 const num = (x: unknown) => Number(x) || 0;
-export function FormaDeudor({ d, cerrar, listo, borrado }: { d: Deudor | null; cerrar: () => void; listo?: (id: number) => void; borrado?: () => void }) {
+export const BorrarDeudor = ({ d, cerrar, borrado }: { d: Deudor; cerrar: () => void; borrado: () => void }) => <Borrar que="persona" ruta={`/prestamos/deudores/${d.id}`} listo="Persona borrada" cerrar={cerrar} despues={borrado}>Se borrarán los datos de “{d.nombre}”. No se puede deshacer. Si tiene préstamos no se puede borrar: ábrala con Editar y apague “Activa”.</Borrar>;
+export function FormaDeudor({ d, cerrar, listo }: { d: Deudor | null; cerrar: () => void; listo?: (id: number) => void }) {
   const accion = usarAccion();
-  const [borrar, setBorrar] = useState(false);
-  if (borrar && d) return <Confirmar titulo="Borrar persona" boton="Borrar" cerrar={() => setBorrar(false)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/prestamos/deudores/${d.id}`, metodo: 'DELETE', listo: 'Persona borrada' }, { onSuccess: () => { cerrar(); borrado?.(); } })}><p>Se borrarán los datos de “{d.nombre}”. No se puede deshacer.</p></Confirmar>;
   return (
     <Ventana titulo={d ? 'Editar persona' : 'Nueva persona'} cerrar={cerrar}>
-      <Formulario boton="Guardar" cerrar={cerrar} ocupado={accion.isPending} borrar={d ? () => setBorrar(true) : undefined}
+      <Formulario boton="Guardar" cerrar={cerrar} ocupado={accion.isPending}
         inicial={d ? { ...d, activo: Boolean(d.activo) } : { nombre: '', cedula: '', correo: '', telefono: '', direccion: '', estado_civil: '', ocupacion: '', nota: '', activo: true }}
         campos={[
           { n: 'nombre', e: 'Nombre completo', t: 'texto' }, { n: 'correo', e: 'Correo', t: 'correo', opcional: true, max: 200, ayuda: 'Ahí le llegan los recordatorios y comprobantes.' },

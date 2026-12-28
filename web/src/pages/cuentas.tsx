@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ArrowLeftRight, CreditCard, Landmark, Pencil, Plus } from 'lucide-react';
+import { ArrowLeftRight, CreditCard, Landmark, Pencil, Plus, Trash2 } from 'lucide-react';
 import { fechaCorta, hoy, nombreMes } from '../../../shared/fechas.ts';
 import { usar } from '../api.ts';
 import type { Cuenta, Tasa } from '../tipos.ts';
 import { Carga, detalleCuenta, Dinero, Encabezado, enColones, esTarjeta, ICONO_CUENTA, MesNav, Vacio } from '../ui/base.tsx';
-import { AjustarSaldo, EditorCuenta, usaBanco } from './editor-cuenta.tsx';
+import { AjustarSaldo, BorrarCuenta, EditorCuenta, usaBanco } from './editor-cuenta.tsx';
 import { EditorMovimiento } from './movimiento-editor.tsx';
 import { TablaMovimientos, type Pagina } from './movimientos.tsx';
 
@@ -19,7 +19,7 @@ export default function Cuentas() {
   const mes = q.get('mes') ?? hoy().slice(0, 7);
   const { data, error } = usar<Cuenta[]>('/cuentas');
   const tasas = usar<Tasa[]>('/tasas');
-  const [abrir, setAbrir] = useState<'nueva' | 'editar' | 'saldo' | 'transferir' | 'anotar' | null>(null);
+  const [abrir, setAbrir] = useState<'nueva' | 'editar' | 'borrar' | 'saldo' | 'transferir' | 'anotar' | null>(null);
   const propias = data?.filter((x) => !esTarjeta(x.tipo)) ?? [];
   const c = data?.find((x) => String(x.id) === id) ?? (id ? undefined : propias.find((x) => x.tipo === 'cuenta' && x.activo));
   const movs = usar<Detalle>(`/movimientos?mes=${mes}&cuenta=${c?.id}`, Boolean(c));
@@ -49,7 +49,7 @@ export default function Cuentas() {
       {c && <>
         <div className="seccion-alto"><h2 className="grande">{c.nombre}</h2>
           {efectivo ? <button type="button" className="boton chico" onClick={() => setAbrir('anotar')}><Plus size={14} aria-hidden />Anotar pago en efectivo</button>
-            : <div className="acciones"><button type="button" className="boton chico" onClick={() => setAbrir('editar')}><Pencil size={14} aria-hidden />Editar</button>{!usaBanco(c) && <button type="button" className="boton chico" onClick={() => setAbrir('saldo')}>{c.saldo == null ? 'Llevar el saldo' : 'Corregir saldo'}</button>}<button type="button" className="boton chico" onClick={() => setAbrir('transferir')}><ArrowLeftRight size={14} aria-hidden />Transferir</button></div>}</div>
+            : <div className="acciones"><button type="button" className="boton chico" onClick={() => setAbrir('editar')}><Pencil size={14} aria-hidden />Editar</button>{!usaBanco(c) && <button type="button" className="boton chico" onClick={() => setAbrir('saldo')}>{c.saldo == null ? 'Llevar el saldo' : 'Corregir saldo'}</button>}<button type="button" className="boton chico" onClick={() => setAbrir('transferir')}><ArrowLeftRight size={14} aria-hidden />Transferir</button><button type="button" className="boton chico texto-peligro" onClick={() => setAbrir('borrar')}><Trash2 size={14} aria-hidden />Borrar</button></div>}</div>
         <div className="kpis">
           {c.saldo != null && <div data-tono="heroe"><span className="rot">Disponible</span><span className="valor"><Dinero v={c.saldo} m={c.moneda} /></span><small>Saldo definido el {fechaCorta(c.saldo_fecha)}</small></div>}
           <div data-tono="entra"><span className="rot">Entró en {nombreMes(mes, false)}</span><span className="valor"><Dinero v={movs.data?.entro ?? 0} m={c.moneda} /></span></div>
@@ -61,6 +61,7 @@ export default function Cuentas() {
       </>}
       {abrir === 'nueva' && <EditorCuenta clase="cuenta" cerrar={cerrar} />}
       {abrir === 'editar' && c && <EditorCuenta clase="cuenta" c={c} cerrar={cerrar} />}
+      {abrir === 'borrar' && c && <BorrarCuenta c={c} cerrar={cerrar} />}
       {abrir === 'saldo' && c && <AjustarSaldo c={c} cerrar={cerrar} />}
       {abrir === 'transferir' && c && <EditorMovimiento titulo="Transferir" inicial={{ tipo: 'transferencia', cuenta_id: c.id, moneda: c.moneda }} cerrar={cerrar} />}
       {abrir === 'anotar' && c && <EditorMovimiento titulo="Anotar pago en efectivo" inicial={{ tipo: 'gasto', cuenta_id: c.id }} cerrar={cerrar} />}

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
-import { ArrowLeftRight, Inbox, Plus, Search, Smartphone } from 'lucide-react';
+import { ArrowLeftRight, ChevronRight, Inbox, Plus, Search, Smartphone } from 'lucide-react';
 import { fechaLarga, hoy, nombreMes } from '../../../shared/fechas.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Categoria, Cuenta, Movimiento } from '../tipos.ts';
-import { Carga, Dinero, Encabezado, IconoCategoria, MesNav, opcionesCategoria, Pestanas, Vacio, formasDePago, ListaOpciones } from '../ui/base.tsx';
+import { Acciones, Carga, Dinero, Encabezado, IconoCategoria, MesNav, opcionesCategoria, Pestanas, Vacio, formasDePago, ListaOpciones } from '../ui/base.tsx';
 import { GastoDiario } from '../ui/graficos.tsx';
 import { EditorMovimiento } from './movimiento-editor.tsx';
+import { BorrarMovimiento, EditarMovimiento } from './plan-lineas.tsx';
 
 export interface Pagina { filas: Movimiento[]; cantidad: number; gasto: number; ingreso: number; aparte: number; por_dia: { fecha: string; gasto: number }[]; pagina: number; paginas: number }
 type Vista = '' | 'gasto' | 'ingreso' | 'transferencia';
@@ -16,13 +17,15 @@ export function TablaMovimientos({ filas, marcados, marcar, vacio = 'No hay movi
   const categorias = usar<Categoria[]>('/categorias');
   const cuentas = usar<Cuenta[]>('/cuentas');
   const accion = usarAccion();
+  const [editar, setEditar] = useState<number | null>(null);
+  const [borrar, setBorrar] = useState<Movimiento | null>(null);
   const cat = new Map(categorias.data?.map((c) => [c.id, c]));
   const nombreCuenta = (id: number | null) => (id ? cuentas.data?.find((c) => c.id === id)?.nombre : undefined);
   const clasificar = (m: Movimiento, valor: string) => valor && accion.mutate({ ruta: '/movimientos/clasificar', cuerpo: { ids: [m.id], categoria_id: Number(valor) }, listo: `${m.comercio || 'Movimiento'}: categoría guardada` });
   if (!filas.length) return <Vacio titulo={vacio} />;
   return (
     <>
-      <div className="mov-cab" aria-hidden><span /><span>Descripción</span><span>Categoría</span><span>Pagado con</span><span>Monto</span></div>
+      <div className="mov-cab" aria-hidden><span /><span>Descripción</span><span>Categoría</span><span>Pagado con</span><span>Monto</span><span /></div>
       {[...Map.groupBy(filas, (m) => m.fecha)].map(([fecha, lista]) => {
         const gasto = lista.reduce((t, m) => t + (m.tipo === 'gasto' ? m.monto_crc : 0), 0);
         return (
@@ -43,12 +46,15 @@ export function TablaMovimientos({ filas, marcados, marcar, vacio = 'No hay movi
                   <span className="mov-cat">{tipo ? <span className="suave">{tipo}</span> : <select className="discreto" data-falta={!m.categoria_id || undefined} aria-label={`Categoría de ${m.comercio}`} value={m.categoria_id ?? ''} disabled={accion.isPending} onChange={(e) => clasificar(m, e.target.value)}>{opcionesCategoria(categorias.data, m.categoria_id).filter(([k]) => k !== '' || !m.categoria_id).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</span>
                   <span className="mov-cuenta">{cuenta ?? ''}</span>
                   <span className="derecha"><Dinero v={m.tipo === 'gasto' ? -m.monto : m.monto} m={m.moneda} signo={m.tipo !== 'transferencia'} tono={m.tipo === 'ingreso' ? 'positivo' : undefined} />{m.moneda !== 'CRC' ? <small>{m.monto_crc ? <Dinero v={m.monto_crc} /> : 'Falta tipo de cambio'}</small> : !aparte && !m.en_presupuesto && m.tipo !== 'transferencia' && <small title="No suma en el presupuesto del mes">Aparte</small>}</span>
+                  <Acciones iconos nombre={m.comercio || 'movimiento'} editar={() => setEditar(m.id)} borrar={() => setBorrar(m)} /><ChevronRight size={16} className="solo-movil flecha" aria-hidden />
                 </li>
               );
             })}</ul>
           </section>
         );
       })}
+      {editar && <EditarMovimiento id={editar} cerrar={() => setEditar(null)} />}
+      {borrar && <BorrarMovimiento m={{ ...borrar, nombre: borrar.comercio }} cerrar={() => setBorrar(null)} />}
     </>
   );
 }

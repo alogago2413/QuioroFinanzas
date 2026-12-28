@@ -7,7 +7,8 @@ import { usar, usarAccion } from '../api.ts';
 import { usarMoneda } from '../cobro.ts';
 import { PagarMasRapido } from './deudas-plan.tsx';
 import type { Deuda, Tasa } from '../tipos.ts';
-import { Barra, Carga, Confirmar, Dinero, Encabezado, Formulario, Vacio, Ventana, opcionesMoneda, Pestanas } from '../ui/base.tsx';
+import { Borrar } from '../ui/borrar.tsx';
+import { Acciones, Barra, Carga, Dinero, Encabezado, Formulario, Vacio, Ventana, opcionesMoneda, Pestanas } from '../ui/base.tsx';
 
 /** Meses que faltan pagando la cuota actual; null si la cuota no alcanza a cubrir el interés. */
 const mesesRestantes = (d: Deuda): number | null => proyectar(d)?.meses ?? null;
@@ -52,6 +53,7 @@ export default function Deudas() {
   const principal = usarMoneda();
   const [editar, setEditar] = useState<Deuda | 'nueva' | null>(null);
   const [pagar, setPagar] = useState<Deuda | null>(null);
+  const [quitar, setQuitar] = useState<Deuda['pagos'][number] | null>(null);
   const { id, lugar } = useParams();
   const [saldo, setSaldo] = useState<Deuda | null>(null);
   const navegar = useNavigate();
@@ -75,7 +77,7 @@ export default function Deudas() {
     <>
       {ver ? <>
         <Link to={ver.acreedor ? rutaLugar(ver) : '/deudas'} className="volver"><ChevronLeft size={16} aria-hidden />{ver.acreedor || 'Deudas'}</Link>
-        <Encabezado titulo={ver.nombre} bajada={ver.acreedor || undefined}><button type="button" className="boton" onClick={() => setSaldo(ver)}>Corregir saldo</button><button type="button" className="boton" onClick={() => setEditar(ver)}><Pencil size={15} aria-hidden />Editar</button>{ver.saldo > 0 && <button type="button" className="boton primario" onClick={() => setPagar(ver)}>Registrar pago</button>}</Encabezado>
+        <Encabezado titulo={ver.nombre} bajada={ver.acreedor || undefined}><button type="button" className="boton" onClick={() => setSaldo(ver)}>Corregir saldo</button><button type="button" className="boton" onClick={() => setBorrar(ver)}><Trash2 size={15} aria-hidden />Borrar</button><button type="button" className="boton" onClick={() => setEditar(ver)}><Pencil size={15} aria-hidden />Editar</button>{ver.saldo > 0 && <button type="button" className="boton primario" onClick={() => setPagar(ver)}>Registrar pago</button>}</Encabezado>
         <section className="deuda-alto">
           <div><small>Debe</small><b className="cifra"><Dinero v={ver.saldo} m={ver.moneda} /></b></div>
           <Avance d={ver} /><Datos d={ver} />
@@ -93,7 +95,7 @@ export default function Deudas() {
             <p className="suave">{faltan === 1 ? 'Le falta 1 cuota' : `Le faltan unas ${faltan} cuotas`}{ver.tasa > 0 && <> y pagará cerca de <Dinero v={interesRestante(ver)} m={ver.moneda} /> más en intereses</>}.</p></>}
         </section>}
         {ver.saldo > 0 && <PagarMasRapido key={ver.id} d={ver} />}
-        <section className="panel"><div className="panel-alto"><h2>Pagos</h2>{ver.pagos.length > 0 && <span className="suave">A intereses y cargos: <Dinero v={ver.pagos.reduce((t, p) => t + p.interes, 0)} m={ver.moneda} /></span>}</div>{ver.pagos.length === 0 ? <p className="suave">Todavía no hay pagos.</p> : <ul className="lista">{ver.pagos.map((p) => <li key={p.id}><span className="crece"><b>{fechaLarga(p.fecha)}</b><small>{p.salario_id && 'Rebajado del salario. '}{p.extra > 0 && 'Abono extraordinario. '}{p.capital < 0 ? <>La deuda subió <Dinero v={-p.capital} m={ver.moneda} /></> : <>Bajó la deuda <Dinero v={p.capital} m={ver.moneda} /></>}{p.interes > 0 && <>, intereses y cargos <Dinero v={p.interes} m={ver.moneda} /></>}</small></span><Dinero v={p.monto} m={ver.moneda} />{!p.movimiento_id && !p.salario_id && <button type="button" className="icono" disabled={accion.isPending} aria-label="Borrar pago" onClick={() => accion.mutate({ ruta: `/deudas/pagos/${p.id}`, metodo: 'DELETE', listo: 'Pago borrado' })}><Trash2 size={16} /></button>}</li>)}</ul>}</section>
+        <section className="panel"><div className="panel-alto"><h2>Pagos</h2>{ver.pagos.length > 0 && <span className="suave">A intereses y cargos: <Dinero v={ver.pagos.reduce((t, p) => t + p.interes, 0)} m={ver.moneda} /></span>}</div>{ver.pagos.length === 0 ? <p className="suave">Todavía no hay pagos.</p> : <ul className="lista">{ver.pagos.map((p) => <li key={p.id}><span className="crece"><b>{fechaLarga(p.fecha)}</b><small>{p.salario_id && 'Rebajado del salario. '}{p.extra > 0 && 'Abono extraordinario. '}{p.capital < 0 ? <>La deuda subió <Dinero v={-p.capital} m={ver.moneda} /></> : <>Bajó la deuda <Dinero v={p.capital} m={ver.moneda} /></>}{p.interes > 0 && <>, intereses y cargos <Dinero v={p.interes} m={ver.moneda} /></>}</small></span><Dinero v={p.monto} m={ver.moneda} />{!p.movimiento_id && !p.salario_id && <Acciones nombre={`el pago del ${fechaLarga(p.fecha)}`} borrar={() => setQuitar(p)} />}</li>)}</ul>}</section>
         {ver.nota && <section className="panel"><h2>Nota</h2><p>{ver.nota}</p></section>}
       </> : deLugar.length > 0 ? <>
         <Link to="/deudas" className="volver"><ChevronLeft size={16} aria-hidden />Deudas</Link>
@@ -111,7 +113,7 @@ export default function Deudas() {
             <div className="deuda-que"><Link className="crece sin-estilo" to={`/deudas/${d.id}`}><b>{d.nombre}</b></Link><span className="derecha"><small>{d.saldo > 0 ? 'Debe' : 'Cancelada'}</small><b className="cifra media"><Dinero v={d.saldo} m={d.moneda} /></b></span></div>
             <Avance d={d} /><Datos d={d} />
             {d.saldo > 0 && mesesRestantes(d) == null && d.cuota > 0 && <p className="nota-aviso">La cuota no alcanza a cubrir el interés.</p>}
-            <div className="acciones"><Chip d={d} />{d.saldo > 0 && <button type="button" className="boton primario chico" onClick={() => setPagar(d)}>Registrar pago</button>}<Link className="boton chico" to={`/deudas/${d.id}`}>Ver detalle<ChevronRight size={15} aria-hidden /></Link></div>
+            <div className="acciones"><Chip d={d} />{d.saldo > 0 && <button type="button" className="boton primario chico" onClick={() => setPagar(d)}>Registrar pago</button>}<Link className="boton chico" to={`/deudas/${d.id}`}>Ver detalle<ChevronRight size={15} aria-hidden /></Link><Acciones nombre={d.nombre} editar={() => setEditar(d)} borrar={() => setBorrar(d)} /></div>
           </article>))}
       </> : <>
       <Encabezado titulo="Deudas" bajada="A quién le debe y cuánto. Entre a cada uno para ver el detalle."><button type="button" className="boton primario" onClick={() => setEditar('nueva')}><Plus size={18} aria-hidden />Nueva deuda</button></Encabezado>
@@ -135,7 +137,7 @@ export default function Deudas() {
       })}</div></>}
       {editar && (
         <Ventana titulo={editar === 'nueva' ? 'Nueva deuda' : 'Editar deuda'} cerrar={() => setEditar(null)}>
-          <Formulario boton="Guardar" cerrar={() => setEditar(null)} ocupado={accion.isPending} borrar={editar === 'nueva' ? undefined : () => { setBorrar(editar); setEditar(null); }}
+          <Formulario boton="Guardar" cerrar={() => setEditar(null)} ocupado={accion.isPending}
             inicial={editar === 'nueva' ? { nombre: '', acreedor: deLugar[0]?.acreedor ?? '', moneda: principal, monto_inicial: 0, saldo: 0, tasa_sabida: false, tasa: 0, calculo: 'mes', cuota: 0, cargo: 0, dia: 1, inicio: hoy(), forma: 'aparte', activo: true, nota: '' } : { ...editar, calculo: editar.por_dias ? 'dias' : 'mes', tasa_sabida: Boolean(editar.tasa_sabida), forma: formaDe(editar), activo: Boolean(editar.activo) }}
             campos={[
               { n: 'acreedor', e: 'A quién le debe', t: 'texto', opcional: true, max: 80, sugerencias: lugares, ayuda: 'Banco, tienda o persona. Las deudas del mismo lugar se ven juntas.' }, { n: 'nombre', e: 'Qué debe', t: 'texto', media: true, ayuda: 'Por ejemplo, Préstamo personal.' }, { n: 'moneda', e: 'Moneda', t: 'lista', media: true, op: opcionesMoneda(tasas.data, principal) },
@@ -164,7 +166,8 @@ export default function Deudas() {
             guardar={(v) => accion.mutate({ ruta: `/deudas/${saldo.id}`, metodo: 'PATCH', cuerpo: { saldo: v.saldo }, listo: 'Saldo corregido' }, { onSuccess: () => setSaldo(null) })} />
         </Ventana>
       )}
-      {borrar && <Confirmar titulo="Borrar deuda" boton="Borrar" cerrar={() => setBorrar(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/deudas/${borrar.id}`, metodo: 'DELETE', listo: 'Deuda borrada' }, { onSettled: () => setBorrar(null), onSuccess: () => navegar('/deudas') })}><p>Se borrará “{borrar.nombre}” con sus pagos. No se puede deshacer.</p></Confirmar>}
+      {borrar && <Borrar que="deuda" ruta={`/deudas/${borrar.id}`} listo="Deuda borrada" cerrar={() => setBorrar(null)} despues={() => navegar('/deudas')}>Se borrará “{borrar.nombre}” con sus pagos. No se puede deshacer. Si está en el presupuesto de algún mes no se puede borrar: ábrala con Editar y apague “Activa”.</Borrar>}
+      {quitar && ver && <Borrar que="pago" ruta={`/deudas/pagos/${quitar.id}`} listo="Pago borrado" cerrar={() => setQuitar(null)}>Se borrará el pago de <b><Dinero v={quitar.monto} m={ver.moneda} /></b> del {fechaLarga(quitar.fecha)}{quitar.capital > 0 && <> y la deuda volverá a subir <Dinero v={quitar.capital} m={ver.moneda} /></>}.</Borrar>}
     </>
   );
 }

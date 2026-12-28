@@ -9,7 +9,7 @@ import { Barra, Carga, Confirmar, Dinero, Encabezado, Vacio, Ventana, enColones 
 import { CompartirPdf } from '../../ui/compartir-pdf.tsx';
 import { AVISOS, EstadoChip, INSISTIR, pendiente, type Abono, type DatosPrestado, type Deudor, type Prestamo } from './datos.tsx';
 import { PlanDePagos } from './plan.tsx';
-import { Comprobante, EnviarCorreo, FormaAbono, FormaDeudor, FormaPrestamo } from './formas.tsx';
+import { BorrarDeudor, Comprobante, EnviarCorreo, FormaAbono, FormaDeudor, FormaPrestamo } from './formas.tsx';
 
 const porcentaje = (p: Prestamo) => Math.round((1 - p.estado.saldo / p.monto) * 100);
 const pagadasDe = (p: Prestamo) => p.estado.cuotas.filter((x) => x.estado === 'pagada').length;
@@ -80,7 +80,7 @@ function DetalleDeudor({ d, datos }: { d: Deudor; datos: DatosPrestado }) {
   const navegar = useNavigate();
   const tasas = usar<Tasa[]>('/tasas');
   const yo = usar<Estado>('/acceso/estado').data?.usuario?.nombre ?? '';
-  const [ventana, setVentana] = useState<'editar' | 'prestamo' | 'correo' | 'pdf' | null>(null);
+  const [ventana, setVentana] = useState<'editar' | 'borrar' | 'prestamo' | 'correo' | 'pdf' | null>(null);
   const cerrar = () => setVentana(null);
   const suyos = datos.prestamos.filter((p) => p.deudor_id === d.id);
   const vivos = suyos.filter(pendiente);
@@ -91,6 +91,7 @@ function DetalleDeudor({ d, datos }: { d: Deudor; datos: DatosPrestado }) {
     <>
       <Link to="/prestado" className="volver"><ChevronLeft size={16} aria-hidden />Dinero prestado</Link>
       <Encabezado titulo={d.nombre} bajada={d.activo ? undefined : 'Inactiva'}>
+        <button type="button" className="boton texto-peligro" onClick={() => setVentana('borrar')}><Trash2 size={15} aria-hidden />Borrar</button>
         <button type="button" className="boton" onClick={() => setVentana('editar')}><Pencil size={15} aria-hidden />Editar</button>
         {vivos.length > 0 && <button type="button" className="boton" onClick={() => setVentana('pdf')}><FileText size={16} aria-hidden />Estado de cuenta</button>}
         {vivos.length > 0 && <button type="button" className="boton" onClick={() => setVentana('correo')}><Mail size={16} aria-hidden />Enviar recordatorio</button>}
@@ -111,7 +112,8 @@ function DetalleDeudor({ d, datos }: { d: Deudor; datos: DatosPrestado }) {
           {correos.length > 0 && <section className="panel"><h2>Correos enviados</h2><ul className="lista alta">{correos.map((x) => <li key={x.id}><span className="crece"><b>{TIPO_CORREO[x.tipo]}</b><small>{fechaLarga(hoy(new Date(x.creado)))}, a {x.para}</small></span></li>)}</ul></section>}
         </div>
       </div>
-      {ventana === 'editar' && <FormaDeudor d={d} cerrar={cerrar} borrado={() => navegar('/prestado')} />}
+      {ventana === 'editar' && <FormaDeudor d={d} cerrar={cerrar} />}
+      {ventana === 'borrar' && <BorrarDeudor d={d} cerrar={cerrar} borrado={() => navegar('/prestado')} />}
       {ventana === 'prestamo' && <FormaPrestamo parte="todo" deudor={d.id} datos={datos} cerrar={cerrar} listo={(n) => navegar(`/prestado/prestamo/${n}`)} />}
       {ventana === 'correo' && <EnviarCorreo d={d} prestamos={vivos} correoListo={datos.correo_listo} cerrar={cerrar} />}
       {ventana === 'pdf' && <CompartirPdf titulo={`Estado de cuenta de ${d.nombre}`} cerrar={cerrar} preparar={async () => (await import('../../pdf-prestamos.ts')).pdfEstadoCuenta(vivos, d, yo)} />}
@@ -145,6 +147,7 @@ function DetallePrestamo({ p, datos }: { p: Prestamo; datos: DatosPrestado }) {
     <>
       <Link to={`/prestado/persona/${d.id}`} className="volver"><ChevronLeft size={16} aria-hidden />{d.nombre}</Link>
       <Encabezado titulo={p.concepto} bajada={<>Prestado el {fechaLarga(p.inicio)} {p.activo ? <EstadoChip p={p} /> : <span className="estado">Inactivo</span>}</>}>
+        <button type="button" className="boton texto-peligro" onClick={() => setVentana('borrar')}><Trash2 size={15} aria-hidden />Borrar</button>
         <button type="button" className="boton" onClick={() => setVentana('datos')}><Pencil size={15} aria-hidden />Editar</button>
         <button type="button" className="boton" onClick={() => setVentana('documentos')}><FileText size={16} aria-hidden />Documentos</button>
         {e.total > 0 && <button type="button" className="boton" onClick={() => setVentana('correo')}><Mail size={16} aria-hidden />Enviar recordatorio</button>}
@@ -184,14 +187,13 @@ function DetallePrestamo({ p, datos }: { p: Prestamo; datos: DatosPrestado }) {
               : <p className="con-icono suave"><BellOff size={17} aria-hidden /><span>Sin recordatorios. {p.forma === 'libre' ? 'Defina la forma de pago para enviarlos.' : d.correo ? 'Actívelos en Cambiar.' : <>Falta el correo de la persona. <button type="button" className="enlace" onClick={() => setVentana('persona')}>Agregarlo</button></>}</span></p>)}
           </section>
           {p.nota && <section className="panel"><h2>Nota</h2><p>{p.nota}</p></section>}
-          <button type="button" className="boton texto-peligro" onClick={() => setVentana('borrar')}><Trash2 size={15} aria-hidden />Borrar préstamo</button>
         </div>
       </div>
       {ventana === 'abono' && <FormaAbono p={p} cuota={cuota} deudor={d} cerrar={cerrar} listo={setComprobante} />}
       {abono && <FormaAbono p={p} a={abono} deudor={d} cerrar={cerrar} />}
       {(ventana === 'datos' || ventana === 'pago') && <FormaPrestamo parte={ventana} p={p} datos={datos} cerrar={cerrar} />}
       {ventana === 'correo' && <EnviarCorreo d={d} prestamos={[p]} elegido={p.id} correoListo={datos.correo_listo} cerrar={cerrar} />}
-      {ventana === 'persona' && <FormaDeudor d={d} cerrar={cerrar} borrado={() => navegar('/prestado')} />}
+      {ventana === 'persona' && <FormaDeudor d={d} cerrar={cerrar} />}
       {ventana === 'documentos' && <Ventana titulo="Documentos" cerrar={cerrar}><div className="cuerpo opciones">
         <button type="button" className="boton primario" onClick={() => documento('estado', 'Estado de cuenta')}>Estado de cuenta</button>
         <button type="button" className="boton" disabled={falta.length > 0} onClick={() => documento('pagare', 'Pagaré')}>Pagaré para firmar</button>

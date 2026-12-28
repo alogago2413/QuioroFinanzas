@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ArrowLeftRight, CreditCard, Pencil, Plus } from 'lucide-react';
+import { ArrowLeftRight, CreditCard, Pencil, Plus, Trash2 } from 'lucide-react';
 import { fechaCorta, fechaEnMes, hoy, nombreMes, sumarMeses } from '../../../shared/fechas.ts';
 import { usar } from '../api.ts';
 import type { Categoria, Cuenta, Movimiento } from '../tipos.ts';
 import { Barra, Carga, detalleCuenta, Dinero, Encabezado, esTarjeta, ICONO_CUENTA, IconoCategoria, MesNav, Vacio } from '../ui/base.tsx';
 import { Columnas } from '../ui/graficos.tsx';
-import { AjustarSaldo, EditorCuenta, usaBanco } from './editor-cuenta.tsx';
+import { AjustarSaldo, BorrarCuenta, EditorCuenta, usaBanco } from './editor-cuenta.tsx';
 import { EditorMovimiento } from './movimiento-editor.tsx';
 import { TablaMovimientos, type Pagina } from './movimientos.tsx';
 
@@ -26,7 +26,7 @@ export default function Tarjetas() {
   const categorias = usar<Categoria[]>('/categorias');
   const { data: r, error } = usar<Resumen>(`/tarjetas?mes=${mes}`);
   const movs = usar<Pagina>(`/movimientos?mes=${mes}${id ? `&cuenta=${id}` : '&tarjetas=1'}`);
-  const [abrir, setAbrir] = useState<'nueva' | 'editar' | 'saldo' | 'pagar' | null>(null);
+  const [abrir, setAbrir] = useState<'nueva' | 'editar' | 'borrar' | 'saldo' | 'pagar' | null>(null);
   // En el teléfono las fichas se deslizan: la escogida debe quedar a la vista.
   const lista = Boolean(r && cuentas.data);
   useEffect(() => { document.querySelector('.ficha-tarjeta[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [id, lista]);
@@ -62,7 +62,7 @@ export default function Tarjetas() {
         {tarjetas.map(ficha)}
       </nav>
       <div className="seccion-alto"><h2 className="grande">{c ? c.nombre : 'Todas sus tarjetas'}</h2>
-        {c && <div className="acciones"><button type="button" className="boton chico" onClick={() => setAbrir('editar')}><Pencil size={14} aria-hidden />Editar</button>{!usaBanco(c) && <button type="button" className="boton chico" onClick={() => setAbrir('saldo')}>{c.saldo == null ? 'Llevar el saldo' : 'Corregir saldo'}</button>}{credito && <button type="button" className="boton chico" onClick={() => setAbrir('pagar')}><ArrowLeftRight size={14} aria-hidden />Pagar tarjeta</button>}</div>}</div>
+        {c && <div className="acciones"><button type="button" className="boton chico" onClick={() => setAbrir('editar')}><Pencil size={14} aria-hidden />Editar</button>{!usaBanco(c) && <button type="button" className="boton chico" onClick={() => setAbrir('saldo')}>{c.saldo == null ? 'Llevar el saldo' : 'Corregir saldo'}</button>}{credito && <button type="button" className="boton chico" onClick={() => setAbrir('pagar')}><ArrowLeftRight size={14} aria-hidden />Pagar tarjeta</button>}<button type="button" className="boton chico texto-peligro" onClick={() => setAbrir('borrar')}><Trash2 size={14} aria-hidden />Borrar</button></div>}</div>
       <div className="kpis">
         <div data-tono="heroe"><span className="rot">Salió en {nombreMes(mes, false)}</span><span className="valor"><Dinero v={actual.gasto} /></span><small>{compras(actual.cantidad)}</small></div>
         <div data-tono="info"><span className="rot">El mes anterior</span><span className="valor"><Dinero v={previo.gasto} /></span><small>{cambio === 0 ? 'Igual que este mes' : <>Este mes lleva <Dinero v={Math.abs(cambio)} /> {cambio > 0 ? 'más' : 'menos'}</>}</small></div>
@@ -82,6 +82,7 @@ export default function Tarjetas() {
       <section className="panel tablero">{movs.data ? <TablaMovimientos filas={movs.data.filas} vacio="Sin movimientos en este mes" /> : <Carga error={movs.error} />}</section>
       {abrir === 'nueva' && <EditorCuenta clase="tarjeta" cerrar={cerrar} />}
       {abrir === 'editar' && c && <EditorCuenta clase="tarjeta" c={c} cerrar={cerrar} />}
+      {abrir === 'borrar' && c && <BorrarCuenta c={c} cerrar={cerrar} />}
       {abrir === 'saldo' && c && <AjustarSaldo c={c} cerrar={cerrar} />}
       {abrir === 'pagar' && c && <EditorMovimiento titulo={`Pagar ${c.nombre}`} inicial={pago} cerrar={cerrar} />}
     </>
