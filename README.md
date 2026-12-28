@@ -49,9 +49,9 @@ Un gasto fijo puede dividirse entre las dos quincenas, o repetirse en cada pago 
 
 En **Salarios → Empresas** se agregan una o varias. Cada una lleva sus rebajos, sus ajustes, sus colillas y sus incentivos.
 
-- **Pública o privada.** Las dos tienen aguinaldo; el salario escolar solo sale en las públicas.
-- **Pensión.** En las públicas se escoge JUPEMA o CCSS. Las universidades empiezan con JUPEMA, pero se puede cambiar. En las privadas siempre es la CCSS.
-- **Rebajos con los que empieza.** Todas: Enfermedad y Maternidad (5,5 %) y Banco Popular (1 %). Con la CCSS se suma IVM (4,33 %, vigente del 2026 al 2028); con JUPEMA, el 8 % del Régimen de Capitalización Colectiva y la póliza de vida del Magisterio. La Junta de la UCR (2,5 %) solo sale en la UCR. Todos se corrigen en **Ajustes**: manda la colilla.
+- **Pública o privada.** Es lo primero que se escoge. En las públicas sale la lista de instituciones del país (`shared/instituciones.ts`), con opción de escribir otra; en las privadas se escribe el nombre. Las dos tienen aguinaldo; el salario escolar solo sale en las públicas.
+- **Pensión.** En las públicas se escoge CCSS, JUPEMA o Poder Judicial. Al escoger la institución se propone la más usual, y se puede cambiar. En las privadas siempre es la CCSS.
+- **Rebajos con los que empieza.** Todas: Enfermedad y Maternidad (5,5 %) y Banco Popular (1 %). Con la CCSS se suma IVM (4,33 %, vigente del 2026 al 2028); con el Poder Judicial, el 13 % de su fondo y el 0,5 % para administrarlo (Ley 9544), sin IVM; con JUPEMA, el 8 % del Régimen de Capitalización Colectiva y la póliza de vida del Magisterio. La Junta de la UCR (2,5 %) solo sale en la UCR. Todos se corrigen en **Ajustes**: manda la colilla.
 - Al cambiar de pensión cambian los rebajos de los salarios nuevos; las colillas guardadas quedan igual.
 - Un préstamo que le rebajan se liga a la empresa que lo rebaja.
 
