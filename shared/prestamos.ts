@@ -4,6 +4,7 @@
 // - Con tasa, la cuota es fija (sistema francés) y el interés corre sobre el capital con la convención 30/360, sin interés sobre interés.
 // - Sobre el capital atrasado corre la mora en lugar del interés normal; si no hay tasa de mora, sigue corriendo el interés normal.
 // - Cada abono cubre primero la mora, luego el interés y el resto baja el capital. Se recalcula siempre desde los abonos, en orden de fecha.
+// - Lo que baja del capital se apunta a la cuota indicada y, si sobra, a la más vieja sin pagar. Un abono aparte no cubre la cuota que toca: rebaja las últimas.
 import { fechaEnMes, fechaLarga, mesDe, sumarDias, sumarMeses } from './fechas.ts';
 
 export const FORMAS = {
@@ -20,15 +21,26 @@ export interface Condiciones {
   cuotas: number; cuota: number;
   dia1: number; dia2: number; cada: number;
 }
-export interface AbonoBase { id: number; fecha: string; monto: number }
+export interface AbonoBase {
+  id: number; fecha: string; monto: number;
+  /** Cuota que paga; 0 si es un abono aparte, y sin indicar va a la más vieja pendiente. */
+  cuota?: number | null;
+}
 export interface Cuota { numero: number; fecha: string; dias: number; pago: number; interes: number; capital: number; saldo: number }
 export type EstadoCuota = 'pagada' | 'atrasada' | 'parcial' | 'pendiente';
-export interface Reparto { mora: number; interes: number; capital: number; saldo: number }
+/** `plan`: paga cuotas. `aparte`: rebaja las últimas. `antes`: es anterior a la forma de pago. `libre`: el préstamo no tiene cuotas. */
+export type Destino = 'plan' | 'aparte' | 'antes' | 'libre';
+export interface Reparto { mora: number; interes: number; capital: number; saldo: number; destino: Destino; cuotas: { numero: number; monto: number }[] }
+export interface CuotaConEstado extends Cuota {
+  estado: EstadoCuota;
+  /** Lo recibido para esta cuota, con intereses, y lo que falta para completarla. */
+  pagado: number; falta: number; abonos: { id: number; monto: number }[];
+}
 export interface EstadoPrestamo {
   saldo: number; interes: number; mora: number; total: number; abonado: number;
   vencido: number; cuotas_vencidas: number; dias_atraso: number; atrasado_desde: string; al_dia: number;
   proxima: { fecha: string; monto: number } | null; termina: string; interes_previsto: number;
-  cuotas: (Cuota & { estado: EstadoCuota })[]; reparto: Record<number, Reparto>; sobra: number;
+  cuotas: CuotaConEstado[]; reparto: Record<number, Reparto>; sobra: number;
 }
 
 /** Días entre fechas con la convención 30/360. */
@@ -95,11 +107,35 @@ export function armarCuotas(c: Condiciones, base = c.monto): Cuota[] | null {
 function correr(c: Condiciones, abonos: AbonoBase[], al: string) {
   const orden = [...abonos].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id - b.id);
   const previos = c.plan_desde > c.inicio ? orden.filter((a) => a.fecha <= c.plan_desde) : [];
-  const e = { saldo: c.monto, interes: 0, mora: 0, sobra: 0, capitalDelPlan: 0 };
+  const e = { saldo: c.monto, interes: 0, mora: 0, sobra: 0 };
   const reparto: Record<number, Reparto> = {};
   let cuotas: Cuota[] = [];
+  /** Capital de cada cuota que ya está cubierto. */
+  let cubierto: number[] = [];
   let cursor = c.inicio;
-  const vencidoAl = (f: string) => cuotas.reduce((t, x) => (x.fecha <= f ? t + x.capital : t), 0);
+  /** Capital de las cuotas con fecha hasta `f` que sigue sin pagarse. */
+  const vencidoAl = (f: string) => cuotas.reduce((t, x, n) => (x.fecha <= f ? t + x.capital - cubierto[n]! : t), 0);
+  const repartir = (a: AbonoBase, capital: number, intereses: number) => {
+    const aparte = a.cuota === 0;
+    const orden = cuotas.map((_, n) => n);
+    if (aparte) orden.reverse();
+    const elegida = a.cuota ? orden.indexOf(a.cuota - 1) : -1;
+    if (elegida > 0) orden.unshift(...orden.splice(elegida, 1));
+    const partes: Reparto['cuotas'] = [];
+    let queda = capital;
+    for (const n of orden) {
+      const parte = Math.min(queda, cuotas[n]!.capital - cubierto[n]!);
+      if (parte <= 0) continue;
+      cubierto[n]! += parte; queda -= parte;
+      partes.push({ numero: n + 1, monto: parte });
+    }
+    // Los intereses del abono se muestran en la primera cuota que paga.
+    if (intereses && !aparte) {
+      if (partes[0]) partes[0].monto += intereses;
+      else { const n = elegida >= 0 ? a.cuota! - 1 : cuotas.findIndex((x, k) => cubierto[k]! < x.capital); if (n >= 0) partes.push({ numero: n + 1, monto: intereses }); }
+    }
+    return partes;
+  };
   /** Días de interés dentro de cada periodo: un periodo completo siempre cuenta lo mismo que en la tabla, aunque el mes tenga 28 o 31 días. */
   const diasTramo = (a: string, b: string) => {
     const n = cuotas.findIndex((x) => a < x.fecha);
@@ -115,7 +151,7 @@ function correr(c: Condiciones, abonos: AbonoBase[], al: string) {
     for (let k = 1; k < puntos.length; k += 1) {
       const [a, b] = [puntos[k - 1]!, puntos[k]!];
       const dias = diasTramo(a, b);
-      const vencido = c.tasa_mora ? Math.min(Math.max(vencidoAl(a) - e.capitalDelPlan, 0), e.saldo) : 0;
+      const vencido = c.tasa_mora ? Math.min(vencidoAl(a), e.saldo) : 0;
       e.interes += interesDe(e.saldo - vencido, c.tasa, dias);
       e.mora += interesDe(vencido, c.tasa_mora, dias);
     }
@@ -128,41 +164,61 @@ function correr(c: Condiciones, abonos: AbonoBase[], al: string) {
     const capital = Math.min(a.monto - mora - interes, e.saldo);
     e.mora -= mora; e.interes -= interes; e.saldo -= capital;
     e.sobra += a.monto - mora - interes - capital;
-    if (delPlan) e.capitalDelPlan += capital;
-    reparto[a.id] = { mora, interes, capital, saldo: e.saldo };
+    const destino: Destino = !delPlan ? 'antes' : cuotas.length === 0 ? 'libre' : a.cuota === 0 ? 'aparte' : 'plan';
+    reparto[a.id] = { mora, interes, capital, saldo: e.saldo, destino, cuotas: delPlan ? repartir(a, capital, mora + interes) : [] };
   };
   for (const a of previos) aplicar(a, false);
   avanzar(c.plan_desde < al ? c.plan_desde : al);
   cuotas = armarCuotas(c, e.saldo) ?? [];
+  cubierto = cuotas.map(() => 0);
   for (const a of orden.slice(previos.length)) aplicar(a, true);
   avanzar(al);
-  return { ...e, cuotas, reparto, vencidoAl };
+  return { ...e, cuotas, cubierto, reparto, vencidoAl };
 }
 
 /** Estado de un préstamo a una fecha. */
 export function estadoPrestamo(c: Condiciones, abonos: AbonoBase[], al: string): EstadoPrestamo {
   const r = correr(c, abonos, al);
-  const vencidoAntes = r.vencidoAl(sumarDias(al, -1));
-  const vencido = Math.min(Math.max(vencidoAntes - r.capitalDelPlan, 0), r.saldo);
-  let cubierto = r.capitalDelPlan;
-  const cuotas = r.cuotas.map((x) => {
-    const habia = cubierto;
-    cubierto -= x.capital;
-    const estado: EstadoCuota = cubierto >= 0 ? 'pagada' : x.fecha < al ? 'atrasada' : habia > 0 ? 'parcial' : 'pendiente';
-    return { ...x, estado };
+  const vencido = Math.min(r.vencidoAl(sumarDias(al, -1)), r.saldo);
+  const orden = [...abonos].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id - b.id);
+  const cuotas = r.cuotas.map((x, n): CuotaConEstado => {
+    const resta = x.capital - r.cubierto[n]!;
+    const suyos = orden.flatMap((a) => r.reparto[a.id]!.cuotas.filter((y) => y.numero === x.numero).map((y) => ({ id: a.id, monto: y.monto })));
+    const pagado = suyos.reduce((t, y) => t + y.monto, 0);
+    const estado: EstadoCuota = resta <= 0 ? 'pagada' : x.fecha < al ? 'atrasada' : resta < x.capital ? 'parcial' : 'pendiente';
+    return { ...x, estado, pagado, falta: resta <= 0 ? 0 : Math.max(x.pago - pagado, resta), abonos: suyos };
   });
   const atrasadas = cuotas.filter((x) => x.estado === 'atrasada');
   const proxima = cuotas.find((x) => x.estado === 'parcial' || x.estado === 'pendiente');
   // Lo que habría que pagar ese día: el capital vencido a esa fecha más el interés y la mora acumulados hasta entonces.
   const ese = proxima && correr(c, abonos, proxima.fecha);
-  const montoProxima = ese ? Math.min(Math.max(ese.vencidoAl(proxima.fecha) - ese.capitalDelPlan, 0), ese.saldo) + ese.interes + ese.mora : 0;
+  const montoProxima = ese ? Math.min(ese.vencidoAl(proxima.fecha), ese.saldo) + ese.interes + ese.mora : 0;
   return {
     saldo: r.saldo, interes: r.interes, mora: r.mora, total: r.saldo + r.interes + r.mora, abonado: abonos.reduce((t, a) => t + a.monto, 0),
     vencido, cuotas_vencidas: atrasadas.length, atrasado_desde: atrasadas[0]?.fecha ?? '', dias_atraso: atrasadas[0] ? diasEntre(atrasadas[0].fecha, al) : 0,
     al_dia: vencido ? vencido + r.interes + r.mora : r.mora,
-    proxima: proxima ? { fecha: proxima.fecha, monto: montoProxima } : null, termina: cuotas.at(-1)?.fecha ?? '',
+    proxima: proxima ? { fecha: proxima.fecha, monto: montoProxima } : null, termina: (cuotas.findLast((x) => x.estado !== 'pagada') ?? cuotas.at(-1))?.fecha ?? '',
     interes_previsto: cuotas.reduce((t, x) => t + x.interes, 0), cuotas, reparto: r.reparto, sobra: r.sobra,
   };
+}
+
+/** Lo que hay que pagar hoy para completar una cuota: lo que le falta de capital más los intereses corridos. */
+export function paraCubrir(c: Condiciones, e: EstadoPrestamo, numero: number): number {
+  const x = e.cuotas[numero - 1];
+  if (!x || x.estado === 'pagada') return 0;
+  if (!c.tasa) return x.falta;
+  const capital = Math.min(x.falta, x.capital);
+  return e.cuotas.find((y) => y.estado !== 'pagada') === x ? capital + e.interes + e.mora : x.falta;
+}
+/** A qué corresponde un abono, en palabras: "Cuota 3 de 8", "Abono aparte". */
+export function describirAbono(e: EstadoPrestamo, id: number): string {
+  const r = e.reparto[id];
+  if (!r || r.destino === 'libre') return 'Abono';
+  if (r.destino === 'aparte') return 'Abono aparte';
+  if (r.destino === 'antes' || !r.cuotas.length) return 'Abono anterior al plan';
+  const n = r.cuotas.map((x) => x.numero).sort((a, b) => a - b);
+  const seguidas = n.length > 2 && n.at(-1)! - n[0]! === n.length - 1;
+  return `${n.length > 1 ? 'Cuotas' : 'Cuota'} ${seguidas ? `${n[0]} a ${n.at(-1)}` : n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n.at(-1)}` : n[0]} de ${e.cuotas.length}`;
 }
 
 /** Revisa que las condiciones tengan sentido junto con los abonos ya registrados. Devuelve el problema o null. */

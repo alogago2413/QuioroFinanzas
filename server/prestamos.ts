@@ -14,7 +14,7 @@ export interface PrestamoConEstado extends Prestamo { abonos: Abono[]; estado: E
 export async function prestamosDe(uid: number, al = hoy()): Promise<PrestamoConEstado[]> {
   const [prestamos, abonos] = await Promise.all([
     db.todos<Prestamo>('SELECT * FROM prestamos WHERE user_id = ? ORDER BY activo DESC, inicio DESC, id DESC', [uid]),
-    db.todos<Abono>('SELECT id, prestamo_id, fecha, monto, medio, nota FROM prestamo_abonos WHERE user_id = ? ORDER BY fecha DESC, id DESC', [uid]),
+    db.todos<Abono>('SELECT id, prestamo_id, fecha, monto, cuota, medio, nota FROM prestamo_abonos WHERE user_id = ? ORDER BY fecha DESC, id DESC', [uid]),
   ]);
   return prestamos.map((p) => { const suyos = abonos.filter((a) => a.prestamo_id === p.id); return { ...p, abonos: suyos, estado: estadoPrestamo(p, suyos, al) }; });
 }

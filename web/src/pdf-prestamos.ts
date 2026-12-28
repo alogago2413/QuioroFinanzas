@@ -2,7 +2,7 @@ import type { Content, TableCell } from 'pdfmake/interfaces';
 import { MONEDAS, formatoDinero } from '../../shared/dinero.ts';
 import { fechaLarga, hoy } from '../../shared/fechas.ts';
 import { montoEnLetras, numeroEnLetras } from '../../shared/letras.ts';
-import { TOPE_LEGAL, avisoTope, describirForma } from '../../shared/prestamos.ts';
+import { TOPE_LEGAL, avisoTope, describirAbono, describirForma } from '../../shared/prestamos.ts';
 import type { Abono, Deudor, Prestamista, Prestamo } from './pages/prestado/datos.tsx';
 import { CUADRO, FONDO, LINEAS, PRIMARIO, ROJO, SUAVE, cabecera, crear, encabezados, subtitulo } from './pdf.ts';
 
@@ -43,10 +43,10 @@ export function pdfEstadoCuenta(ps: Prestamo[], d: Deudor, yo: string): Promise<
     })]),
     subtitulo('Historial de abonos'),
     abonos.length ? cuadro([54, '*', 70, 28, ...(conInteres ? [78] : []), 82, 82], [cabecera(['Fecha', 'Referencia', 'Método', 'N.º'], [...(conInteres ? ['A intereses'] : []), 'Monto', 'Quedó en']),
-      ...abonos.map(({ a, p }): TableCell[] => { const r = p.estado.reparto[a.id]!; return [{ text: numerica(a.fecha) }, { text: p.concepto }, { text: a.medio || 'Sin indicar' }, { text: String(a.id) }, ...(conInteres ? [celda(r.interes + r.mora, p)] : []), celda(a.monto, p, { bold: true }), celda(r.saldo, p)]; })]) : { text: 'Sin abonos.', color: SUAVE, margin: [0, 0, 0, 14] },
-    ...ps.filter((p) => p.estado.cuotas.length > 1 && p.estado.total).flatMap((p): Content[] => [subtitulo(ps.length > 1 ? `Pagos previstos: ${p.concepto}` : 'Pagos previstos'),
-      cuadro(['*', ...(p.tasa ? [90] : []), 90, 74], [cabecera(['Fecha'], [...(p.tasa ? ['Interés'] : []), 'Pago', 'Estado']),
-        ...p.estado.cuotas.map((x): TableCell[] => [{ text: numerica(x.fecha) }, ...(p.tasa ? [celda(x.interes, p)] : []), celda(x.pago, p), { text: ESTADO[x.estado], alignment: 'right', color: x.estado === 'atrasada' ? ROJO : SUAVE }])])]),
+      ...abonos.map(({ a, p }): TableCell[] => { const r = p.estado.reparto[a.id]!; return [{ text: numerica(a.fecha) }, { stack: [{ text: p.concepto }, ...(r.destino === 'libre' ? [] : [{ text: describirAbono(p.estado, a.id), color: SUAVE, fontSize: 8 }])] }, { text: a.medio || 'Sin indicar' }, { text: String(a.id) }, ...(conInteres ? [celda(r.interes + r.mora, p)] : []), celda(a.monto, p, { bold: true }), celda(r.saldo, p)]; })]) : { text: 'Sin abonos.', color: SUAVE, margin: [0, 0, 0, 14] },
+    ...ps.filter((p) => p.estado.cuotas.length > 1 && p.estado.total).flatMap((p): Content[] => [subtitulo(ps.length > 1 ? `Plan de pagos: ${p.concepto}` : 'Plan de pagos'),
+      cuadro([40, '*', ...(p.tasa ? [84] : []), 88, 88, 88, 62], [cabecera(['Cuota', 'Fecha'], [...(p.tasa ? ['Interés'] : []), 'Monto', 'Pagado', 'Falta', 'Estado']),
+        ...p.estado.cuotas.map((x): TableCell[] => [{ text: String(x.numero) }, { text: numerica(x.fecha) }, ...(p.tasa ? [celda(x.interes, p)] : []), celda(x.pago, p), celda(x.pagado, p), celda(x.falta, p), { text: ESTADO[x.estado], alignment: 'right', color: x.estado === 'atrasada' ? ROJO : SUAVE }])])]),
   ]);
 }
 
@@ -55,7 +55,7 @@ export function pdfComprobante(p: Prestamo, a: Abono, d: Deudor, yo: string): Pr
   const r = p.estado.reparto[a.id]!;
   const filas = (pares: [string, string][]): Content => ({ table: { widths: [74, '*'], body: pares.map(([k, v]): TableCell[] => [{ text: k, color: SUAVE, fontSize: 8 }, { text: v, bold: true }]) }, layout: { ...CUADRO, vLineWidth: (i: number) => (i === 1 ? 0 : 0.5), fillColor: () => null, paddingTop: () => 3.2, paddingBottom: () => 3.2 } });
   return crear('Caudal', 'Comprobante de abono recibido', [
-    filas([['Comprobante', `N.º ${a.id}`], ['Fecha', numerica(a.fecha)], ['Método', a.medio || 'Sin indicar'], ['Persona', d.nombre], ...(d.cedula ? [['Cédula', d.cedula]] as [string, string][] : []), ['Recibido por', yo], ['Referencia', p.concepto]]),
+    filas([['Comprobante', `N.º ${a.id}`], ['Fecha', numerica(a.fecha)], ['Método', a.medio || 'Sin indicar'], ['Persona', d.nombre], ...(d.cedula ? [['Cédula', d.cedula]] as [string, string][] : []), ['Recibido por', yo], ['Referencia', p.concepto], ...(r.destino === 'libre' ? [] : [['Corresponde a', describirAbono(p.estado, a.id)]] as [string, string][])]),
     { table: { widths: ['*'], body: [[{ stack: [{ text: 'Monto recibido', color: SUAVE, fontSize: 8 }, { text: plata(a.monto, p), bold: true, fontSize: 16, color: PRIMARIO, alignment: 'right' }, { text: montoEnLetras(a.monto, p.moneda), color: SUAVE, fontSize: 7.5, alignment: 'right' }], fillColor: '#e6f4f1' }]] }, layout: { ...CUADRO, fillColor: () => null }, margin: [0, 6, 0, 6] },
     filas([...(p.tasa ? [['A intereses', plata(r.interes + r.mora, p)], ['A la deuda', plata(r.capital, p)]] as [string, string][] : []), ['Saldo pendiente', plata(r.saldo, p)], ...(a.nota ? [['Nota', a.nota]] as [string, string][] : [])]),
     { text: 'Documento generado desde Caudal', color: SUAVE, fontSize: 7, alignment: 'center', margin: [0, 7, 0, 0] },

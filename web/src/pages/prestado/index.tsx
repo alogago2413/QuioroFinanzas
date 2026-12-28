@@ -1,16 +1,21 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Bell, BellOff, ChevronLeft, FileText, IdCard, Mail, Pencil, Plus, Send, Trash2, UserPlus } from 'lucide-react';
-import { fechaLarga, hoy, sumarDias } from '../../../../shared/fechas.ts';
-import { describirForma } from '../../../../shared/prestamos.ts';
+import { Bell, BellOff, ChevronLeft, FileText, IdCard, Mail, Pencil, Plus, Send, Trash2, UserPlus, UserRound } from 'lucide-react';
+import { fechaCorta, fechaLarga, hoy, sumarDias } from '../../../../shared/fechas.ts';
+import { describirAbono, describirForma } from '../../../../shared/prestamos.ts';
 import { usar, usarAccion } from '../../api.ts';
 import type { Estado, Tasa } from '../../tipos.ts';
 import { Barra, Carga, Confirmar, Dinero, Encabezado, Vacio, Ventana } from '../../ui/base.tsx';
 import { CompartirPdf } from '../../ui/compartir-pdf.tsx';
-import { AVISOS, EstadoChip, INSISTIR, cuandoLargo, enColones, pendiente, type Abono, type DatosPrestado, type Deudor, type Prestamo } from './datos.tsx';
+import { AVISOS, EstadoChip, INSISTIR, enColones, pendiente, type Abono, type DatosPrestado, type Deudor, type Prestamo } from './datos.tsx';
+import { PlanDePagos } from './plan.tsx';
 import { Comprobante, EnviarCorreo, FormaAbono, FormaDeudor, FormaPrestamo, MisDatos } from './formas.tsx';
 
 const porcentaje = (p: Prestamo) => Math.round((1 - p.estado.saldo / p.monto) * 100);
+const pagadasDe = (p: Prestamo) => p.estado.cuotas.filter((x) => x.estado === 'pagada').length;
+function Avance({ p }: { p: Prestamo }) {
+  return <div className="deuda-avance"><div><span><b>{porcentaje(p)} %</b> pagado{p.estado.cuotas.length > 1 && <>, {pagadasDe(p)} de {p.estado.cuotas.length} cuotas</>}</span><span><Dinero v={p.monto - p.estado.saldo} m={p.moneda} /> de <Dinero v={p.monto} m={p.moneda} /></span></div><Barra valor={p.monto - p.estado.saldo} total={p.monto} tono="positivo" /></div>;
+}
 
 export default function Prestado() {
   const { data, error } = usar<DatosPrestado>('/prestamos');
@@ -44,17 +49,19 @@ function General({ datos }: { datos: DatosPrestado }) {
         <button type="button" className="boton primario" onClick={() => setVentana('prestamo')}><Plus size={17} aria-hidden />Nuevo préstamo</button>
       </Encabezado>
       {deudores.length === 0 ? <section className="panel"><Vacio titulo="No ha prestado dinero" accion={<button type="button" className="boton primario" onClick={() => setVentana('prestamo')}>Anotar un préstamo</button>}>Anote a quién le prestó, cuánto y cómo le va a pagar.</Vacio></section> : <>
-        <div className="kpis">
-          <div data-tono="heroe"><span className="rot">Le deben</span><span className="valor"><Dinero v={suma((p) => p.estado.total)} /></span><small>{conSaldo.length} {conSaldo.length === 1 ? 'persona' : 'personas'}, {vivos.length} {vivos.length === 1 ? 'préstamo' : 'préstamos'}</small></div>
-          <div data-tono="entra"><span className="rot">Ya le pagaron</span><span className="valor"><Dinero v={suma((p) => p.estado.abonado)} /></span><small>De los préstamos pendientes</small></div>
-          <div data-tono="sale"><span className="rot">Atrasado</span><span className="valor"><Dinero v={atrasado} /></span><small>{atrasado ? 'Para ponerse al día' : 'Nadie tiene atrasos'}</small></div>
-          <div data-tono="info"><span className="rot">Próximo pago</span><span className="valor">{siguiente ? <Dinero v={siguiente.estado.proxima!.monto} m={siguiente.moneda} /> : 'Sin fecha'}</span><small>{siguiente ? `${deudores.find((d) => d.id === siguiente.deudor_id)?.nombre.split(' ')[0]}, ${cuandoLargo(siguiente.estado.proxima!.fecha).toLowerCase()}` : 'Defina la forma de pago de cada préstamo'}</small></div>
-        </div>
-        <div className="rejilla">{conSaldo.map((d) => (
-          <section key={d.id} className="panel"><div className="panel-alto"><h2><Link to={`/prestado/persona/${d.id}`}>{d.nombre}</Link></h2></div>
-            <p className="cifra media"><Dinero v={saldo(d)} /></p>
-            <ul className="lista">{vivos.filter((p) => p.deudor_id === d.id).map((p) => <li key={p.id}><Link className="crece sin-estilo" to={`/prestado/prestamo/${p.id}`}><b>{p.concepto}</b><EstadoChip p={p} /></Link><Dinero v={p.estado.total} m={p.moneda} /></li>)}</ul>
-          </section>))}</div>
+        {vivos.length > 0 && <section className="deuda-alto">
+          <div><small>Le deben en total</small><b className="cifra"><Dinero v={suma((p) => p.estado.total)} /></b></div>
+          <dl className="deuda-datos">
+            <div><dt>Quiénes</dt><dd>{conSaldo.length} {conSaldo.length === 1 ? 'persona' : 'personas'}, {vivos.length} {vivos.length === 1 ? 'préstamo' : 'préstamos'}</dd></div>
+            <div><dt>Ya le pagaron</dt><dd><Dinero v={suma((p) => p.estado.abonado)} /></dd></div>
+            <div><dt>Atrasado</dt><dd>{atrasado ? <Dinero v={atrasado} /> : 'Nadie'}</dd></div>
+            <div><dt>Próximo pago</dt><dd>{siguiente ? <><Dinero v={siguiente.estado.proxima!.monto} m={siguiente.moneda} />, {deudores.find((d) => d.id === siguiente.deudor_id)?.nombre.split(' ')[0]}, {fechaCorta(siguiente.estado.proxima!.fecha)}</> : 'Sin fecha'}</dd></div>
+          </dl>
+        </section>}
+        {conSaldo.map((d) => (
+          <section key={d.id} className="panel deuda"><div className="deuda-que"><span className="ficha" data-color={3} aria-hidden><UserRound size={17} /></span><Link className="crece sin-estilo" to={`/prestado/persona/${d.id}`}><b>{d.nombre}</b><small>{vivos.filter((p) => p.deudor_id === d.id).length === 1 ? '1 préstamo' : `${vivos.filter((p) => p.deudor_id === d.id).length} préstamos`}</small></Link><span className="derecha"><small>Le debe</small><b className="cifra media"><Dinero v={saldo(d)} /></b></span></div>
+            <ul className="prestamos-de">{vivos.filter((p) => p.deudor_id === d.id).map((p) => <li key={p.id}><Link className="sin-estilo" to={`/prestado/prestamo/${p.id}`}><span className="prestamo-que"><b>{p.concepto}</b><Dinero v={p.estado.total} m={p.moneda} /></span><EstadoChip p={p} /><Avance p={p} /></Link></li>)}</ul>
+          </section>))}
         {alDia.length > 0 && <section className="panel"><h2>Sin deudas pendientes</h2><ul className="lista">{alDia.map((d) => <li key={d.id}><Link className="crece sin-estilo" to={`/prestado/persona/${d.id}`}><b>{d.nombre}</b><small>{prestamos.some((p) => p.deudor_id === d.id) ? 'Ya terminó de pagar' : 'Sin préstamos'}</small></Link></li>)}</ul></section>}
       </>}
       {ventana === 'prestamo' && <FormaPrestamo parte="todo" datos={datos} cerrar={cerrar} listo={(n) => navegar(`/prestado/prestamo/${n}`)} />}
@@ -115,11 +122,13 @@ function DetallePrestamo({ p, datos }: { p: Prestamo; datos: DatosPrestado }) {
   const { estado: e, moneda: m } = p;
   const [ventana, setVentana] = useState<'abono' | 'datos' | 'pago' | 'correo' | 'documentos' | 'borrar' | 'persona' | 'mios' | null>(null);
   const [abono, setAbono] = useState<Abono | null>(null);
+  const [cuota, setCuota] = useState(0);
   const [quitar, setQuitar] = useState<Abono | null>(null);
   const [comprobante, setComprobante] = useState(0);
   const recibo = p.abonos.find((a) => a.id === comprobante);
   const [pdf, setPdf] = useState<{ titulo: string; preparar: () => Promise<Blob> } | null>(null);
-  const cerrar = () => { setVentana(null); setAbono(null); };
+  const cerrar = () => { setVentana(null); setAbono(null); setCuota(0); };
+  const siguiente = e.cuotas.find((x) => x.estado !== 'pagada');
   const falta = [...(datos.prestamista.cedula ? [] : ['su cédula']), ...(d.cedula ? [] : [`la cédula de ${d.nombre.split(' ')[0]}`])];
   const documento = (cual: Documento, titulo: string) => { cerrar(); setPdf({ titulo: `${titulo} ${p.concepto}`, preparar: async () => {
     const x = await import('../../pdf-prestamos.ts');
@@ -133,23 +142,32 @@ function DetallePrestamo({ p, datos }: { p: Prestamo; datos: DatosPrestado }) {
         <button type="button" className="boton" onClick={() => setVentana('datos')}><Pencil size={15} aria-hidden />Editar</button>
         <button type="button" className="boton" onClick={() => setVentana('documentos')}><FileText size={16} aria-hidden />Documentos</button>
         {e.total > 0 && <button type="button" className="boton" onClick={() => setVentana('correo')}><Mail size={16} aria-hidden />Enviar recordatorio</button>}
-        {e.total > 0 && <button type="button" className="boton primario" onClick={() => setVentana('abono')}>Registrar abono</button>}
+        {e.total > 0 && <button type="button" className="boton primario" onClick={() => setVentana('abono')}>Registrar pago</button>}
       </Encabezado>
-      <div className="kpis">
-        <div data-tono="heroe"><span className="rot">Le debe</span><span className="valor"><Dinero v={e.total} m={m} /></span><small>de <Dinero v={p.monto} m={m} /> prestados</small></div>
-        <div data-tono="entra"><span className="rot">Le ha pagado</span><span className="valor"><Dinero v={e.abonado} m={m} /></span><Barra valor={p.monto - e.saldo} total={p.monto} tono="positivo" /><small>{porcentaje(p)} % de la deuda</small></div>
-        {e.vencido > 0 && <div data-tono="sale"><span className="rot">Atrasado</span><span className="valor"><Dinero v={e.al_dia} m={m} /></span><small>Desde el {fechaLarga(e.atrasado_desde)}</small></div>}
-        {e.total > 0 && <div data-tono="info"><span className="rot">Próximo pago</span><span className="valor">{e.proxima ? <Dinero v={e.proxima.monto} m={m} /> : 'Sin fecha'}</span><small>{e.proxima ? `${cuandoLargo(e.proxima.fecha)}${e.vencido ? ', con lo atrasado' : ''}` : e.vencido ? 'Ya pasaron todas las fechas' : 'Paga cuando pueda'}</small></div>}
-        {p.tasa > 0 && e.total > 0 && <div data-tono="ahorro"><span className="rot">Intereses a hoy</span><span className="valor"><Dinero v={e.interes + e.mora} m={m} /></span><small>{e.mora > 0 ? <>De eso <Dinero v={e.mora} m={m} /> por atraso</> : `Al ${p.tasa.toLocaleString('es-CR')} % anual`}</small></div>}
-      </div>
+      <section className="deuda-alto">
+        <div><small>Le debe</small><b className="cifra"><Dinero v={e.total} m={m} /></b></div>
+        <Avance p={p} />
+        <dl className="deuda-datos">
+          {siguiente && e.cuotas.length > 1 && <div><dt>{siguiente.estado === 'atrasada' ? 'Cuota atrasada' : 'Próxima cuota'}</dt><dd>N.º {siguiente.numero}, {fechaCorta(siguiente.fecha)}: <Dinero v={siguiente.falta} m={m} /></dd></div>}
+          {siguiente && e.cuotas.length === 1 && <div><dt>Fecha de pago</dt><dd>{fechaLarga(siguiente.fecha)}</dd></div>}
+          {!e.cuotas.length && e.total > 0 && <div><dt>Plan de pagos</dt><dd>Sin cuotas</dd></div>}
+          {e.vencido > 0 && <div><dt>Para ponerse al día</dt><dd><Dinero v={e.al_dia} m={m} /></dd></div>}
+          <div><dt>Le ha pagado</dt><dd><Dinero v={e.abonado} m={m} /></dd></div>
+          {p.tasa > 0 && e.total > 0 && <div><dt>Intereses a hoy</dt><dd><Dinero v={e.interes + e.mora} m={m} /></dd></div>}
+          {e.cuotas.length > 1 && e.total > 0 && <div><dt>Termina</dt><dd>{fechaLarga(e.termina)}</dd></div>}
+        </dl>
+      </section>
       <div className="dos">
-        <section className="panel"><div className="panel-alto"><h2>Abonos</h2>{p.abonos.length > 0 && <span className="suave">{p.abonos.length} en total</span>}</div>
+        <div className="pila">
+        <PlanDePagos p={p} pagar={(n) => { setCuota(n); setVentana('abono'); }} definir={() => setVentana('pago')} />
+        <section className="panel"><div className="panel-alto"><h2>Pagos recibidos</h2>{p.abonos.length > 0 && <span className="suave">{p.abonos.length} en total</span>}</div>
           {p.abonos.length === 0 ? <p className="suave">Todavía no ha pagado nada.</p> : <ul className="lista abonos">{p.abonos.map((a) => { const r = e.reparto[a.id]!; return (
-            <li key={a.id}><span className="crece"><b>{fechaLarga(a.fecha)}</b><small>{p.tasa > 0 ? <>A intereses <Dinero v={r.interes + r.mora} m={m} />, a la deuda <Dinero v={r.capital} m={m} /></> : <>Quedó debiendo <Dinero v={r.saldo} m={m} /></>}{a.medio && `. ${a.medio}`}{a.nota && `. ${a.nota}`}</small></span><Dinero v={a.monto} m={m} />
+            <li key={a.id}><span className="crece"><b>{fechaLarga(a.fecha)}</b>{r.destino !== 'libre' && <span className="estado" data-estado={r.destino === 'plan' ? 'hecho' : undefined}>{describirAbono(e, a.id)}</span>}<small>{p.tasa > 0 ? <>A intereses <Dinero v={r.interes + r.mora} m={m} />, a la deuda <Dinero v={r.capital} m={m} /></> : <>Quedó debiendo <Dinero v={r.saldo} m={m} /></>}{a.medio && `. ${a.medio}`}{a.nota && `. ${a.nota}`}</small></span><Dinero v={a.monto} m={m} />
               <span className="iconos"><button type="button" className="icono" aria-label={`Comprobante del ${fechaLarga(a.fecha)}`} title="Comprobante: correo, WhatsApp o PDF" onClick={() => setComprobante(a.id)}><Send size={16} /></button>
                 <button type="button" className="icono" aria-label={`Corregir abono del ${fechaLarga(a.fecha)}`} title="Corregir" onClick={() => setAbono(a)}><Pencil size={15} /></button>
                 <button type="button" className="icono" aria-label={`Borrar abono del ${fechaLarga(a.fecha)}`} title="Borrar" onClick={() => setQuitar(a)}><Trash2 size={16} /></button></span></li>); })}</ul>}
         </section>
+        </div>
         <div className="pila">
           <section className="panel"><div className="panel-alto"><h2>Forma de pago</h2>{e.total > 0 && <button type="button" className="boton chico" onClick={() => setVentana('pago')}>Cambiar</button>}</div>
             <dl className="datos"><div><dt>Cuándo paga</dt><dd>{describirForma(p)}</dd></div>
@@ -159,13 +177,11 @@ function DetallePrestamo({ p, datos }: { p: Prestamo; datos: DatosPrestado }) {
             {e.total > 0 && (p.recordar && d.correo ? <p className="con-icono"><Bell size={17} aria-hidden /><span>Se le recuerda por correo {AVISOS.find(([n]) => n === p.dias_aviso)?.[1].toLowerCase() ?? `${p.dias_aviso} días antes`}.{p.insistir > 0 && ` Si se atrasa, ${(INSISTIR.find(([n]) => n === p.insistir)?.[1] ?? `cada ${p.insistir} días`).toLowerCase()}.`}{aviso && !e.vencido && ` El próximo sale el ${fechaLarga(aviso)}.`}</span></p>
               : <p className="con-icono suave"><BellOff size={17} aria-hidden /><span>Sin recordatorios. {p.forma === 'libre' ? 'Defina la forma de pago para enviarlos.' : d.correo ? 'Actívelos en Cambiar.' : <>Falta el correo de la persona. <button type="button" className="enlace" onClick={() => setVentana('persona')}>Agregarlo</button></>}</span></p>)}
           </section>
-          {e.cuotas.length > 0 && <section className="panel"><div className="panel-alto"><h2>Pagos previstos</h2>{e.cuotas.length > 12 && <span className="suave">{e.cuotas.length} pagos</span>}</div><div className="tabla-caja tabla-alta"><table><thead><tr><th>Fecha</th><th className="num">Pago</th>{p.tasa > 0 && <th className="num">Interés</th>}<th /></tr></thead>
-            <tbody>{e.cuotas.map((x) => <tr key={x.numero}><td>{fechaLarga(x.fecha)}</td><td className="num"><Dinero v={x.pago} m={m} /></td>{p.tasa > 0 && <td className="num"><Dinero v={x.interes} m={m} /></td>}<td className="num"><span className="estado" data-estado={{ pagada: 'hecho', atrasada: 'atrasado', parcial: 'parcial', pendiente: undefined }[x.estado]}>{{ pagada: 'Pagado', atrasada: 'Atrasado', parcial: 'Una parte', pendiente: 'Pendiente' }[x.estado]}</span></td></tr>)}</tbody></table></div></section>}
           {p.nota && <section className="panel"><h2>Nota</h2><p>{p.nota}</p></section>}
           <button type="button" className="boton texto-peligro" onClick={() => setVentana('borrar')}><Trash2 size={15} aria-hidden />Borrar préstamo</button>
         </div>
       </div>
-      {ventana === 'abono' && <FormaAbono p={p} deudor={d} cerrar={cerrar} listo={setComprobante} />}
+      {ventana === 'abono' && <FormaAbono p={p} cuota={cuota} deudor={d} cerrar={cerrar} listo={setComprobante} />}
       {abono && <FormaAbono p={p} a={abono} deudor={d} cerrar={cerrar} />}
       {(ventana === 'datos' || ventana === 'pago') && <FormaPrestamo parte={ventana} p={p} datos={datos} cerrar={cerrar} />}
       {ventana === 'correo' && <EnviarCorreo d={d} prestamos={[p]} elegido={p.id} correoListo={datos.correo_listo} cerrar={cerrar} />}

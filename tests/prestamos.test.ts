@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { armarCuotas, avisoTope, describirForma, dias360, estadoPrestamo, primeraSugerida, revisarCondiciones, type AbonoBase, type Condiciones, type EstadoCuota, type Forma } from '../shared/prestamos.ts';
+import { armarCuotas, avisoTope, describirAbono, describirForma, paraCubrir, dias360, estadoPrestamo, primeraSugerida, revisarCondiciones, type AbonoBase, type Condiciones, type EstadoCuota, type Forma } from '../shared/prestamos.ts';
 
 const base: Condiciones = { monto: 100_000_00, tasa: 0, tasa_mora: 0, inicio: '2026-01-10', forma: 'libre', plan_desde: '2026-01-10', primera: '', cuotas: 0, cuota: 0, dia1: 15, dia2: 30, cada: 0 };
 const con = (x: Partial<Condiciones>): Condiciones => {
@@ -21,6 +21,42 @@ describe('préstamos: igual que el Control Mensual original', () => {
     for (const [k, v] of Object.entries(c.esperado)) expect(Math.abs((e as unknown as Record<string, number>)[k]! - v), k).toBeLessThanOrEqual(k.startsWith('cuotas') || k.startsWith('dias') ? 0 : 4);
     expect(e.cuotas.map((x) => [x.fecha, x.estado])).toEqual(c.cuotas.map((x) => [x[0], ESTADOS[x[4]]]));
     e.cuotas.forEach((x, i) => { expect(Math.abs(x.pago - c.cuotas[i]![1])).toBeLessThanOrEqual(4); expect(Math.abs(x.interes - c.cuotas[i]![2])).toBeLessThanOrEqual(2); });
+  });
+});
+
+describe('préstamos: a qué corresponde cada abono', () => {
+  const plan = con({ forma: 'mensual', cuotas: 4, dia1: 10, primera: '2026-02-10' }); // cuatro cuotas de 25 000
+  const ver = (lista: AbonoBase[], al = '2026-03-15') => { const e = estadoPrestamo(plan, lista, al); return { e, cuotas: e.cuotas.map((x) => [x.estado, x.pagado, x.falta]) }; };
+  it('sin indicar, va a la cuota más vieja', () => {
+    const { e, cuotas } = ver(abonos(['2026-02-10', 25_000_00], ['2026-03-10', 10_000_00]));
+    expect(cuotas).toEqual([['pagada', 25_000_00, 0], ['atrasada', 10_000_00, 15_000_00], ['pendiente', 0, 25_000_00], ['pendiente', 0, 25_000_00]]);
+    expect([describirAbono(e, 1), describirAbono(e, 2)]).toEqual(['Cuota 1 de 4', 'Cuota 2 de 4']);
+    expect([e.vencido, paraCubrir(plan, e, 2), paraCubrir(plan, e, 1)]).toEqual([15_000_00, 15_000_00, 0]);
+  });
+  it('a la cuota indicada, y lo que sobra a la más vieja', () => {
+    const { e, cuotas } = ver([{ id: 1, fecha: '2026-03-10', monto: 30_000_00, cuota: 2 }]);
+    expect(cuotas.map((x) => x[1])).toEqual([5_000_00, 25_000_00, 0, 0]);
+    expect([e.vencido, e.cuotas_vencidas, e.atrasado_desde, describirAbono(e, 1)]).toEqual([20_000_00, 1, '2026-02-10', 'Cuotas 1 y 2 de 4']);
+  });
+  it('el abono aparte baja la deuda sin pagar la cuota que toca', () => {
+    const { e, cuotas } = ver([{ id: 1, fecha: '2026-02-05', monto: 30_000_00, cuota: 0 }], '2026-02-12');
+    expect(cuotas.map((x) => x[0])).toEqual(['atrasada', 'pendiente', 'parcial', 'pagada']);
+    expect([e.saldo, e.vencido, e.termina, describirAbono(e, 1)]).toEqual([70_000_00, 25_000_00, '2026-04-10', 'Abono aparte']);
+  });
+  it('lo pagado antes del plan no cuenta como cuota, y una cuota inexistente se reparte sola', () => {
+    const p = { ...plan, plan_desde: '2026-01-20' };
+    const e = estadoPrestamo(p, [{ id: 1, fecha: '2026-01-15', monto: 20_000_00, cuota: 1 }, { id: 2, fecha: '2026-02-10', monto: 20_000_00, cuota: 99 }], '2026-02-12');
+    expect(e.reparto[1]!.destino).toBe('antes');
+    expect(e.cuotas.map((x) => x.estado)).toEqual(['pagada', 'pendiente', 'pendiente', 'pendiente']);
+  });
+  it('con interés, pagar lo sugerido deja la cuota completa', () => {
+    const p = con({ forma: 'mensual', cuotas: 4, tasa: 24, tasa_mora: 30, dia1: 10, primera: '2026-02-10' });
+    for (const al of ['2026-02-10', '2026-02-25']) {
+      const monto = paraCubrir(p, estadoPrestamo(p, [], al), 1);
+      const e = estadoPrestamo(p, [{ id: 1, fecha: al, monto, cuota: 1 }], al);
+      expect(e.cuotas.map((x) => x.estado)).toEqual(['pagada', 'pendiente', 'pendiente', 'pendiente']);
+      expect(e.cuotas[0]!.pagado).toBe(monto);
+    }
   });
 });
 

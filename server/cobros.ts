@@ -1,7 +1,7 @@
 // Correos a quien debe: recordatorios según la forma de pago de cada préstamo, comprobantes y estados de cuenta.
 import { formatoDinero } from '../shared/dinero.ts';
 import { fechaLarga, horaLocal, hoy, sumarDias } from '../shared/fechas.ts';
-import { describirForma, diasEntre } from '../shared/prestamos.ts';
+import { describirAbono, describirForma, diasEntre } from '../shared/prestamos.ts';
 import { enviarCorreo, escapar, plantilla, type Correo, type Enviar } from './correo.ts';
 import { insertar } from './crud.ts';
 import { db } from './db.ts';
@@ -58,7 +58,7 @@ export function correoComprobante(u: Quien, d: Deudor, p: PrestamoConEstado, a: 
   const r = p.estado.reparto[a.id]!;
   const intereses = r.interes + r.mora;
   return armar(u, d, `Recibimos su abono de ${m(a.monto)}`, 'Gracias. Este es el comprobante de su abono:', [{
-    titulo: p.concepto, monto: m(a.monto), detalle: [`Recibido el ${fechaLarga(a.fecha)}. Comprobante n.º ${a.id}.`, ...(a.medio ? [`Forma de pago: ${a.medio}.`] : []), ...(intereses ? [`A intereses: ${m(intereses)}. A la deuda: ${m(r.capital)}.`] : []), r.saldo ? `Le queda por pagar: ${m(r.saldo)}.` : 'Con este abono terminó de pagar.'],
+    titulo: p.concepto, monto: m(a.monto), detalle: [`Recibido el ${fechaLarga(a.fecha)}. Comprobante n.º ${a.id}.`, ...(r.destino === 'libre' ? [] : [`Corresponde a: ${describirAbono(p.estado, a.id)}.`]), ...(a.medio ? [`Forma de pago: ${a.medio}.`] : []), ...(intereses ? [`A intereses: ${m(intereses)}. A la deuda: ${m(r.capital)}.`] : []), r.saldo ? `Le queda por pagar: ${m(r.saldo)}.` : 'Con este abono terminó de pagar.'],
   }]);
 }
 

@@ -3,7 +3,7 @@ import { Mail, MessageCircle } from 'lucide-react';
 import { diaDe, fechaLarga, diasDelMes, hoy, mesDe } from '../../../../shared/fechas.ts';
 import { formatoDinero, type Moneda } from '../../../../shared/dinero.ts';
 import { CompartirPdf } from '../../ui/compartir-pdf.tsx';
-import { FORMAS, armarCuotas, avisoTope, describirForma, estadoPrestamo, primeraSugerida, revisarCondiciones, type Condiciones, type Forma } from '../../../../shared/prestamos.ts';
+import { FORMAS, armarCuotas, avisoTope, describirAbono, describirForma, estadoPrestamo, paraCubrir, primeraSugerida, revisarCondiciones, type Condiciones, type Forma } from '../../../../shared/prestamos.ts';
 import { pedir, usar, usarAccion } from '../../api.ts';
 import type { Tasa } from '../../tipos.ts';
 import { Confirmar, Dinero, Formulario, Pestanas, Ventana, opcionesMoneda, type Campo, type Valores } from '../../ui/base.tsx';
@@ -63,7 +63,7 @@ export function FormaPrestamo({ parte, p, deudor, datos, cerrar, listo }: { part
   const nueva = (v: Valores) => v.deudor_id === 'nueva';
   const conCorreo = (v: Valores) => (nueva(v) ? Boolean(v.correo_nuevo) : Boolean(datos.deudores.find((d) => d.id === v.deudor_id)?.correo));
   const inicial: Valores = p
-    ? { ...p, con_interes: p.tasa > 0, tasa: p.tasa || '', tasa_mora: p.tasa_mora || '', por: p.cuotas ? 'cuotas' : 'cuota', cuotas: p.cuotas || '', cada: p.cada || '', recordar: Boolean(p.recordar), activo: Boolean(p.activo) }
+    ? { ...p, sobre: p.plan_desde > p.inicio ? 'resto' : 'todo', con_interes: p.tasa > 0, tasa: p.tasa || '', tasa_mora: p.tasa_mora || '', por: p.cuotas ? 'cuotas' : 'cuota', cuotas: p.cuotas || '', cada: p.cada || '', recordar: Boolean(p.recordar), activo: Boolean(p.activo) }
     : { deudor_id: deudor ?? datos.deudores.find((d) => d.activo)?.id ?? 'nueva', nombre_nuevo: '', correo_nuevo: '', concepto: '', moneda: 'CRC', monto: 0, inicio: hoy(), con_interes: false, tasa: '', tasa_mora: '', forma: 'libre', por: 'cuota', plan_desde: '', primera: '', cuotas: '', cuota: 0, dia1: 15, dia2: 30, cada: '', recordar: false, dias_aviso: 2, insistir: 7, nota: '', activo: true };
   const camposDatos: Campo[] = [
     { n: 'deudor_id', e: 'A quién le prestó', t: 'lista', op: [...datos.deudores.filter((d) => d.activo || d.id === p?.deudor_id).map((d): [number, string] => [d.id, d.nombre]), ...(p ? [] : [['nueva', 'Una persona nueva…'] as [string, string]])] },
@@ -79,7 +79,8 @@ export function FormaPrestamo({ parte, p, deudor, datos, cerrar, listo }: { part
     { n: 'por', e: 'Definir por', t: 'segmento', op: [['cuota', 'Monto de cada pago'], ['cuotas', 'Cantidad de pagos']], si: periodica },
     { n: 'cuota', e: 'De cuánto es cada pago', t: 'monto', media: true, si: (v) => periodica(v) && v.por === 'cuota' }, { n: 'cuotas', e: 'En cuántos pagos', t: 'numero', max: 600, paso: 1, media: true, si: (v) => periodica(v) && v.por === 'cuotas' },
     { n: 'primera', e: 'Primer pago', t: 'fecha', media: true, si: (v) => v.forma !== 'libre' },
-    { n: 'plan_desde', e: 'Esta forma de pago rige desde', t: 'fecha', si: (v) => parte === 'pago' && v.forma !== 'libre', ayuda: 'Los pagos se calculan sobre lo que debía ese día.' },
+    { n: 'sobre', e: 'Las cuotas reparten', t: 'segmento', op: [['todo', 'Todo lo prestado'], ['resto', 'Lo que falta hoy']], si: (v) => parte === 'pago' && v.forma !== 'libre' && abonos.length > 0 },
+    { n: 'plan_desde', e: 'Se calcula sobre lo que debía el', t: 'fecha', si: (v) => parte === 'pago' && v.forma !== 'libre' && v.sobre === 'resto' && abonos.length > 0, ayuda: 'Lo que pagó hasta ese día no cuenta como cuota.' },
     { n: 'recordar', e: 'Enviarle recordatorios por correo', t: 'si', si: (v) => v.forma !== 'libre' && conCorreo(v), ayuda: 'Le llegan solos, según las fechas de pago.' },
     { n: 'dias_aviso', e: 'Cuándo recordarle', t: 'lista', op: AVISOS, si: (v) => v.forma !== 'libre' && conCorreo(v) && Boolean(v.recordar) }, { n: 'insistir', e: 'Si se atrasa', t: 'lista', op: INSISTIR, si: (v) => v.forma !== 'libre' && conCorreo(v) && Boolean(v.recordar) },
   ];
@@ -88,9 +89,10 @@ export function FormaPrestamo({ parte, p, deudor, datos, cerrar, listo }: { part
   const alCambiar = (v: Valores, n: string): Valores => {
     const x = { ...v };
     if (!p && n === 'inicio') x.plan_desde = x.inicio;
-    if (p && n === 'forma') x.plan_desde = p.inicio > hoy() ? p.inicio : hoy();
+    if (p && n === 'forma') { x.plan_desde = abonos.length && p.inicio <= hoy() ? hoy() : p.inicio; x.sobre = x.plan_desde === p.inicio ? 'todo' : 'resto'; }
+    if (p && n === 'sobre') x.plan_desde = x.sobre === 'todo' ? p.inicio : hoy();
     if (n === 'primera' && x.forma === 'mensual' && x.primera) { const f = x.primera as string; if (diaDe(f) !== diasDelMes(mesDe(f)) || num(x.dia1) < diaDe(f)) x.dia1 = diaDe(f); }
-    if (['forma', 'dia1', 'dia2', 'cada', 'inicio', 'plan_desde'].includes(n) && parte !== 'datos' && x.forma !== 'libre') {
+    if (['forma', 'sobre', 'dia1', 'dia2', 'cada', 'inicio', 'plan_desde'].includes(n) && parte !== 'datos' && x.forma !== 'libre') {
       const desde = (x.plan_desde || x.inicio) as string;
       if (n === 'forma' && x.forma === 'mensual') x.dia1 = diaDe(desde);
       if (n === 'forma' && x.forma === 'quincenal') { x.dia1 = 15; x.dia2 = 30; }
@@ -119,22 +121,43 @@ export function FormaPrestamo({ parte, p, deudor, datos, cerrar, listo }: { part
   );
 }
 
-export function FormaAbono({ p, a, deudor, cerrar, listo }: { p: Prestamo; a?: Abono; deudor: Deudor; cerrar: () => void; listo?: (id: number) => void }) {
+/** Registra un pago: se dice si es una cuota, y cuál, o un abono aparte. */
+export function FormaAbono({ p, a, cuota = 0, deudor, cerrar, listo }: { p: Prestamo; a?: Abono; cuota?: number; deudor: Deudor; cerrar: () => void; listo?: (id: number) => void }) {
   const accion = usarAccion();
-  const { estado: e } = p;
+  const m = p.moneda;
+  const otros = p.abonos.filter((x) => x.id !== a?.id);
+  // Al corregir, las cuotas se ven como estaban sin ese pago.
+  const sin = estadoPrestamo(p, otros, hoy());
+  const conPlan = sin.cuotas.length > 1;
+  const pendientes = sin.cuotas.filter((x) => x.estado !== 'pagada');
+  const suya = a && p.estado.reparto[a.id];
+  const primera = cuota || a?.cuota || (suya?.destino === 'plan' && suya.cuotas[0]?.numero) || pendientes[0]?.numero || 0;
+  const antes = (v: Valores) => p.plan_desde > p.inicio && Boolean(v.fecha) && (v.fecha as string) <= p.plan_desde;
+  const monto = !conPlan ? (sin.vencido ? Math.min(sin.al_dia, sin.total) : sin.proxima?.monto ?? 0) : paraCubrir(p, sin, primera);
   return (
-    <Ventana titulo={a ? 'Corregir abono' : `Abono de ${deudor.nombre}`} cerrar={cerrar}>
-      <Formulario boton={a ? 'Guardar' : 'Registrar abono'} cerrar={cerrar} ocupado={accion.isPending}
-        inicial={a ? { monto: a.monto, fecha: a.fecha, medio: a.medio, nota: a.nota, moneda: p.moneda } : { monto: e.vencido ? Math.min(e.al_dia, e.total) : e.proxima?.monto ?? 0, fecha: hoy(), medio: p.abonos[0]?.medio ?? '', nota: '', moneda: p.moneda }}
-        campos={[{ n: 'monto', e: 'Cuánto le pagó', t: 'monto', grande: true }, { n: 'fecha', e: 'Fecha', t: 'fecha', media: true }, { n: 'medio', e: 'Cómo le pagó', t: 'lista', opcional: true, media: true, op: [['', 'Sin indicar'], ...[...new Set([...MEDIOS, ...p.abonos.map((x) => x.medio)])].filter(Boolean).map((x): [string, string] => [x, x])] }, { n: 'nota', e: 'Nota', t: 'nota', opcional: true }]}
+    <Ventana titulo={a ? 'Corregir pago' : `Pago de ${deudor.nombre}`} cerrar={cerrar}>
+      <Formulario boton={a ? 'Guardar' : 'Registrar pago'} cerrar={cerrar} ocupado={accion.isPending}
+        inicial={{ es: a?.cuota === 0 ? 'aparte' : 'cuota', cuota: primera, monto: a?.monto ?? monto, fecha: a?.fecha ?? hoy(), medio: a?.medio ?? p.abonos[0]?.medio ?? '', nota: a?.nota ?? '', moneda: m }}
+        alCambiar={(v, n) => (a || !conPlan || (n !== 'es' && n !== 'cuota') ? v : { ...v, monto: v.es === 'aparte' ? 0 : paraCubrir(p, sin, num(v.cuota)) })}
+        campos={[
+          { n: 'es', e: 'Este pago corresponde a', t: 'segmento', op: [['cuota', 'Una cuota'], ['aparte', 'Un abono aparte']], si: (v) => conPlan && !antes(v) },
+          { n: 'cuota', e: 'Cuál cuota', t: 'lista', si: (v) => conPlan && v.es === 'cuota' && !antes(v), op: pendientes.map((x): [number, string] => [x.numero, `Cuota ${x.numero} de ${sin.cuotas.length}, ${fechaLarga(x.fecha)}: ${x.pagado ? 'faltan ' : ''}${formatoDinero(x.falta, m)}${x.estado === 'atrasada' ? ' (atrasada)' : ''}`]) },
+          { n: 'monto', e: 'Cuánto le pagó', t: 'monto', grande: true }, { n: 'fecha', e: 'Fecha en que pagó', t: 'fecha', media: true }, { n: 'medio', e: 'Cómo le pagó', t: 'lista', opcional: true, media: true, op: [['', 'Sin indicar'], ...[...new Set([...MEDIOS, ...p.abonos.map((x) => x.medio)])].filter(Boolean).map((x): [string, string] => [x, x])] }, { n: 'nota', e: 'Nota', t: 'nota', opcional: true }]}
         extra={(v) => {
           if (!num(v.monto) || !v.fecha) return null;
           const id = a?.id ?? Number.MAX_SAFE_INTEGER;
-          const s = estadoPrestamo(p, [...p.abonos.filter((x) => x.id !== a?.id), { id, fecha: v.fecha as string, monto: num(v.monto) }], hoy());
+          const s = estadoPrestamo(p, [...otros, { id, fecha: v.fecha as string, monto: num(v.monto), cuota: !conPlan ? null : v.es === 'aparte' ? 0 : num(v.cuota) }], hoy());
           const r = s.reparto[id]!;
-          return s.sobra ? <p className="nota-aviso">Es más de lo que debía a esa fecha.</p> : <p className="nota-ok">{s.total ? <>Le quedará debiendo <b><Dinero v={s.total} m={p.moneda} /></b>.</> : 'Con este abono termina de pagar.'}{p.tasa > 0 && <> A intereses van <Dinero v={r.interes + r.mora} m={p.moneda} /> y <Dinero v={r.capital} m={p.moneda} /> bajan la deuda.</>}</p>;
+          if (s.sobra) return <p className="nota-aviso">Es más de lo que debía a esa fecha.</p>;
+          const elegidas = r.cuotas.map((x) => s.cuotas[x.numero - 1]!);
+          return <div className="nota-ok">
+            {r.destino === 'plan' && conPlan && elegidas.map((x) => <p key={x.numero}><b>Cuota {x.numero}:</b> {x.estado === 'pagada' ? 'queda pagada.' : <>le faltarán <Dinero v={x.falta} m={m} />.</>}</p>)}
+            {r.destino === 'aparte' && s.total > 0 && <p>No paga la cuota que toca: baja la deuda y rebaja las últimas cuotas.{s.termina < sin.termina && <> Terminaría el {fechaLarga(s.termina)}.</>}</p>}
+            {r.destino === 'antes' && <p>Es anterior al plan de pagos: baja la deuda, pero no cuenta como cuota.</p>}
+            {p.tasa > 0 && <p>A intereses van <Dinero v={r.interes + r.mora} m={m} /> y <Dinero v={r.capital} m={m} /> bajan la deuda.</p>}
+            <p>{s.total ? <>Le quedará debiendo <b><Dinero v={s.total} m={m} /></b>.</> : 'Con este pago termina de pagar.'}</p></div>;
         }}
-        guardar={(v) => accion.mutate({ ruta: a ? `/prestamos/abonos/${a.id}` : `/prestamos/${p.id}/abonos`, metodo: a ? 'PUT' : 'POST', cuerpo: { monto: v.monto, fecha: v.fecha, medio: v.medio ?? '', nota: v.nota }, listo: a ? 'Abono corregido' : 'Abono registrado' },
+        guardar={(v) => accion.mutate({ ruta: a ? `/prestamos/abonos/${a.id}` : `/prestamos/${p.id}/abonos`, metodo: a ? 'PUT' : 'POST', cuerpo: { monto: v.monto, fecha: v.fecha, cuota: !conPlan || antes(v) ? null : v.es === 'aparte' ? 0 : num(v.cuota) || null, medio: v.medio ?? '', nota: v.nota }, listo: a ? 'Pago corregido' : 'Pago registrado' },
           { onSuccess: (r) => { cerrar(); if (!a) listo?.(r.id as number); } })} />
     </Ventana>
   );
@@ -178,7 +201,7 @@ export function Comprobante({ p, a, d, yo, correoListo, cerrar }: { p: Prestamo;
   const m = (v: number) => formatoDinero(v, p.moneda);
   const r = p.estado.reparto[a.id]!;
   const intereses = r.interes + r.mora;
-  const mensaje = [`Hola, ${d.nombre.split(' ')[0]}. Recibí su abono de ${m(a.monto)} el ${fechaLarga(a.fecha)}.`, `Préstamo: ${p.concepto}`, ...(intereses ? [`A intereses: ${m(intereses)}. A la deuda: ${m(r.capital)}`] : []), r.saldo ? `Le queda por pagar: ${m(r.saldo)}` : 'Con este abono terminó de pagar. ¡Gracias!', `Comprobante n.º ${a.id}`].join('\n');
+  const mensaje = [`Hola, ${d.nombre.split(' ')[0]}. Recibí su abono de ${m(a.monto)} el ${fechaLarga(a.fecha)}.`, `Préstamo: ${p.concepto}`, ...(r.destino === 'libre' ? [] : [`Corresponde a: ${describirAbono(p.estado, a.id)}`]), ...(intereses ? [`A intereses: ${m(intereses)}. A la deuda: ${m(r.capital)}`] : []), r.saldo ? `Le queda por pagar: ${m(r.saldo)}` : 'Con este abono terminó de pagar. ¡Gracias!', `Comprobante n.º ${a.id}`].join('\n');
   const enviar = async (archivo: File) => accion.mutate({ ruta: `/prestamos/abonos/${a.id}/correo`, cuerpo: { pdf: await aBase64(archivo) }, listo: `Comprobante enviado a ${d.correo}` }, { onSuccess: () => setEnviado(true) });
   return (
     <CompartirPdf titulo={`Comprobante ${a.id} de ${d.nombre}`} ventana={`Comprobante n.º ${a.id}`} cerrar={cerrar} preparar={async () => (await import('../../pdf-prestamos.ts')).pdfComprobante(p, a, d, yo)}

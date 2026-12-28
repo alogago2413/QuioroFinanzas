@@ -496,6 +496,9 @@ describe('dinero prestado', () => {
     expect((await eva2.pedir('GET', '/inicio')).datos.le_deben).toBe(70_000_00);
     expect((await eva2.pedir('PUT', `/prestamos/${id}`, { deudor_id: persona, concepto: 'Moto', monto: 20_000_00, inicio: ayer })).estado).toBe(422);
     expect((await eva2.pedir('DELETE', `/prestamos/deudores/${persona}`)).estado).toBe(409);
+    // El préstamo no tiene cuotas: no se guarda ninguna.
+    expect((await eva2.pedir('PUT', `/prestamos/abonos/${a.datos.id}`, { fecha: hoy(), monto: 30_000_00, cuota: 3 })).estado).toBe(200);
+    expect((await ver(id)).abonos[0].cuota).toBeNull();
     expect((await eva2.pedir('DELETE', `/prestamos/abonos/${a.datos.id}`)).estado).toBe(200);
     expect((await ver(id)).estado.total).toBe(100_000_00);
     expect((await eva2.pedir('DELETE', `/prestamos/${id}`)).estado).toBe(200);

@@ -195,6 +195,9 @@ export const MIGRACIONES: string[][] = [[
     id INTEGER PRIMARY KEY AUTOINCREMENT, ${dueno}, deudor_id INTEGER NOT NULL REFERENCES deudores(id), creado TEXT NOT NULL,
     tipo TEXT NOT NULL, asunto TEXT NOT NULL, para TEXT NOT NULL)`,
   'CREATE INDEX ix_deudor_correos ON deudor_correos(deudor_id, id)',
+], [
+  // Cuota que paga cada abono: NULL, la más vieja pendiente; 0, es un abono aparte.
+  'ALTER TABLE prestamo_abonos ADD COLUMN cuota INTEGER',
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */

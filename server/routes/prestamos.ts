@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { hoy } from '../../shared/fechas.ts';
-import { FORMAS, MAX_CUOTAS, revisarCondiciones, type AbonoBase, type Forma } from '../../shared/prestamos.ts';
+import { FORMAS, MAX_CUOTAS, estadoPrestamo, revisarCondiciones, type AbonoBase, type Forma } from '../../shared/prestamos.ts';
 import * as f from '../campos.ts';
 import { correoComprobante, correoDeudor, enviarADeudor } from '../cobros.ts';
 import { correoListo } from '../correo.ts';
@@ -89,7 +89,7 @@ async function preparar(uid: number, d: z.infer<typeof esquema>, abonos: AbonoBa
   if (p.recordar && !(await obtener<Deudor>(db, 'deudores', uid, p.deudor_id)).correo) throw new ErrorApi(422, 'Para enviarle recordatorios agregue primero el correo de la persona.');
   return p;
 }
-const abonosDe = (q: Consultas, uid: number, id: number) => q.todos<Abono>('SELECT id, prestamo_id, fecha, monto, medio, nota FROM prestamo_abonos WHERE user_id = ? AND prestamo_id = ?', [uid, id]);
+const abonosDe = (q: Consultas, uid: number, id: number) => q.todos<Abono>('SELECT id, prestamo_id, fecha, monto, cuota, medio, nota FROM prestamo_abonos WHERE user_id = ? AND prestamo_id = ?', [uid, id]);
 
 prestamos.post('/', async (c) => {
   const uid = c.get('usuario').id;
@@ -111,17 +111,19 @@ prestamos.delete('/:id', async (c) => {
   return c.json({ ok: true });
 });
 
-const esquemaAbono = z.object({ fecha: f.fecha, monto: f.montoPositivo, medio: f.opcional(60), nota: f.opcional() });
+const esquemaAbono = z.object({ fecha: f.fecha, monto: f.montoPositivo, cuota: z.number().int().min(0).max(MAX_CUOTAS).nullable().default(null), medio: f.opcional(60), nota: f.opcional() });
 /** Guarda el abono solo si, junto con los demás, no supera lo que se debía. */
 async function guardarAbono(uid: number, prestamoId: number, d: z.infer<typeof esquemaAbono>, id?: number): Promise<number> {
   if (d.fecha > hoy()) throw new ErrorApi(422, 'La fecha del abono no puede ser futura.');
   return transaccion(async (t) => {
     const p = await obtener<Prestamo>(t, 'prestamos', uid, prestamoId);
-    const datos = { prestamo_id: p.id, fecha: d.fecha, monto: d.monto, medio: d.medio, nota: d.nota };
+    const datos = { prestamo_id: p.id, fecha: d.fecha, monto: d.monto, cuota: p.forma === 'libre' ? null : d.cuota, medio: d.medio, nota: d.nota };
     if (id) await actualizar(t, 'prestamo_abonos', uid, id, datos);
     const nuevo = id ?? await insertar(t, 'prestamo_abonos', uid, datos);
-    const problema = revisarCondiciones(p, await abonosDe(t, uid, p.id));
+    const abonos = await abonosDe(t, uid, p.id);
+    const problema = revisarCondiciones(p, abonos);
     if (problema) throw new ErrorApi(422, problema);
+    if (datos.cuota && datos.cuota > estadoPrestamo(p, abonos, hoy()).cuotas.length) throw new ErrorApi(422, 'Esa cuota no existe en el plan de pagos.');
     return nuevo;
   });
 }
