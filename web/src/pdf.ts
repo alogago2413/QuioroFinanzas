@@ -3,7 +3,7 @@ import negrita from './fuentes/hanken-grotesk-700.ttf?url';
 import pdfMake from 'pdfmake/build/pdfmake.js';
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { formatoDinero } from '../../shared/dinero.ts';
-import { fechaLarga, nombreMes } from '../../shared/fechas.ts';
+import { fechaCorta, fechaLarga, nombreMes } from '../../shared/fechas.ts';
 import { pendienteDe, type Partida } from '../../shared/presupuesto.ts';
 import { totalDe, type Articulo, type Lista } from './lista.ts';
 import type { DatosMes } from './pages/plan.tsx';
@@ -11,8 +11,8 @@ import type { DatosMes } from './pages/plan.tsx';
 const TINTA = '#12262d', LINEA = '#d9e2e4';
 export const SUAVE = '#5b6f77', PRIMARIO = '#0b7a75', FONDO = '#eef4f4', ROJO = '#b3341f';
 /** La letra del documento no trae el símbolo del colón: la moneda se aclara una vez, arriba. */
-const plata = (v: number) => formatoDinero(v).replace('₡', '');
-const num = (v: number, extra: object = {}): TableCell => ({ text: plata(v), alignment: 'right', noWrap: true, ...extra });
+export const plata = (v: number) => formatoDinero(v).replace('₡', '');
+export const num = (v: number, extra: object = {}): TableCell => ({ text: plata(v), alignment: 'right', noWrap: true, ...extra });
 export const subtitulo = (text: string): Content => ({ text, bold: true, fontSize: 12, margin: [0, 0, 0, 6] });
 export const encabezados = (izquierda: string[], derecha: string[]): TableCell[] => [...izquierda.map((text) => ({ text })), ...derecha.map((text) => ({ text, alignment: 'right' as const }))].map((c) => ({ ...c, color: SUAVE, fontSize: 8.5 }));
 export const OSCURO = '#24414a';
@@ -22,8 +22,8 @@ export const cabecera = (izquierda: string[], derecha: string[]): TableCell[] =>
 export const LINEAS = { hLineWidth: () => 0.6, vLineWidth: () => 0, hLineColor: () => LINEA, paddingTop: () => 3.4, paddingBottom: () => 3.4 };
 const fechaDeHoy = () => new Date().toLocaleDateString('es-CR', { dateStyle: 'long' });
 
-/** Hoja carta con el estilo de Caudal o, con `recibo`, una hoja pequeña que mide lo que ocupa el contenido. */
-export function crear(titulo: string, bajada: string, content: Content[], recibo = false): Promise<Blob> {
+/** Hoja carta con el estilo de Caudal o, con `recibo`, una hoja pequeña que mide lo que ocupa el contenido. Sin `bajada`, el contenido trae su propio encabezado. */
+export function crear(titulo: string, bajada: string | null, content: Content[], recibo = false): Promise<Blob> {
   const url = (x: string) => new URL(x, window.location.origin).href;
   pdfMake.addFonts({ Hanken: { normal: url(normal), bold: url(negrita), italics: url(normal), bolditalics: url(negrita) } });
   const doc: TDocumentDefinitions = {
@@ -31,8 +31,8 @@ export function crear(titulo: string, bajada: string, content: Content[], recibo
     info: { title: titulo }, defaultStyle: { font: 'Hanken', fontSize: recibo ? 8.7 : 9.5, color: TINTA },
     footer: recibo ? undefined : (pagina, total) => ({ columns: [{ text: 'Caudal' }, { text: `Página ${pagina} de ${total}`, alignment: 'right' }], margin: [40, 14, 40, 0], fontSize: 8, color: SUAVE }),
     content: recibo
-      ? [{ table: { widths: ['*'], body: [[{ stack: [{ text: titulo.toUpperCase(), bold: true, fontSize: 12 }, { text: bajada, fontSize: 8.5, color: '#dfeeee' }], alignment: 'center', color: '#ffffff', fillColor: OSCURO, margin: [0, 5, 0, 5] }]] }, layout: 'noBorders', margin: [0, 0, 0, 7] }, ...content]
-      : [{ text: titulo, bold: true, fontSize: 20 }, { text: bajada, color: SUAVE, margin: [0, 3, 0, 14] }, ...content],
+      ? [{ table: { widths: ['*'], body: [[{ stack: [{ text: titulo.toUpperCase(), bold: true, fontSize: 12 }, { text: bajada ?? '', fontSize: 8.5, color: '#dfeeee' }], alignment: 'center', color: '#ffffff', fillColor: OSCURO, margin: [0, 5, 0, 5] }]] }, layout: 'noBorders', margin: [0, 0, 0, 7] }, ...content]
+      : bajada === null ? content : [{ text: titulo, bold: true, fontSize: 20 }, { text: bajada, color: SUAVE, margin: [0, 3, 0, 14] }, ...content],
   };
   return pdfMake.createPdf(doc).getBlob();
 }
@@ -88,6 +88,8 @@ export function pdfPresupuesto(d: DatosMes, nombre: string, categoria: (id: numb
       { text: [p.nombre, ...(categoria(p.categoria_id) && categoria(p.categoria_id) !== p.nombre ? [{ text: `  ${categoria(p.categoria_id)}`, color: SUAVE, fontSize: 8 }] : [])] },
       { text: estado(p), color: SUAVE }, num(p.planeado), num(p.real, p.tipo !== 'ingreso' && p.real > p.planeado ? { color: ROJO } : {}), num(pendienteDe(p), { color: SUAVE })]),
   ]);
+  const extras = d.movimientos.filter((m) => m.tipo === 'gasto' && !m.partida_id).sort((a, b) => (categoria(a.categoria_id) ?? '~').localeCompare(categoria(b.categoria_id) ?? '~') || a.fecha.localeCompare(b.fecha));
+  const porTipo = (l: Partida[]) => [...l].sort((a, b) => (categoria(a.categoria_id) ?? '~').localeCompare(categoria(b.categoria_id) ?? '~') || a.dia - b.dia);
   const de = (tipo: Partida['tipo']) => d.partidas.filter((p) => p.tipo === tipo);
   return crear(`Presupuesto de ${nombreMes(mes)}`, `${nombre}. ${d.cerrado ? 'Mes cerrado' : `Al ${fechaDeHoy()}`}. Montos en colones.`, [
       { columns: [
@@ -95,12 +97,12 @@ export function pdfPresupuesto(d: DatosMes, nombre: string, categoria: (id: numb
         dato('Gastos', r.real.gastos, `de ${plata(r.plan.gastos)}`, r.real.gastos > r.plan.gastos ? ROJO : TINTA), dato('Ahorros', r.real.ahorros, `de ${plata(r.plan.ahorros)}`)], columnGap: 14, margin: [0, 0, 0, 16] },
       { table: { headerRows: 1, dontBreakRows: true, widths: ['*', 76, 76, 76, 76], body: [
         encabezados(['Concepto', 'Cuándo'], ['Presupuesto', 'Real', 'Falta']),
-        ...filas('Ingresos', de('ingreso')), ...filas('Gastos del día a día', de('gasto').filter((p) => p.sobre)), ...filas('Gastos fijos', de('gasto').filter((p) => !p.sobre)), ...filas('Deudas', de('deuda')), ...filas('Ahorros', de('ahorro')),
+        ...filas('Ingresos', de('ingreso')), ...filas('Gastos fijos', porTipo(de('gasto').filter((p) => !p.sobre))), ...filas('Gastos del día a día', de('gasto').filter((p) => p.sobre)), ...filas('Deudas', de('deuda')), ...filas('Ahorros', de('ahorro')),
       ] }, layout: LINEAS },
       { columns: [
-        ...(d.fuera_de_plan.length ? [{ stack: [subtitulo('Gastos extra'), { table: { dontBreakRows: true, widths: ['*', 70], body: [
-          ...d.fuera_de_plan.map((f): TableCell[] => [`${categoria(f.categoria_id) ?? 'Sin categoría'} (${f.cantidad})`, num(f.monto)]), [{ text: 'Total', bold: true }, num(r.extra, { bold: true })]] }, layout: LINEAS }] } as Content] : []),
-        { stack: [subtitulo('Por quincena'), { table: { widths: ['*', 66, 66, 66], body: [[{ text: '' }, ...['Entra', 'Sale', 'Queda'].map((t) => ({ text: t, alignment: 'right' as const, color: SUAVE, fontSize: 8.5 }))],
+        ...(extras.length ? [{ stack: [subtitulo('Gastos extra'), { table: { dontBreakRows: true, widths: [34, '*', 66], body: [
+          ...extras.map((m): TableCell[] => [{ text: fechaCorta(m.fecha), color: SUAVE }, { text: [m.nombre || 'Sin descripción', { text: `  ${categoria(m.categoria_id) ?? 'Sin categoría'}`, color: SUAVE, fontSize: 8 }] }, num(m.monto)]), [{ text: 'Total', bold: true, colSpan: 2 }, { text: '' }, num(r.extra, { bold: true })]] }, layout: LINEAS }] } as Content] : []),
+        { stack: [subtitulo('Por quincena'), { table: { widths: ['*', 54, 54, 54], body: [[{ text: '' }, ...['Entra', 'Sale', 'Queda'].map((t) => ({ text: t, alignment: 'right' as const, color: SUAVE, fontSize: 8.5 }))],
           ...r.quincenas.map((q, n): TableCell[] => [`${n ? 'II' : 'I'} quincena`, num(q.entra), num(q.sale), num(q.queda, { bold: true, color: q.queda < 0 ? ROJO : TINTA })])] }, layout: LINEAS }] } as Content,
       ], columnGap: 22, margin: [0, 14, 0, 0] },
       ...(d.nota ? [{ text: `Nota: ${d.nota}`, color: SUAVE, margin: [0, 14, 0, 0] } as Content] : []),

@@ -19,6 +19,8 @@ export interface ResumenMes {
   por_recibir: number; por_pagar: number; al_cierre: number; extra: number;
   quincenas: [ResumenQuincena, ResumenQuincena]; pendientes: Pendiente[]; cauce: SaldoDia[];
 }
+/** Un registro del mes tal como se ve en el presupuesto. Sin `partida_id` es algo extra: no estaba previsto. */
+export interface MovimientoPlan { id: number; tipo: 'ingreso' | 'gasto' | 'ahorro'; fecha: string; nombre: string; monto: number; categoria_id: number | null; cuenta_id: number | null; partida_id: number | null }
 /** Movimiento real del mes. `extra` = no está ligado a ninguna partida ni cae en un sobre. */
 export interface MovimientoMes { fecha: string; monto: number; signo: 1 | -1; tipo: 'ingreso' | 'gasto' | 'ahorro'; extra: boolean }
 

@@ -1,0 +1,114 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { Check, ChevronRight, Pencil, ShoppingBasket, Undo2 } from 'lucide-react';
+import { formatoDinero } from '../../../shared/dinero.ts';
+import { diaDe, diasDelMes, fechaCorta, hoy } from '../../../shared/fechas.ts';
+import { estadoPartida, pendienteDe, type MovimientoPlan, type Partida } from '../../../shared/presupuesto.ts';
+import { usar, usarAccion } from '../api.ts';
+import type { Categoria, Movimiento } from '../tipos.ts';
+import { Barra, CampoMonto, Carga, Dinero, IconoCategoria, Ventana } from '../ui/base.tsx';
+import { FormularioMovimiento } from './movimiento-editor.tsx';
+
+export const VERBO = { ingreso: 'Recibir', gasto: 'Pagar', deuda: 'Pagar', ahorro: 'Ahorrar' } as const;
+export const HECHO = { ingreso: 'Recibido', gasto: 'Pagado', deuda: 'Pagado', ahorro: 'Ahorrado' } as const;
+const suma = <T,>(l: T[], f: (x: T) => number) => l.reduce((t, x) => t + f(x), 0);
+
+function Estado({ p, mes }: { p: Partida; mes: string }) {
+  const e = estadoPartida(p, mes, hoy());
+  const texto = { hecho: HECHO[p.tipo], parcial: p.sobre ? 'En uso' : 'En parte', atrasado: `Atrasado, día ${p.dia}`, excedido: 'De más', pendiente: p.sobre ? 'Sin compras' : `Día ${p.dia}` }[e];
+  return <span className="estado" data-estado={p.sobre && e === 'parcial' ? 'pendiente' : e}>{e === 'hecho' && <Check size={13} aria-hidden />}{texto}</span>;
+}
+
+/** El monto del presupuesto se cambia ahí mismo, sin abrir una ventana. */
+function MontoEditable({ p, fijo }: { p: Partida; fijo: boolean }) {
+  const accion = usarAccion();
+  const [editando, setEditando] = useState(false);
+  const [monto, setMonto] = useState(p.planeado);
+  if (!editando) return <button type="button" className="editable" disabled={fijo} title={fijo ? undefined : 'Cambiar el monto'} aria-label={`Presupuesto de ${p.nombre}: ${formatoDinero(p.planeado)}`} onClick={() => { setMonto(p.planeado); setEditando(true); }}><Dinero v={p.planeado} /></button>;
+  const { nombre, categoria_id, sobre, quincena, dia } = p;
+  const guardar = () => { setEditando(false); if (monto !== p.planeado) accion.mutate({ ruta: `/partidas/${p.id}`, metodo: 'PUT', cuerpo: { nombre, categoria_id, sobre, planeado: monto, quincena, dia }, listo: `${p.nombre}: ${formatoDinero(monto)} este mes` }); };
+  return <form ref={(f) => { const i = f?.querySelector('input'); if (i && document.activeElement !== i) i.focus(); }} onSubmit={(e) => { e.preventDefault(); guardar(); }} onBlur={guardar} onKeyDown={(e) => { if (e.key === 'Escape') { setMonto(p.planeado); setEditando(false); } }}><CampoMonto valor={monto} cambiar={setMonto} /></form>;
+}
+
+const Monto = ({ m }: { m: MovimientoPlan }) => (m.monto ? <Dinero v={m.monto} /> : <small>Falta tipo de cambio</small>);
+export interface Contexto { mes: string; cerrado: boolean; cuenta: (id: number | null) => string | undefined; editarMov: (id: number) => void; editar: (p: Partida) => void; registrar: (p: Partida) => void; deshacer: (p: Partida) => void }
+
+/** Una línea del presupuesto. Al tocarla se abre ahí mismo lo que lleva registrado. */
+export function Fila({ p, movs, x, icono, abierta }: { p: Partida; movs: MovimientoPlan[]; x: Contexto; icono?: ReactNode; abierta: boolean }) {
+  const [ver, setVer] = useState(abierta);
+  const caja = useRef<HTMLDivElement>(null);
+  // Quien llega desde un aviso o un correo cae directo en su línea.
+  useEffect(() => { if (abierta) requestAnimationFrame(() => caja.current?.scrollIntoView({ block: 'center' })); }, [abierta]);
+  const falta = pendienteDe(p);
+  const hecho = !p.sobre && p.registros > 0 && falta === 0;
+  const pasado = p.tipo !== 'ingreso' && p.real > p.planeado;
+  const uno = movs.length === 1 ? movs[0]! : null;
+  const resumen = uno && !p.sobre ? [fechaCorta(uno.fecha), x.cuenta(uno.cuenta_id)].filter(Boolean).join(', ') : movs.length ? `${movs.length} ${p.sobre ? (movs.length === 1 ? 'compra' : 'compras') : 'registros'}` : '';
+  const dias = diasDelMes(x.mes) - diaDe(hoy()) + 1;
+  return (
+    <div className="lin-caja" ref={caja} data-abierta={ver || undefined}>
+      <div className="lin" data-hecho={hecho || undefined}>
+        <button type="button" className="lin-que sin-estilo" aria-expanded={ver} onClick={() => setVer(!ver)}><ChevronRight size={16} className="flecha" aria-hidden />{icono}<span><b>{p.nombre}</b>{resumen && <small>{resumen}</small>}</span></button>
+        <span className="lin-estado"><Estado p={p} mes={x.mes} /></span>
+        <span className="lin-plan num"><span className="rot-movil">de </span><MontoEditable p={p} fijo={x.cerrado || p.tipo === 'ahorro' || p.tipo === 'deuda'} /></span>
+        <span className="lin-real num"><Dinero v={p.real} tono={pasado ? 'negativo' : undefined} /></span>
+        <span className="lin-dif num suave">{falta > 0 ? <Dinero v={falta} /> : pasado ? <span className="negativo">+<Dinero v={p.real - p.planeado} /></span> : ''}</span>
+        <span className="lin-accion">{!x.cerrado && !hecho && !p.sobre && <button type="button" className="boton chico" onClick={() => x.registrar(p)}>{VERBO[p.tipo]}</button>}</span>
+      </div>
+      {ver && <div className="lin-det">
+        {movs.length > 0 ? <ul>{movs.map((m) => <li key={`${m.tipo}${m.id}`}><span className="det-fecha">{fechaCorta(m.fecha)}</span><span className="crece">{m.nombre || p.nombre}{x.cuenta(m.cuenta_id) && <small>{x.cuenta(m.cuenta_id)}</small>}</span><Monto m={m} />
+          {m.tipo !== 'ahorro' && !x.cerrado && <button type="button" className="icono" onClick={() => x.editarMov(m.id)} aria-label={`Editar ${m.nombre || p.nombre}`} title="Editar"><Pencil size={14} /></button>}</li>)}</ul>
+          : <p className="suave">{p.sobre ? 'Todavía no hay compras de esta categoría.' : `Todavía no hay nada registrado. Está previsto para el día ${p.dia}.`}</p>}
+        {p.sobre && !x.cerrado && falta > 0 && hoy().startsWith(x.mes) && <p className="suave">Le queda <b><Dinero v={falta} /></b>: alcanza para <Dinero v={Math.floor(falta / dias / 100) * 100} /> por día.</p>}
+        <div className="acciones">
+          {!x.cerrado && (p.tipo === 'ingreso' || p.tipo === 'gasto') && <button type="button" className="boton chico" onClick={() => x.editar(p)}><Pencil size={14} aria-hidden />Editar línea</button>}
+          {!x.cerrado && !p.sobre && p.registros > 0 && <button type="button" className="boton chico" onClick={() => x.deshacer(p)}><Undo2 size={14} aria-hidden />Deshacer</button>}
+          {!x.cerrado && p.sobre && <Link className="boton chico" to={`/listas?nueva=${p.id}`}><ShoppingBasket size={14} aria-hidden />Hacer lista de compras</Link>}
+          {p.ref_id && p.tipo === 'deuda' && <Link className="boton chico" to={`/deudas/${p.ref_id}`}>Ver la deuda</Link>}
+          {p.ref_id && p.tipo === 'ahorro' && <Link className="boton chico" to={`/ahorros/${p.ref_id}`}>Ver el ahorro</Link>}
+        </div>
+      </div>}
+    </div>
+  );
+}
+
+/** Lo que se movió este mes sin estar en el presupuesto. */
+export function FilaExtra({ m, x }: { m: MovimientoPlan; x: Contexto }) {
+  return (
+    <div className="lin" data-extra>
+      <span className="lin-que"><span><b>{m.nombre || (m.tipo === 'ahorro' ? (m.monto < 0 ? 'Retiro de un ahorro' : 'Abono a un ahorro') : 'Sin descripción')}</b><small>{[fechaCorta(m.fecha), x.cuenta(m.cuenta_id)].filter(Boolean).join(', ')}</small></span></span>
+      <span className="lin-estado"><span className="estado" data-estado="extra">Extra</span></span>
+      <span className="lin-plan num" />
+      <span className="lin-real num"><Monto m={m} /></span>
+      <span className="lin-dif num" />
+      <span className="lin-accion">{!x.cerrado && m.tipo !== 'ahorro' && <button type="button" className="icono" onClick={() => x.editarMov(m.id)} aria-label={`Editar ${m.nombre || 'gasto extra'}`} title="Editar o pasar a una línea del presupuesto"><Pencil size={15} /></button>}</span>
+    </div>
+  );
+}
+
+/** Un bloque del presupuesto con sus totales a la vista. */
+export function Bloque({ titulo, nota, tono, plan, real, falta, children }: { titulo: string; nota?: string; tono: string; plan: number | null; real: number; falta?: number; children: ReactNode }) {
+  const pasado = plan != null && tono !== 'entra' && real > plan;
+  return (
+    <section className="panel tablero bloque" data-tono={tono} aria-label={titulo}>
+      <div className="bloque-alto"><div><h2>{titulo}</h2>{nota && <small>{nota}</small>}</div>
+        <dl>{plan != null && <div className="c-plan"><dt>Presupuesto</dt><dd><Dinero v={plan} /></dd></div>}<div className="c-real"><dt>Real</dt><dd className={pasado ? 'negativo' : ''}><Dinero v={real} /></dd></div>{plan != null && <div className="c-falta"><dt>Falta</dt><dd><Dinero v={falta ?? 0} /></dd></div>}</dl></div>
+      {plan != null && <Barra valor={real} total={plan} tono={pasado ? 'negativo' : 'primario'} />}
+      {children}
+    </section>
+  );
+}
+
+/** Separa por categoría, de la que más pesa a la que menos. */
+export function porCategoria<T extends { categoria_id: number | null }>(lista: T[], peso: (x: T) => number): [number | null, T[]][] {
+  return [...Map.groupBy(lista, (x) => x.categoria_id)].sort((a, b) => suma(b[1], peso) - suma(a[1], peso));
+}
+export function Tipo({ c, total, extra, children }: { c?: Categoria | null; total: number; extra?: boolean; children: ReactNode }) {
+  return <div className="tipo"><div className="tipo-alto"><h3><IconoCategoria c={c} />{c?.nombre ?? 'Sin categoría'}</h3><span className={extra ? 'c-real dinero' : 'c-plan dinero'}><Dinero v={total} /></span></div>{children}</div>;
+}
+
+/** Editar un movimiento sin salir del presupuesto. Desde aquí también se pasa a una línea. */
+export function EditarMovimiento({ id, cerrar }: { id: number; cerrar: () => void }) {
+  const { data, error } = usar<{ movimiento: Movimiento }>(`/movimientos/${id}`);
+  return <Ventana titulo="Editar movimiento" cerrar={cerrar}>{data ? <FormularioMovimiento mov={data.movimiento} cerrar={cerrar} /> : <Carga error={error} />}</Ventana>;
+}

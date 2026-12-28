@@ -1,6 +1,6 @@
 import { aplicarDepositos, calendarioAhorro, type Cuota, type Frecuencia } from '../shared/ahorros.ts';
 import { diaDe, hoy } from '../shared/fechas.ts';
-import { resumirMes, type MovimientoMes, type Partida, type ResumenMes, type TipoPartida } from '../shared/presupuesto.ts';
+import { resumirMes, type MovimientoMes, type MovimientoPlan, type Partida, type ResumenMes, type TipoPartida } from '../shared/presupuesto.ts';
 import { db, type Consultas } from './db.ts';
 import { insertar } from './crud.ts';
 
@@ -68,18 +68,18 @@ export async function traerCatalogo(q: Consultas, uid: number, mes: string): Pro
 
 export interface DatosMes {
   mes: string; existe: boolean; cerrado: boolean; nota: string; partidas: Partida[]; resumen: ResumenMes;
-  fuera_de_plan: { categoria_id: number | null; monto: number; cantidad: number }[];
+  movimientos: MovimientoPlan[];
 }
-interface FilaMov { id: number; tipo: 'gasto' | 'ingreso'; fecha: string; monto_crc: number; categoria_id: number | null; partida_id: number | null }
+interface FilaMov { id: number; tipo: 'gasto' | 'ingreso'; fecha: string; comercio: string; monto_crc: number; categoria_id: number | null; cuenta_id: number | null; partida_id: number | null }
 
 /** Une el plan con lo ocurrido. Una compra cuenta en su partida si está ligada; si no, en el sobre de su
- *  categoría; y si no hay sobre, queda como gasto fuera del plan. */
+ *  categoría; y si no hay sobre, queda como gasto extra. */
 export async function cargarMes(uid: number, mes: string, hoyIso = hoy()): Promise<DatosMes> {
   const [cabecera, filas, movs, ahorros] = await Promise.all([
     db.uno<{ cerrado: number; nota: string; inicial: number }>('SELECT cerrado, nota, inicial FROM meses WHERE user_id = ? AND mes = ?', [uid, mes]),
     db.todos<FilaPartida>('SELECT * FROM partidas WHERE user_id = ? AND mes = ? ORDER BY quincena, dia, id', [uid, mes]),
-    db.todos<FilaMov>("SELECT id, tipo, fecha, monto_crc, categoria_id, partida_id FROM movimientos WHERE user_id = ? AND mes = ? AND en_presupuesto = 1 AND tipo <> 'transferencia'", [uid, mes]),
-    db.todos<AhorroMovimiento>('SELECT * FROM ahorro_movimientos WHERE user_id = ? AND substr(fecha, 1, 7) = ?', [uid, mes]),
+    db.todos<FilaMov>("SELECT id, tipo, fecha, comercio, monto_crc, categoria_id, cuenta_id, partida_id FROM movimientos WHERE user_id = ? AND mes = ? AND en_presupuesto = 1 AND tipo <> 'transferencia' ORDER BY fecha, id", [uid, mes]),
+    db.todos<AhorroMovimiento>('SELECT * FROM ahorro_movimientos WHERE user_id = ? AND substr(fecha, 1, 7) = ? ORDER BY fecha, id', [uid, mes]),
   ]);
   const partidas = new Map<number, Partida>(filas.map((f) => [f.id, {
     id: f.id, tipo: f.tipo, sobre: Boolean(f.sobre), nombre: f.nombre, categoria_id: f.categoria_id, ref_id: f.ref_id,
@@ -92,28 +92,24 @@ export async function cargarMes(uid: number, mes: string, hoyIso = hoy()): Promi
     p.registros += 1;
     if (diaDe(fecha) <= 15) p.real_q1 += monto;
   };
-  const fuera = new Map<number | null, { categoria_id: number | null; monto: number; cantidad: number }>();
+  const detalle: MovimientoPlan[] = [];
   const movimientos: MovimientoMes[] = [];
   for (const m of movs) {
     const partida = (m.partida_id ? partidas.get(m.partida_id) : undefined) ?? (m.tipo === 'gasto' && m.categoria_id ? sobres.get(m.categoria_id) : undefined);
     if (partida) sumar(partida, m.monto_crc, m.fecha);
-    else if (m.tipo === 'gasto') {
-      const g = fuera.get(m.categoria_id) ?? { categoria_id: m.categoria_id, monto: 0, cantidad: 0 };
-      g.monto += m.monto_crc;
-      g.cantidad += 1;
-      fuera.set(m.categoria_id, g);
-    }
+    detalle.push({ id: m.id, tipo: m.tipo, fecha: m.fecha, nombre: m.comercio, monto: m.monto_crc, categoria_id: m.categoria_id, cuenta_id: m.cuenta_id, partida_id: partida?.id ?? null });
     movimientos.push({ fecha: m.fecha, monto: m.monto_crc, signo: m.tipo === 'ingreso' ? 1 : -1, tipo: m.tipo, extra: !partida });
   }
   for (const a of ahorros) {
     const partida = a.partida_id ? partidas.get(a.partida_id) : undefined;
     if (partida) sumar(partida, a.monto, a.fecha);
+    detalle.push({ id: a.id, tipo: 'ahorro', fecha: a.fecha, nombre: a.nota, monto: a.monto, categoria_id: null, cuenta_id: null, partida_id: partida?.id ?? null });
     movimientos.push({ fecha: a.fecha, monto: Math.abs(a.monto), signo: a.monto > 0 ? -1 : 1, tipo: 'ahorro', extra: !partida });
   }
   const lista = [...partidas.values()];
   return {
     mes, existe: Boolean(cabecera), cerrado: Boolean(cabecera?.cerrado), nota: cabecera?.nota ?? '', partidas: lista,
     resumen: resumirMes(mes, hoyIso, lista, movimientos, Boolean(cabecera?.cerrado), cabecera?.inicial ?? 0),
-    fuera_de_plan: [...fuera.values()].sort((a, b) => b.monto - a.monto),
+    movimientos: detalle,
   };
 }
