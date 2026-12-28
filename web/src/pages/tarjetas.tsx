@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ArrowLeftRight, CreditCard, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, CreditCard, Pencil, Plus, Scale, Trash2 } from 'lucide-react';
 import { fechaCorta, fechaEnMes, hoy, nombreMes, sumarMeses } from '../../../shared/fechas.ts';
 import { usar } from '../api.ts';
 import type { Categoria, Cuenta, Movimiento } from '../tipos.ts';
-import { Barra, Carga, detalleCuenta, Dinero, Encabezado, esTarjeta, ICONO_CUENTA, IconoCategoria, MesNav, Vacio } from '../ui/base.tsx';
+import { Barra, Carga, detalleCuenta, Dinero, Encabezado, Escogida, esTarjeta, ICONO_CUENTA, IconoCategoria, MesNav, Vacio, Viendo } from '../ui/base.tsx';
 import { Columnas } from '../ui/graficos.tsx';
 import { AjustarSaldo, BorrarCuenta, EditorCuenta, usaBanco } from './editor-cuenta.tsx';
 import { EditorMovimiento } from './movimiento-editor.tsx';
@@ -51,18 +51,22 @@ export default function Tarjetas() {
   const porComercio = juntar(r.comercios, (f) => f.comercio).slice(0, 7);
   const ficha = (x: Cuenta) => { const g = gasto(x.id); const I = ICONO_CUENTA[x.tipo]; return (
     <Link key={x.id} to={ruta(x.id)} className="ficha-tarjeta" data-color={x.color} data-inactiva={!x.activo || undefined} aria-current={x.id === ver || undefined}>
-      <span><b>{x.nombre}</b><I size={19} aria-hidden /></span><small>{detalleCuenta(x)}</small><span className="sale"><Dinero v={g.gasto} /></span><small>{g.cantidad ? compras(g.cantidad) : 'Sin compras este mes'}</small></Link>); };
+      <span><b>{x.nombre}</b><I size={19} aria-hidden /></span><small>{detalleCuenta(x)}</small><span className="sale"><Dinero v={g.gasto} /></span><small>{g.cantidad ? compras(g.cantidad) : 'Sin compras este mes'}</small>{x.id === ver && <Viendo />}</Link>); };
   const desde = banco ?? cuentas.data.find((x) => x.activo && x.tipo === 'cuenta' && x.moneda === c?.moneda);
   const pago: Partial<Movimiento> = c ? { tipo: 'transferencia', cuenta_destino_id: c.id, cuenta_id: desde?.id ?? null, moneda: desde?.moneda ?? c.moneda, monto: (desde?.moneda ?? c.moneda) === c.moneda ? Math.max(debe ?? 0, 0) : 0, comercio: `Pago de ${c.nombre}` } : {};
   return (
     <>
       <Encabezado titulo="Tarjetas" bajada="Con qué paga. El dinero de sus bancos está en Cuentas."><MesNav mes={mes} ir={(m) => navegar(ruta(id, m), { replace: true })} hasta={hoy().slice(0, 7)} /><button type="button" className="boton primario" onClick={() => setAbrir('nueva')}><Plus size={17} aria-hidden />Agregar tarjeta</button></Encabezado>
       <nav className="fichas-tarjeta" aria-label="Tarjetas">
-        <Link to={ruta()} className="ficha-tarjeta" data-clara aria-current={!c || undefined}><span><b>Todas</b><CreditCard size={19} aria-hidden /></span><small>{tarjetas.length} {tarjetas.length === 1 ? 'tarjeta' : 'tarjetas'}</small><span className="sale"><Dinero v={gasto(undefined).gasto} /></span><small>{compras(gasto(undefined).cantidad)}</small></Link>
+        <Link to={ruta()} className="ficha-tarjeta" data-clara aria-current={!c || undefined}><span><b>Todas</b><CreditCard size={19} aria-hidden /></span><small>{tarjetas.length} {tarjetas.length === 1 ? 'tarjeta' : 'tarjetas'}</small><span className="sale"><Dinero v={gasto(undefined).gasto} /></span><small>{compras(gasto(undefined).cantidad)}</small>{!c && <Viendo />}</Link>
         {tarjetas.map(ficha)}
       </nav>
-      <div className="seccion-alto"><h2 className="grande">{c ? c.nombre : 'Todas sus tarjetas'}</h2>
-        {c && <div className="acciones"><button type="button" className="boton chico" onClick={() => setAbrir('editar')}><Pencil size={14} aria-hidden />Editar</button>{!usaBanco(c) && <button type="button" className="boton chico" onClick={() => setAbrir('saldo')}>{c.saldo == null ? 'Llevar el saldo' : 'Corregir saldo'}</button>}{credito && <button type="button" className="boton chico" onClick={() => setAbrir('pagar')}><ArrowLeftRight size={14} aria-hidden />Pagar tarjeta</button>}<button type="button" className="boton chico texto-peligro" onClick={() => setAbrir('borrar')}><Trash2 size={14} aria-hidden />Borrar</button></div>}</div>
+      {!c ? <h2 className="grande">Todas sus tarjetas</h2> : <Escogida c={c} detalle={detalleCuenta(c)}>
+        <button type="button" className="boton primario" onClick={() => setAbrir('editar')}><Pencil size={16} aria-hidden />Editar tarjeta</button>
+        {credito && <button type="button" className="boton" onClick={() => setAbrir('pagar')}><ArrowLeftRight size={16} aria-hidden />Pagar tarjeta</button>}
+        {!usaBanco(c) && <button type="button" className="boton" onClick={() => setAbrir('saldo')}><Scale size={16} aria-hidden />{c.saldo == null ? 'Llevar el saldo' : 'Corregir saldo'}</button>}
+        <button type="button" className="boton texto-peligro" onClick={() => setAbrir('borrar')}><Trash2 size={16} aria-hidden />Borrar</button>
+      </Escogida>}
       <div className="kpis">
         <div data-tono="heroe"><span className="rot">Salió en {nombreMes(mes, false)}</span><span className="valor"><Dinero v={actual.gasto} /></span><small>{compras(actual.cantidad)}</small></div>
         <div data-tono="info"><span className="rot">El mes anterior</span><span className="valor"><Dinero v={previo.gasto} /></span><small>{cambio === 0 ? 'Igual que este mes' : <>Este mes lleva <Dinero v={Math.abs(cambio)} /> {cambio > 0 ? 'más' : 'menos'}</>}</small></div>

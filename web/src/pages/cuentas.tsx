@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ArrowLeftRight, CreditCard, Landmark, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, CreditCard, Landmark, Pencil, Plus, Scale, Trash2 } from 'lucide-react';
 import { fechaCorta, hoy, nombreMes } from '../../../shared/fechas.ts';
 import { usar } from '../api.ts';
 import type { Cuenta, Tasa } from '../tipos.ts';
-import { Carga, detalleCuenta, Dinero, Encabezado, enColones, esTarjeta, ICONO_CUENTA, MesNav, Vacio } from '../ui/base.tsx';
+import { Carga, detalleCuenta, Dinero, Encabezado, enColones, Escogida, esTarjeta, ICONO_CUENTA, MesNav, Vacio, Viendo } from '../ui/base.tsx';
 import { AjustarSaldo, BorrarCuenta, EditorCuenta, usaBanco } from './editor-cuenta.tsx';
 import { EditorMovimiento } from './movimiento-editor.tsx';
 import { TablaMovimientos, type Pagina } from './movimientos.tsx';
@@ -44,12 +44,16 @@ export default function Cuentas() {
       <nav className="fichas-tarjeta" aria-label="Cuentas">{fichas.map((x) => { const I = ICONO_CUENTA[x.tipo]; const b = data.find((y) => y.id === x.banco_id); return (
         <Link key={x.id} to={ruta(x.id)} className="ficha-tarjeta" data-color={x.color} data-clara={x.tipo === 'efectivo' || undefined} data-inactiva={!x.activo || undefined} aria-current={x.id === c?.id || undefined}>
           <span><b>{x.nombre}</b><I size={19} aria-hidden /></span><small>{x.tipo === 'efectivo' ? 'Billetes y monedas' : b ? `Sale de ${b.nombre}` : detalleCuenta(x)}</small>
-          {x.saldo != null ? <><span className="sale"><Dinero v={x.saldo} m={x.moneda} /></span><small>Disponible</small></> : <small className="sale-nota">Solo movimientos</small>}</Link>); })}</nav>
+          {x.saldo != null ? <><span className="sale"><Dinero v={x.saldo} m={x.moneda} /></span><small>Disponible</small></> : <small className="sale-nota">Solo movimientos</small>}{x.id === c?.id && <Viendo />}</Link>); })}</nav>
       {!propias.some((x) => x.tipo === 'cuenta') && <section className="panel"><Vacio titulo="Agregue su primera cuenta" accion={<button type="button" className="boton primario" onClick={() => setAbrir('nueva')}>Agregar cuenta</button>}>La cuenta es donde tiene el dinero. Basta con el nombre; nunca se guarda el número. Después puede ligarle sus tarjetas.</Vacio></section>}
       {c && <>
-        <div className="seccion-alto"><h2 className="grande">{c.nombre}</h2>
-          {efectivo ? <button type="button" className="boton chico" onClick={() => setAbrir('anotar')}><Plus size={14} aria-hidden />Anotar pago en efectivo</button>
-            : <div className="acciones"><button type="button" className="boton chico" onClick={() => setAbrir('editar')}><Pencil size={14} aria-hidden />Editar</button>{!usaBanco(c) && <button type="button" className="boton chico" onClick={() => setAbrir('saldo')}>{c.saldo == null ? 'Llevar el saldo' : 'Corregir saldo'}</button>}<button type="button" className="boton chico" onClick={() => setAbrir('transferir')}><ArrowLeftRight size={14} aria-hidden />Transferir</button><button type="button" className="boton chico texto-peligro" onClick={() => setAbrir('borrar')}><Trash2 size={14} aria-hidden />Borrar</button></div>}</div>
+        <Escogida c={c} detalle={efectivo ? 'Billetes y monedas' : detalleCuenta(c)}>
+          {efectivo ? <button type="button" className="boton" onClick={() => setAbrir('anotar')}><Plus size={16} aria-hidden />Anotar pago en efectivo</button> : <>
+            <button type="button" className="boton primario" onClick={() => setAbrir('editar')}><Pencil size={16} aria-hidden />Editar cuenta</button>
+            {!usaBanco(c) && <button type="button" className="boton" onClick={() => setAbrir('saldo')}><Scale size={16} aria-hidden />{c.saldo == null ? 'Llevar el saldo' : 'Corregir saldo'}</button>}
+            <button type="button" className="boton" onClick={() => setAbrir('transferir')}><ArrowLeftRight size={16} aria-hidden />Transferir</button>
+            <button type="button" className="boton texto-peligro" onClick={() => setAbrir('borrar')}><Trash2 size={16} aria-hidden />Borrar</button></>}
+        </Escogida>
         <div className="kpis">
           {c.saldo != null && <div data-tono="heroe"><span className="rot">Disponible</span><span className="valor"><Dinero v={c.saldo} m={c.moneda} /></span><small>Saldo definido el {fechaCorta(c.saldo_fecha)}</small></div>}
           <div data-tono="entra"><span className="rot">Entró en {nombreMes(mes, false)}</span><span className="valor"><Dinero v={movs.data?.entro ?? 0} m={c.moneda} /></span></div>

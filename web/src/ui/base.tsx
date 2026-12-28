@@ -103,6 +103,13 @@ export function CampoMonto({ valor, cambiar, id, moneda = 'CRC', grande, requeri
 }
 
 /** Qué se puede hacer con cada cosa de una lista, siempre a la vista y con su nombre. `iconos` es para tablas apretadas. */
+/** Marca, en una fila de fichas, cuál es la que está abierta abajo. */
+export const Viendo = () => <span className="viendo"><Check size={13} aria-hidden />Viendo</span>;
+/** La cuenta o tarjeta escogida, con todo lo que se le puede hacer. */
+export function Escogida({ c, detalle, children }: { c: Cuenta; detalle: string; children: ReactNode }) {
+  const I = ICONO_CUENTA[c.tipo];
+  return <section className="panel escogida" data-color={c.color} aria-label={c.nombre}><span className="ficha" data-color={c.color} aria-hidden><I size={20} /></span><div className="crece"><h2 className="grande">{c.nombre}</h2><small>{detalle}</small></div><div className="acciones">{children}</div></section>;
+}
 export function Acciones({ nombre, editar, borrar, verbo = 'Borrar', iconos, children }: { nombre: string; editar?: () => void; borrar?: () => void; verbo?: string; iconos?: boolean; children?: ReactNode }) {
   const clase = iconos ? 'icono' : 'boton chico';
   return (

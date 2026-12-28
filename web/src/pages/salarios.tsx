@@ -54,7 +54,7 @@ function Colilla({ s, empresa, editar }: { s: Salario; empresa: Empresa; editar:
   return (
     <>
       <Link to={`/salarios?anio=${s.anio}`} className="volver no-imprimir"><ChevronLeft size={16} aria-hidden />Salarios</Link>
-      <Encabezado titulo={`Salario de ${nombreMes(mesIso(s))}`} bajada={<>{empresa.nombre}. Pago del {fechaLarga(s.fecha_pago)}{s.nota && `. ${s.nota}`}</>}><div className="acciones no-imprimir"><button type="button" className="boton texto-peligro" onClick={() => setBorrar(true)}><Trash2 size={15} aria-hidden />Borrar</button><VerPdf s={s} empresa={empresa} /><button type="button" className="boton" onClick={editar}><Pencil size={16} aria-hidden />{s.entrada ? 'Editar' : 'Recalcular'}</button>
+      <Encabezado titulo={`Salario de ${nombreMes(mesIso(s))}`} bajada={<>{empresa.nombre}, pago del {fechaLarga(s.fecha_pago)}{s.nota && `. ${s.nota}`}</>}><div className="acciones no-imprimir"><VerPdf s={s} empresa={empresa} /><button type="button" className="boton" onClick={editar}><Pencil size={16} aria-hidden />{s.entrada ? 'Editar' : 'Recalcular'}</button><button type="button" className="boton texto-peligro" onClick={() => setBorrar(true)}><Trash2 size={15} aria-hidden />Borrar</button>
         <button type="button" className="boton primario" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/salarios/${s.id}/al-plan`, listo: 'El salario está en el presupuesto' })}>Llevar al presupuesto</button></div></Encabezado>
       <div className="kpis">
         <div data-tono="heroe"><span className="rot">Neto</span><span className="valor"><Dinero v={s.neto} /></span><small>Lo que recibe</small></div>

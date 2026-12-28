@@ -380,3 +380,19 @@ button.lin-que { width: 100%; text-align: left; cursor: pointer; } .lin-que smal
 .tira.varios { flex-wrap: wrap; justify-content: flex-start; gap: 8px; } .tira.varios b { margin-right: auto; }
 @media (max-width: 820px) { .elegir { padding-inline: 16px; } [data-eligiendo] .mov { grid-template-columns: 26px minmax(0, 1fr) auto 16px; } [data-eligiendo] .mov > input { display: block; } [data-eligiendo] .mov > .mov-cat { grid-column: 2 / -1; } .tira.varios select { flex: 1 1 40%; min-width: 0; } .tira.varios b { flex: 1 0 100%; } .tira.varios .boton { flex: 1; } }
 @media (max-width: 480px) { .tres.cifras { grid-template-columns: 1fr; gap: 6px; } .tres.cifras > * { flex-direction: row; justify-content: space-between; align-items: baseline; } }
+/* La ficha escogida y su bloque de acciones se leen como una sola cosa. */
+.viendo { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; margin-top: 6px; padding: 1px 9px 1px 6px; border-radius: 99px; background: #fff; color: #0c3440; font-size: .82rem; font-weight: 620; } .ficha-tarjeta[data-clara] .viendo { background: var(--primario); color: var(--sobre-primario); } .ficha-tarjeta[data-clara] .viendo svg { color: inherit; } .ficha-tarjeta:not([aria-current]):hover { transform: translateY(-2px); box-shadow: var(--sombra-2); }
+.escogida { display: flex; flex-flow: row wrap; align-items: center; gap: 12px; border-left: 4px solid var(--k, var(--primario)); } .escogida .crece { flex: 1 1 180px; min-width: 0; } .escogida h2 { margin: 0; overflow-wrap: anywhere; } .escogida .acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.rejilla .panel > .fila-acciones { align-self: stretch; }
+@media (max-width: 820px) { .escogida .acciones { flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; } .escogida .boton { min-height: 46px; padding-inline: 8px; } }
+/* En el teléfono nada queda cortado a la derecha y lo principal va de primero. */
+@media (max-width: 820px) {
+  .pestanas { flex-wrap: wrap; overflow: visible; width: 100%; } .pestanas > * { flex: 1 1 auto; justify-content: center; text-align: center; min-height: 40px; }
+  .encabezado .acciones:has(> :nth-child(2)) { flex: 1 1 auto; } .encabezado .acciones:has(> :nth-child(2)) > * { flex: 1 1 auto; } .encabezado .acciones:has(> :nth-child(3)) > .primario { order: -1; flex-basis: 100%; } .encabezado .mes-nav { justify-content: space-between; } .encabezado .acciones > details > summary { width: 100%; }
+}
+@media (max-width: 480px) { .pestanas > *, .pestanas button { padding-inline: 6px; font-size: .92rem; } .encabezado .acciones:has(> :nth-child(3)) > .mes-nav { flex-basis: 100%; } }
+/* Todo lo que se toca en el teléfono tiene alto para el dedo, sin mover lo que está alrededor. */
+@media (max-width: 820px) {
+  .boton.chico { min-height: 42px; }
+  main :is(.volver, .enlace, .editable, .panel-alto > a, .barra-filtros > .enlace, .art > .sin-estilo, dt > a) { padding-block: 10px; margin-block: -10px; } main :is(.volver, .panel-alto > a) { display: inline-flex; align-items: center; }
+}

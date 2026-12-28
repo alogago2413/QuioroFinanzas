@@ -67,7 +67,7 @@ function Todas() {
       <div className="panel-alto"><h2><span className="ficha" data-color={3} aria-hidden><ShoppingBasket size={17} /></span><Link className="cubre" to={`/listas/${l.id}`}>{l.nombre}</Link></h2></div><small>{[conMes && nombreMes(l.periodo), l.lugar, lugarDe(l)].filter(Boolean).join(', ')}</small>
       <span className="cifra">{l.echados ? <Dinero v={l.canasto} /> : l.articulos}</span><small>{l.echados ? 'en el canasto' : l.articulos === 1 ? 'artículo por comprar' : 'artículos por comprar'}</small>
       <Barra valor={l.echados} total={l.articulos} /><small>{l.articulos === 0 ? 'Todavía sin artículos' : `${l.echados} de ${l.articulos} artículos echados`}</small>
-      <Acciones nombre={l.nombre} borrar={() => setBorrar(l)}><Link className="boton chico" to={`/listas/${l.id}`}>Abrir</Link></Acciones>
+      <Acciones nombre={l.nombre} borrar={() => setBorrar(l)}><Link className="boton chico primario" to={`/listas/${l.id}`}>Abrir lista</Link></Acciones>
     </article>))}</div>;
   return (
     <>

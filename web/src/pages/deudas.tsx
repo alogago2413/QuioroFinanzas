@@ -79,7 +79,7 @@ export default function Deudas() {
     <>
       {ver ? <>
         <Link to={ver.acreedor ? rutaLugar(ver) : '/deudas'} className="volver"><ChevronLeft size={16} aria-hidden />{ver.acreedor || 'Deudas'}</Link>
-        <Encabezado titulo={ver.nombre} bajada={ver.acreedor || undefined}><button type="button" className="boton" onClick={() => setSaldo(ver)}>Corregir saldo</button><button type="button" className="boton" onClick={() => setBorrar(ver)}><Trash2 size={15} aria-hidden />Borrar</button><button type="button" className="boton" onClick={() => setEditar(ver)}><Pencil size={15} aria-hidden />Editar</button>{ver.saldo > 0 && <button type="button" className="boton primario" onClick={() => setPagar(ver)}>Registrar pago</button>}</Encabezado>
+        <Encabezado titulo={ver.nombre} bajada={ver.acreedor || undefined}><button type="button" className="boton" onClick={() => setSaldo(ver)}>Corregir saldo</button><button type="button" className="boton" onClick={() => setEditar(ver)}><Pencil size={15} aria-hidden />Editar</button><button type="button" className="boton texto-peligro" onClick={() => setBorrar(ver)}><Trash2 size={15} aria-hidden />Borrar</button>{ver.saldo > 0 && <button type="button" className="boton primario" onClick={() => setPagar(ver)}>Registrar pago</button>}</Encabezado>
         <section className="deuda-alto">
           <div><small>Debe</small><b className="cifra"><Dinero v={ver.saldo} m={ver.moneda} /></b></div>
           <Avance d={ver} /><Datos d={ver} />
