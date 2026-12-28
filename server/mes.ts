@@ -1,9 +1,9 @@
 import { aplicarDepositos, calendarioAhorro, type Cuota, type Frecuencia } from '../shared/ahorros.ts';
-import { diaDe, hoy } from '../shared/fechas.ts';
+import { diaDe, hoy, mesDe } from '../shared/fechas.ts';
 import { resumirMes, type MovimientoMes, type MovimientoPlan, type Partida, type ResumenMes, type TipoPartida } from '../shared/presupuesto.ts';
 import { simple } from '../shared/trabajo.ts';
 import { db, type Consultas } from './db.ts';
-import { insertar } from './crud.ts';
+import { actualizar, insertar } from './crud.ts';
 
 export interface Ahorro {
   id: number; nombre: string; meta: number; inicial: number; cuota: number; frecuencia: Frecuencia; dia1: number; dia2: number;
@@ -24,6 +24,36 @@ export async function listarAhorros(q: Consultas, uid: number): Promise<AhorroCo
 export interface FilaPartida { id: number; mes: string; tipo: TipoPartida; ref_id: number | null; sobre: number; nombre: string; categoria_id: number | null; planeado: number; quincena: 1 | 2; dia: number; hecho: number }
 type Nueva = Omit<FilaPartida, 'id' | 'mes' | 'hecho'>;
 
+interface Fijo { id: number; nombre: string; categoria_id?: number | null; sobre?: number; monto: number; quincena: 1 | 2; dia: number; monto2?: number; dia2?: number; activo?: number; desde?: string; hasta?: string | null }
+/** Un gasto fijo puede pagarse en dos partes: una línea en cada quincena. */
+const partesDe = (g: Fijo): { planeado: number; quincena: 1 | 2; dia: number }[] => [
+  { planeado: g.monto, quincena: g.quincena, dia: g.dia }, ...(g.monto2 && !g.sobre ? [{ planeado: g.monto2, quincena: 2 as const, dia: g.dia2 || 30 }] : [])];
+
+/** Lleva el cambio de un ingreso o gasto fijo a los presupuestos abiertos, del mes en curso en adelante.
+ *  No toca donde ya hay algo pagado; al editar, tampoco lo que la persona ajustó a mano en ese mes. */
+export async function cambiarEnPresupuestos(q: Consultas, uid: number, tipo: 'ingreso' | 'gasto', antes: Fijo, despues: Omit<Fijo, 'id'> | null): Promise<number> {
+  if (despues && !despues.activo) return 0;
+  const lineas = await q.todos<FilaPartida & { pagos: number }>(
+    `SELECT p.*, (SELECT COUNT(*) FROM movimientos m WHERE m.partida_id = p.id AND m.user_id = p.user_id) pagos FROM partidas p
+     JOIN meses x ON x.user_id = p.user_id AND x.mes = p.mes AND x.cerrado = 0
+     WHERE p.user_id = ? AND p.tipo = ? AND p.ref_id = ? AND p.mes >= ? ORDER BY p.quincena, p.dia, p.id`, [uid, tipo, antes.id, mesDe(hoy())]);
+  const firma = (l: { planeado: number; quincena: number; dia: number }[]) => l.map((x) => `${x.planeado}:${x.quincena}:${x.dia}`).sort().join();
+  let cantidad = 0;
+  for (const [mes, suyas] of Map.groupBy(lineas, (p) => p.mes)) {
+    if (suyas.some((p) => p.hecho || p.pagos)) continue;
+    if (despues && (firma(suyas) !== firma(partesDe(antes)) || (despues.desde && despues.desde > mes) || (despues.hasta && despues.hasta < mes))) continue;
+    const nuevas = despues ? partesDe({ ...despues, id: antes.id }) : [];
+    for (const [i, parte] of nuevas.entries()) {
+      const datos = { nombre: despues!.nombre, categoria_id: despues!.categoria_id ?? null, sobre: despues!.sobre ? 1 : 0, ...parte };
+      if (suyas[i]) await actualizar(q, 'partidas', uid, suyas[i].id, datos);
+      else await insertar(q, 'partidas', uid, { mes, tipo, ref_id: antes.id, ...datos });
+    }
+    for (const sobra of suyas.slice(nuevas.length)) await q.correr('DELETE FROM partidas WHERE id = ? AND user_id = ?', [sobra.id, uid]);
+    cantidad += 1;
+  }
+  return cantidad;
+}
+
 /** Partidas que corresponden al mes según los catálogos. */
 async function partidasDeCatalogo(q: Consultas, uid: number, mes: string): Promise<Nueva[]> {
   const nuevas: Nueva[] = [];
@@ -32,11 +62,10 @@ async function partidasDeCatalogo(q: Consultas, uid: number, mes: string): Promi
     'SELECT * FROM ingresos WHERE user_id = ? AND activo = 1 AND desde <= ? AND (hasta IS NULL OR hasta >= ?) ORDER BY quincena, dia', [uid, mes, mes])) {
     nuevas.push({ ...base, tipo: 'ingreso', ref_id: i.id, nombre: i.nombre, planeado: i.monto, quincena: i.quincena, dia: i.dia });
   }
-  for (const g of await q.todos<{ id: number; nombre: string; categoria_id: number | null; sobre: number; monto: number; quincena: 1 | 2; dia: number; monto2: number; dia2: number }>(
+  for (const g of await q.todos<Fijo & { categoria_id: number | null; sobre: number }>(
     'SELECT * FROM gastos_fijos WHERE user_id = ? AND activo = 1 ORDER BY quincena, dia', [uid])) {
     const comun = { tipo: 'gasto' as const, ref_id: g.id, nombre: g.nombre, categoria_id: g.categoria_id, sobre: g.sobre };
-    nuevas.push({ ...comun, planeado: g.monto, quincena: g.quincena, dia: g.dia });
-    if (g.monto2 > 0 && !g.sobre) nuevas.push({ ...comun, planeado: g.monto2, quincena: 2, dia: g.dia2 || 30 });
+    for (const parte of partesDe(g)) nuevas.push({ ...comun, ...parte });
   }
   for (const d of await q.todos<{ id: number; nombre: string; cuota: number; saldo: number; dia: number; moneda: string }>(
     "SELECT * FROM deudas WHERE user_id = ? AND activo = 1 AND en_presupuesto = 1 AND en_planilla = 0 AND cuota > 0 AND saldo > 0 AND moneda = 'CRC' AND substr(inicio, 1, 7) <= ? ORDER BY dia", [uid, mes])) {

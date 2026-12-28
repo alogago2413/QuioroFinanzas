@@ -106,6 +106,8 @@ meses.delete('/:mes', async (c) => {
   return c.json({ ok: true });
 });
 
+/** La otra mitad de un gasto que se paga en las dos quincenas. */
+const segundaParte = z.object({ segunda: z.object({ planeado: f.montoPositivo, dia: f.dia }).nullable().default(null) });
 const datosPartida = z.object({
   nombre: f.texto(), categoria_id: f.ref, sobre: f.si, planeado: f.monto, quincena: f.quincena, dia: f.dia,
 }).refine((d) => !d.sobre || d.categoria_id, { path: ['categoria_id'], message: 'un gasto variable necesita una categoría' });
@@ -113,14 +115,16 @@ const datosPartida = z.object({
 meses.post('/:mes/partidas', async (c) => {
   const uid = c.get('usuario').id;
   const mes = mesParam(c.req.param('mes'));
-  const { tipo, repetir, ...d } = await leerCuerpo(c, datosPartida.and(z.object({ tipo: z.enum(['ingreso', 'gasto']), repetir: z.boolean().default(false) })));
+  const { tipo, repetir, segunda, ...d } = await leerCuerpo(c, datosPartida.and(segundaParte).and(z.object({ tipo: z.enum(['ingreso', 'gasto']), repetir: z.boolean().default(false) })));
+  if (segunda && (tipo !== 'gasto' || d.sobre)) throw new ErrorApi(422, 'Solo un gasto con fecha se puede dividir en dos quincenas.');
   if (repetir && !d.planeado) throw new ErrorApi(422, 'Escriba el monto para poder repetirlo cada mes.');
   await exigirAbierto(db, uid, mes);
   await verificarRefs(db, uid, [['categorias', d.categoria_id]]);
   const id = await transaccion(async (t) => {
     // Si se repite, queda también en el catálogo, ligado para que no se agregue dos veces.
     const comun = { nombre: d.nombre, monto: d.planeado, quincena: d.quincena, dia: d.dia };
-    const ref_id = !repetir ? null : tipo === 'ingreso' ? await insertar(t, 'ingresos', uid, { ...comun, desde: mes }) : await insertar(t, 'gastos_fijos', uid, { ...comun, categoria_id: d.categoria_id, sobre: d.sobre });
+    const ref_id = !repetir ? null : tipo === 'ingreso' ? await insertar(t, 'ingresos', uid, { ...comun, desde: mes }) : await insertar(t, 'gastos_fijos', uid, { ...comun, categoria_id: d.categoria_id, sobre: d.sobre, ...(segunda ? { monto2: segunda.planeado, dia2: segunda.dia } : {}) });
+    if (segunda) await insertar(t, 'partidas', uid, { mes, tipo, ...d, ...segunda, quincena: 2, ref_id });
     return insertar(t, 'partidas', uid, { mes, tipo, ...d, ref_id });
   });
   return c.json({ id }, 201);
@@ -130,9 +134,13 @@ partidas.put('/:id', async (c) => {
   const uid = c.get('usuario').id;
   const p = await obtener<FilaPartida>(db, 'partidas', uid, idDe(c));
   await exigirAbierto(db, uid, p.mes);
-  const d = await leerCuerpo(c, datosPartida);
+  const { segunda, ...d } = await leerCuerpo(c, datosPartida.and(segundaParte));
+  if (segunda && (p.tipo !== 'gasto' || d.sobre)) throw new ErrorApi(422, 'Solo un gasto con fecha se puede dividir en dos quincenas.');
   await verificarRefs(db, uid, [['categorias', d.categoria_id]]);
-  await actualizar(db, 'partidas', uid, p.id, d);
+  await transaccion(async (t) => {
+    await actualizar(t, 'partidas', uid, p.id, d);
+    if (segunda) await insertar(t, 'partidas', uid, { mes: p.mes, tipo: p.tipo, ref_id: p.ref_id, ...d, ...segunda, quincena: 2 });
+  });
   return c.json({ ok: true });
 });
 

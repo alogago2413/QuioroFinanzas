@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { hoy } from '../../shared/fechas.ts';
 import { actualizar, crud, obtener } from '../crud.ts';
 import { esTarjeta, ligarPendientes, porCuenta, SALDO, type TipoCuenta } from '../cuentas.ts';
+import { cambiarEnPresupuestos } from '../mes.ts';
 import { tasasDe } from '../tasas.ts';
 import { db, transaccion } from '../db.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
@@ -89,10 +90,11 @@ export const ingresos = crud('ingresos', z.object({
   nombre: f.texto(), fuente: f.opcional(80), monto: f.montoPositivo, quincena: f.quincena, dia: f.dia,
   desde: f.mes, hasta: f.mes.nullable().default(null), activo: f.si, nota: f.opcional(),
 }).refine((d) => !d.hasta || d.hasta >= d.desde, { path: ['hasta'], message: 'no puede ser anterior al inicio' }),
-{ orden: 'activo DESC, quincena, dia, id' });
+{ orden: 'activo DESC, quincena, dia, id', enPresupuestos: (q, uid, antes, despues) => cambiarEnPresupuestos(q, uid, 'ingreso', antes as never, despues as never) });
 
 export const gastosFijos = crud('gastos_fijos', z.object({
   nombre: f.texto(), categoria_id: f.ref, sobre: f.si, monto: f.montoPositivo, quincena: f.quincena, dia: f.dia,
   monto2: f.monto.default(0), dia2: f.dia0, activo: f.si, nota: f.opcional(),
-}).refine((d) => !d.sobre || d.categoria_id, { path: ['categoria_id'], message: 'un gasto variable necesita una categoría' }),
-{ orden: 'activo DESC, quincena, dia, id', refs: { categoria_id: 'categorias' } });
+}).refine((d) => !d.sobre || d.categoria_id, { path: ['categoria_id'], message: 'un gasto variable necesita una categoría' })
+  .refine((d) => !d.monto2 || d.sobre || d.quincena === 1, { path: ['quincena'], message: 'si se paga en dos partes, la primera va en la I quincena' }),
+{ orden: 'activo DESC, quincena, dia, id', refs: { categoria_id: 'categorias' }, enPresupuestos: (q, uid, antes, despues) => cambiarEnPresupuestos(q, uid, 'gasto', antes as never, despues as never) });
