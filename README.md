@@ -61,12 +61,12 @@ En **Presupuesto → Nuevo presupuesto** elija el mes y con qué empezar: sus in
 
 El mes se ve por tipos: ingresos, gastos fijos separados por categoría, gastos del día a día, deudas y ahorros. Al tocar una línea se abre ahí mismo lo que lleva registrado. Un movimiento cargado al presupuesto que no corresponde a ninguna línea aparece solo en **Gastos extra**, y con el lápiz se puede pasar a una línea. Con el basurero se borra un movimiento, y **Quitar del presupuesto** saca la línea solo de ese mes.
 
-Con el botón **PDF** el presupuesto se descarga, se imprime o se comparte desde el menú del teléfono (WhatsApp, correo u otra aplicación).
+Con el botón **PDF** el presupuesto se descarga o se comparte, como PDF o como imagen, desde el menú del teléfono (WhatsApp, correo u otra aplicación).
 
 ## Movimientos y compras de Wallet
 
 - **Movimientos** muestra solo lo que lleva aparte: gastos, ingresos y transferencias ligados a una cuenta o tarjeta, sin presupuesto. Lo cargado a un presupuesto se ve en ese presupuesto y no se repite. El detalle de cada cuenta y tarjeta sí muestra todo lo que pasó por ella.
-- Lo que llega de Apple Wallet queda en su propia pantalla, **Wallet**, y no aparece en Movimientos ni cuenta en nada hasta que usted lo apruebe. Lo rechazado se puede recuperar.
+- Lo que llega de Apple Wallet queda en su propia pantalla, **Wallet**, y no aparece en Movimientos ni cuenta en nada hasta que usted lo apruebe. Lo rechazado se puede recuperar. Un pago que llegue marcado como rechazado por el banco no se registra.
 - Al aprobar, o al anotar uno a mano, usted escoge en cuál presupuesto cuenta, aunque sea de otro mes, y a qué línea pertenece o si es un gasto extra. Si no escoge nada, queda sin presupuesto y sin categoría, solo para llevar el control.
 - Un mes cerrado no recibe movimientos nuevos.
 
@@ -87,7 +87,7 @@ Cada persona agrega las que usa. Todas tienen **compra** y **venta** en colones:
 
 - Registre a la persona, con su correo y teléfono, y lo que le prestó. Con tasa 0 no se calcula ni se menciona ningún interés; si cobra intereses, define la tasa anual y, si quiere, otra por atraso.
 - La **forma de pago** puede ser sin fecha fija, un solo pago, cada semana, quincena o mes, o cada cierta cantidad de días. De ahí salen las fechas y lo atrasado.
-- Al registrar un abono se abre su **comprobante**: se envía por correo con el PDF adjunto, por WhatsApp o se descarga. WhatsApp abre el mensaje escrito y usted lo envía; el PDF se adjunta desde el menú de compartir del teléfono.
+- Al registrar un abono se abre su **comprobante**: se comparte como PDF o como imagen, se descarga o se envía por correo con el PDF adjunto. En el teléfono, **Compartir** abre el menú donde se escoge WhatsApp u otra aplicación; en la computadora se descarga y se adjunta.
 - Si activa los recordatorios de un préstamo, Caudal le escribe a la persona según su forma de pago: vea [docs/RECORDATORIOS.md](docs/RECORDATORIOS.md#a-quien-le-debe).
 - **Enviar estado de cuenta** manda un correo con el detalle y el PDF adjunto: cada préstamo con sus movimientos, su saldo y los pagos que faltan. Los recordatorios automáticos llevan el detalle en el correo, sin PDF.
 - Los PDF se abren dentro de Caudal, con botones para enviar, compartir o descargar.

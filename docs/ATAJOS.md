@@ -14,13 +14,14 @@ En **iOS 27** la automatización va dentro del atajo; ya no se crea desde una pe
 2. En **Atajos** toque **+**. Busque **Automatización**, escoja **Cartera** y **Cuando acerco una tarjeta de pago o pase**. Queda como el primer bloque.
 3. Agregue la acción **Obtener contenido de URL** con la dirección que muestra Caudal, terminada en `/api/v1/transacciones`.
 4. Método **POST**. Encabezado `Authorization` con el valor `Bearer ` seguido de la llave.
-5. Cuerpo **JSON** con tres campos de texto, tomados de la variable **Transacción** del primer bloque:
+5. Cuerpo **JSON** con cuatro campos de texto, tomados de la variable **Transacción** del primer bloque:
 
 | Campo | Dato |
 | --- | --- |
 | `monto` | Monto, Cantidad o Importe |
 | `comercio` | Comercio |
 | `tarjeta` | Tarjeta o pase |
+| `nombre` | Nombre |
 
 6. En el primer bloque encienda **Automatización** y apague **Confirmar antes de ejecutar**. En **ⓘ > Privacidad** permita ejecutarlo con el iPhone bloqueado.
 
@@ -34,13 +35,15 @@ Para comprobarlo sin comprar nada, ejecute el atajo a mano: llega sin datos de c
 - Muestra cómo llegó cada compra: tarjeta, monto y moneda. Si la moneda no venía, usa su moneda principal y lo avisa para que la corrija.
 - Si por error llegara un número de tarjeta completo, guarda solo los últimos 4 dígitos.
 - Deja la compra en **Wallet**. No cuenta en nada hasta que usted la apruebe. Si ya conoce el comercio, al escoger un presupuesto propone la línea.
+- Descarta los pagos que lleguen marcados como rechazados (`rechazado`, `declinado`, `denegado`, `declined` y similares, en cualquier campo). Quedan anotados en **Últimas compras recibidas**, sin crear una compra.
+- Avisa si hay dos compras iguales con 30 minutos o menos de diferencia, por si una fue un intento rechazado.
 - Convierte otras monedas con el tipo de cambio que usted definió en **Monedas**.
 - Ignora una compra idéntica recibida en menos de dos minutos. Dos compras reales iguales en ese lapso cuentan como una; anote la segunda a mano.
 
 - Actualiza el saldo de la tarjeta al aprobar la compra, o el de la cuenta a la que está ligada, si usted decidió llevarlo.
 - Muestra en **Conectar iPhone** las últimas compras recibidas y las que fallaron, con el motivo y un botón para anotarlas a mano. Lo que nunca salió del teléfono no puede aparecer ahí.
 
-También acepta los campos en inglés: `amount`, `merchant` y `card`.
+También acepta los campos en inglés: `amount`, `merchant`, `card`, `name` y `status`.
 
 La moneda se toma del campo `moneda` o del símbolo que traiga el monto, como `₡` o `US$`. No está confirmado que Atajos ofrezca la moneda como dato aparte; por eso se puede corregir al aprobar.
 
@@ -48,6 +51,7 @@ Campos opcionales: `moneda` (`CRC`, `USD` o `EUR`), `fecha` e `id`, un identific
 
 ## Límites
 
+- Apple no documenta cómo se ve un pago rechazado en Atajos. Si llega igual que uno aprobado, Caudal no puede distinguirlo: queda por aprobar, sin contar en nada, y se rechaza ahí. El campo `nombre` se guarda en las recepciones para poder reconocerlo.
 - Solo llegan pagos hechos con Apple Pay. La tarjeta física y las compras en línea sin Apple Pay se anotan a mano.
 - Si no hay internet o el servidor está dormido, la compra puede perderse. Atajos no garantiza un reintento.
 - Quien tenga la llave puede agregar compras, pero no leer sus finanzas. Si pierde el teléfono, anúlela en Caudal.
