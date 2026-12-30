@@ -1,6 +1,6 @@
 {
-  "name": "caudal",
-  "version": "1.21.2",
+  "name": "quioro-finanzas",
+  "version": "1.22.0",
   "private": true,
   "type": "module",
   "engines": {
