@@ -4,13 +4,14 @@ import { claveNueva, correo, nombrePersona, texto } from '../campos.ts';
 import { anotarAcceso } from '../accesos.ts';
 import { config } from '../config.ts';
 import { correoListo, enviarCorreo } from '../correo.ts';
-import { avisar, avisarAdministracion, correoCambioDireccion, correoClaveCambiada, correoConfirmar, correoOlvido, correoYaExiste, limitarCorreosAcceso } from '../correos-acceso.ts';
-import { db, transaccion } from '../db.ts';
+import { avisar, correoCambioDireccion, correoClaveCambiada, correoConfirmar, correoOlvido, correoYaExiste, limitarCorreosAcceso } from '../correos-acceso.ts';
+import { db, transaccion, type Consultas } from '../db.ts';
 import { ErrorApi, leerCuerpo } from '../errores.ts';
 import {
   alargarSesion, abrirSesion, auditar, cerrarSesion, crearHash, exigirSesion, huella, iguales, ipDe, limitar, limpiarLimite,
   nuevoToken, usuarioDeSesion, verificarClave, type Entorno, type Usuario,
 } from '../seguridad.ts';
+import { sembrarUsuario } from '../semillas.ts';
 
 // Código de un solo uso que se muestra en la consola del servidor mientras no haya superadministrador.
 let codigoInicial: string | null = null;
@@ -22,7 +23,13 @@ async function faltaSuperadmin(): Promise<boolean> {
   return !await db.uno("SELECT 1 x FROM usuarios WHERE rol = 'superadmin' AND clave_hash IS NOT NULL");
 }
 export const modoRegistro = async () =>
-  (await db.uno<{ valor: string }>("SELECT valor FROM ajustes_sistema WHERE clave = 'registro'"))?.valor === 'cerrado' ? 'cerrado' : 'aprobacion';
+  (await db.uno<{ valor: string }>("SELECT valor FROM ajustes_sistema WHERE clave = 'registro'"))?.valor === 'cerrado' ? 'cerrado' : 'abierto';
+
+const CONFIRMO = 'Confirmó su correo y espera aprobación';
+/** Antes una cuenta confirmada esperaba la aprobación del administrador. Las que quedaron así se activan solas. */
+async function activar(t: Consultas, id: number): Promise<void> {
+  if ((await t.correr("UPDATE usuarios SET estado = 'activo' WHERE id = ? AND estado = 'pendiente'", [id])).filas) await sembrarUsuario(t, id);
+}
 
 export const acceso = new Hono<Entorno>();
 
@@ -104,21 +111,25 @@ acceso.post('/confirmar', async (c) => {
      FROM confirmaciones f LEFT JOIN usuarios u ON u.id = f.user_id WHERE f.token_hash = ? AND f.vence > ?`, [llave, Date.now()]);
   if (!x) throw new ErrorApi(403, 'El enlace ya se usó o venció. Vuelva a registrarse para recibir otro.');
   if (!await verificarClave(d.clave, x.clave_hash)) throw new ErrorApi(403, 'La contraseña no es la que registró.');
-  await transaccion(async (t) => {
+  const nueva = await transaccion(async (t) => {
     if (!(await t.correr('DELETE FROM confirmaciones WHERE token_hash = ?', [llave])).filas) throw new ErrorApi(403, 'El enlace ya se usó.');
     if (await t.uno('SELECT 1 x FROM usuarios WHERE correo = ?', [x.correo])) throw new ErrorApi(409, 'Ese correo ya tiene una cuenta. Entre con su contraseña.');
-    if (x.user_id) await t.correr('UPDATE usuarios SET correo = ? WHERE id = ?', [x.correo, x.user_id]);
-    else await t.correr('INSERT INTO usuarios (correo, nombre, clave_hash, creado) VALUES (?, ?, ?, ?)', [x.correo, x.nombre, x.clave_hash, new Date().toISOString()]);
     await t.correr('DELETE FROM confirmaciones WHERE correo = ?', [x.correo]);
+    if (x.user_id) { await t.correr('UPDATE usuarios SET correo = ? WHERE id = ?', [x.correo, x.user_id]); return 0; }
+    const { id } = await t.correr("INSERT INTO usuarios (correo, nombre, clave_hash, estado, creado) VALUES (?, ?, ?, 'activo', ?)", [x.correo, x.nombre, x.clave_hash, new Date().toISOString()]);
+    await sembrarUsuario(t, id);
+    return id;
   });
   if (x.user_id) {
     await auditar(x.correo, 'Cambió su correo', `Antes: ${x.anterior}`);
     if (x.anterior) await avisar(correoCambioDireccion(x.anterior));
     return c.json({ mensaje: 'Correo confirmado. Desde ahora entre con esa dirección.' });
   }
-  await auditar(x.correo, 'Confirmó su correo y espera aprobación');
-  await avisarAdministracion(x.correo);
-  return c.json({ mensaje: 'Correo confirmado y cuenta creada. Le avisaremos por correo cuando el administrador la apruebe; entrará con la contraseña que registró.' }, 201);
+  // Ya demostró que el correo es suyo y escribió su contraseña: entra de una vez.
+  await auditar(x.correo, 'Confirmó su correo y creó su cuenta');
+  await anotarAcceso(c, x.correo, nueva, 'entro');
+  await abrirSesion(c, nueva);
+  return c.json({ entro: true }, 201);
 });
 
 acceso.post('/olvido', async (c) => {
@@ -155,9 +166,13 @@ acceso.post('/entrar', async (c) => {
   await limitar(claveLimite, 10, 900);
   const u = await db.uno<Usuario & { clave_hash: string | null }>('SELECT * FROM usuarios WHERE correo = ?', [d.correo]);
   const correcta = await verificarClave(d.clave, u?.clave_hash);
+  if (correcta && u?.estado === 'pendiente' && await db.uno('SELECT 1 x FROM auditoria WHERE actor = ? AND accion = ?', [u.correo, CONFIRMO])) {
+    await transaccion((t) => activar(t, u.id));
+    u.estado = 'activo';
+  }
   await anotarAcceso(c, d.correo, u?.id ?? null, !correcta || !u ? 'clave' : u.estado === 'activo' ? 'entro' : u.estado);
   if (!correcta || !u) throw new ErrorApi(401, 'El correo o la contraseña no coinciden.');
-  if (u.estado === 'pendiente') throw new ErrorApi(403, 'Su cuenta todavía espera la aprobación del administrador.');
+  if (u.estado === 'pendiente') throw new ErrorApi(403, 'Falta confirmar su correo. Use «¿Olvidó su contraseña?» y abra el enlace que le llegará.');
   if (u.estado === 'bloqueado') throw new ErrorApi(403, 'Su cuenta está bloqueada. Contacte al administrador.');
   await limpiarLimite(claveLimite);
   await abrirSesion(c, u.id);
@@ -177,6 +192,7 @@ acceso.post('/restablecer', async (c) => {
     if (!enlace) throw new ErrorApi(403, 'El enlace ya se usó o venció. Pida uno nuevo.');
     exigirAjena(d.clave, enlace.correo);
     await t.correr('UPDATE usuarios SET clave_hash = ? WHERE id = ?', [hash, enlace.user_id]);
+    await activar(t, enlace.user_id); // el enlace llegó a su correo: queda confirmado
     for (const tabla of ['enlaces_clave', 'confirmaciones', 'sesiones']) await t.correr(`DELETE FROM ${tabla} WHERE user_id = ?`, [enlace.user_id]);
     return enlace;
   });

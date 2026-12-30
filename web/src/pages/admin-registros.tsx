@@ -5,7 +5,7 @@ import { Carga, Encabezado, Pestanas, Vacio } from '../ui/base.tsx';
 interface Acceso { id: number; correo: string; nombre: string | null; fecha: string; resultado: 'entro' | 'clave' | 'pendiente' | 'bloqueado'; ip: string; lugar: string; equipo: string }
 interface Accion { id: number; fecha: string; actor: string; accion: string; detalle: string }
 const cuando = (x: string) => new Date(x).toLocaleString('es-CR', { dateStyle: 'medium', timeStyle: 'short' });
-const RESULTADO = { entro: 'Entró', clave: 'Datos incorrectos', pendiente: 'Sin aprobar', bloqueado: 'Bloqueada' } as const;
+const RESULTADO = { entro: 'Entró', clave: 'Datos incorrectos', pendiente: 'Sin confirmar', bloqueado: 'Bloqueada' } as const;
 const sinTildes = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** Quién intentó entrar, cuándo y desde dónde. */

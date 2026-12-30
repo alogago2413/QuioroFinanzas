@@ -1,6 +1,6 @@
 import type { Moneda } from '../../shared/dinero.ts';
 export interface Usuario { id: number; correo: string; nombre: string; rol: 'usuario' | 'superadmin' }
-export interface Estado { usuario: Usuario | null; falta_superadmin: boolean; registro: 'aprobacion' | 'cerrado'; olvido: boolean }
+export interface Estado { usuario: Usuario | null; falta_superadmin: boolean; registro: 'abierto' | 'cerrado'; olvido: boolean }
 export interface Categoria { id: number; nombre: string; icono: string; color: number; activo: number }
 export type TipoCuenta = 'credito' | 'debito' | 'cuenta' | 'efectivo' | 'sinpe';
 export interface Cuenta { id: number; nombre: string; tipo: TipoCuenta; institucion: string; ultimos4: string; alias_wallet: string; banco_id: number | null; moneda: Moneda; color: number; limite: number; dia_corte: number; dia_pago: number; activo: number; saldo: number | null; saldo_fecha: string }

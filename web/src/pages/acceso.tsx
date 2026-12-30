@@ -14,11 +14,11 @@ export const CONFIRMAR: Campo = { n: 'confirmar', e: 'Confirmar contraseña', t:
 const NOMBRE: Campo = { n: 'nombre', e: 'Nombre', t: 'texto', max: 80, auto: 'name' };
 const TEXTOS: Record<Modo, { titulo: string; bajada: string; boton: string; campos: Campo[] }> = {
   entrar: { titulo: 'Entrar', bajada: 'Use el correo con el que creó su cuenta.', boton: 'Entrar', campos: [CORREO, { n: 'clave', e: 'Contraseña', t: 'clave', auto: 'current-password' }] },
-  registro: { titulo: 'Crear cuenta', bajada: 'Le enviaremos un correo para confirmar que es suyo. Después el administrador revisa la solicitud. Por seguridad, de cada ingreso se guarda la fecha, la IP, el lugar aproximado y el equipo.', boton: 'Crear cuenta', campos: [NOMBRE, CORREO, NUEVA, CONFIRMAR] },
+  registro: { titulo: 'Crear cuenta', bajada: 'Le enviaremos un correo para confirmar que es suyo. Al confirmarlo ya puede entrar. Por seguridad, de cada ingreso se guarda la fecha, la IP, el lugar aproximado y el equipo.', boton: 'Crear cuenta', campos: [NOMBRE, CORREO, NUEVA, CONFIRMAR] },
   inicial: { titulo: 'Configurar Caudal', bajada: 'Esta primera cuenta será la del superadministrador.', boton: 'Crear superadministrador', campos: [{ n: 'codigo', e: 'Código inicial', t: 'texto', ayuda: 'Aparece en la ventana donde inició el servidor.' }, NOMBRE, CORREO, NUEVA, CONFIRMAR] },
   restablecer: { titulo: 'Nueva contraseña', bajada: 'El enlace sirve una sola vez.', boton: 'Guardar contraseña', campos: [{ ...NUEVA, e: 'Contraseña nueva' }, CONFIRMAR] },
   olvido: { titulo: '¿Olvidó su contraseña?', bajada: 'Escriba el correo de su cuenta y le enviaremos un enlace para poner una nueva.', boton: 'Enviar enlace', campos: [CORREO] },
-  confirmar: { titulo: 'Confirme su correo', bajada: 'Escriba la contraseña de su cuenta para terminar.', boton: 'Confirmar', campos: [{ n: 'clave', e: 'Contraseña', t: 'clave', auto: 'current-password' }] },
+  confirmar: { titulo: 'Confirme su correo', bajada: 'Escriba la contraseña que registró para terminar.', boton: 'Confirmar', campos: [{ n: 'clave', e: 'Contraseña', t: 'clave', auto: 'current-password' }] },
 };
 
 export function Acceso({ estado }: { estado: Estado }) {
@@ -30,9 +30,9 @@ export function Acceso({ estado }: { estado: Estado }) {
   const [mensaje, setMensaje] = useState(() => (sessionStorage.getItem(MOTIVO) ? 'La sesión se cerró porque pasó un rato sin usarse. Entre de nuevo para continuar.' : ''));
   useEffect(() => sessionStorage.removeItem(MOTIVO), []);
   const enviar = useMutation({
-    mutationFn: (v: Valores) => pedir<{ mensaje?: string }>(`/acceso/${modo}`, 'POST', modo === 'restablecer' || modo === 'confirmar' ? { ...v, token: secreto } : modo === 'registro' || modo === 'olvido' ? { ...v, sitio } : v),
+    mutationFn: (v: Valores) => pedir<{ mensaje?: string; entro?: boolean }>(`/acceso/${modo}`, 'POST', modo === 'restablecer' || modo === 'confirmar' ? { ...v, token: secreto } : modo === 'registro' || modo === 'olvido' ? { ...v, sitio } : v),
     onSuccess: async (r) => {
-      if (modo !== 'entrar' && modo !== 'inicial') { setMensaje(r.mensaje ?? 'Contraseña cambiada. Ya puede entrar.'); setModo('entrar'); navegar('/', { replace: true }); return; }
+      if (modo !== 'entrar' && modo !== 'inicial' && !r.entro) { setMensaje(r.mensaje ?? 'Contraseña cambiada. Ya puede entrar.'); setModo('entrar'); navegar('/', { replace: true }); return; }
       navegar('/', { replace: true });
       consultas.clear();
       await consultas.invalidateQueries();
@@ -57,7 +57,7 @@ export function Acceso({ estado }: { estado: Estado }) {
           <Formulario key={modo} campos={t.campos} inicial={{ codigo: secreto, nombre: '', correo: '', clave: '', confirmar: '' }} boton={t.boton} ocupado={enviar.isPending}
             guardar={(v) => { setMensaje(''); enviar.mutate(Object.fromEntries(t.campos.map((c) => [c.n, v[c.n]]))); }} />
           {modo === 'entrar' && estado.olvido && <p className="cambio"><button type="button" className="enlace" onClick={() => { enviar.reset(); setMensaje(''); setModo('olvido'); }}>¿Olvidó su contraseña?</button></p>}
-          {modo === 'entrar' && estado.registro === 'aprobacion' && <p className="cambio">¿No tiene cuenta? <button type="button" className="enlace" onClick={() => { enviar.reset(); setModo('registro'); }}>Crear una</button></p>}
+          {modo === 'entrar' && estado.registro === 'abierto' && <p className="cambio">¿No tiene cuenta? <button type="button" className="enlace" onClick={() => { enviar.reset(); setModo('registro'); }}>Crear una</button></p>}
           {(modo === 'registro' || modo === 'olvido') && <p className="cambio">{modo === 'registro' ? '¿Ya tiene cuenta?' : '¿Ya la recordó?'} <button type="button" className="enlace" onClick={() => { enviar.reset(); setModo('entrar'); }}>Entrar</button></p>}
           </>}
         </div>

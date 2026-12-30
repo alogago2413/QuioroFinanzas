@@ -1,7 +1,6 @@
 import { config } from './config.ts';
 import { boton as enlace, parrafo, plantilla } from './correo-html.ts';
 import { enviarCorreo, type Correo } from './correo.ts';
-import { db } from './db.ts';
 import { limitar } from './seguridad.ts';
 
 /** La dirección sale de la configuración y nunca del encabezado Host, que lo puede inventar quien hace la solicitud. */
@@ -20,8 +19,6 @@ export const correoOlvido = (para: string, token: string) => armar(para, 'Cambie
 const cuando = () => new Date().toLocaleString('es-CR', { timeZone: 'America/Costa_Rica', dateStyle: 'long', timeStyle: 'short' });
 export const correoClaveCambiada = (para: string) => armar(para, 'Se cambió la contraseña de su cuenta', [`La contraseña de su cuenta de Caudal se cambió el ${cuando()}.`, 'Si fue usted, no tiene que hacer nada. Si no fue usted, ponga una nueva de inmediato con «¿Olvidó su contraseña?» y avise a quien administra el sistema.'], { texto: 'Ir a Caudal', ruta: '/' }, 'Caudal nunca le pide su contraseña por correo.');
 export const correoCambioDireccion = (para: string) => armar(para, 'Se cambió el correo de su cuenta', [`El correo para entrar a su cuenta de Caudal se cambió el ${cuando()}. Esta dirección ya no sirve para entrar.`, 'Si no fue usted, avise de inmediato a quien administra el sistema.'], { texto: 'Ir a Caudal', ruta: '/' }, 'Caudal nunca le pide su contraseña por correo.');
-export const correoAprobada = (para: string) => armar(para, 'Su cuenta de Caudal está lista', ['El administrador aprobó su cuenta. Ya puede entrar con el correo y la contraseña que registró.'], { texto: 'Entrar a Caudal', ruta: '/' }, 'Caudal nunca le pide su contraseña por correo.');
-const correoPorAprobar = (para: string, nueva: string) => armar(para, 'Hay una cuenta por aprobar en Caudal', [`${nueva} confirmó su correo y espera su aprobación.`], { texto: 'Revisar la solicitud', ruta: '/admin' }, 'Apruebe solo a personas que conoce.');
 
 /** Tope diario de correos hacia direcciones que cualquiera puede escribir: protege la reputación y el cupo de la cuenta que envía. */
 export const limitarCorreosAcceso = () => limitar('correos-acceso', 60, 86_400);
@@ -30,8 +27,4 @@ const registrarFallo = (tarea: string, e: unknown) => console.error(JSON.stringi
 /** Avisos que no deben impedir lo que ya se hizo. */
 export async function avisar(correo: Correo): Promise<void> {
   try { await enviarCorreo(correo); } catch (e) { registrarFallo('aviso de acceso', e); }
-}
-export async function avisarAdministracion(nueva: string): Promise<void> {
-  const jefes = await db.todos<{ correo: string }>("SELECT correo FROM usuarios WHERE rol = 'superadmin' AND estado = 'activo'");
-  await Promise.all(jefes.map((j) => avisar(correoPorAprobar(j.correo, nueva))));
 }

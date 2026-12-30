@@ -23,7 +23,7 @@ const usuario = async (correo: string, nombre: string, rol: string, estado: stri
   (await db.correr('INSERT INTO usuarios (correo, nombre, clave_hash, rol, estado, creado) VALUES (?, ?, ?, ?, ?, ?)', [correo, nombre, await crearHash(clave), rol, estado, ahora])).id;
 const uid = await usuario('demo@caudal.test', 'Valeria Mora', 'usuario', 'activo');
 await usuario('admin@caudal.test', 'Administración', 'superadmin', 'activo');
-await usuario('andres@caudal.test', 'Andrés Solano', 'usuario', 'pendiente');
+await usuario('andres@caudal.test', 'Andrés Solano', 'usuario', 'activo');
 await usuario('lucia@caudal.test', 'Lucía Vargas', 'usuario', 'activo');
 
 const mes = mesDe(hoy());
