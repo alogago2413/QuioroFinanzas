@@ -1,4 +1,4 @@
-// Levanta Caudal con una base aparte (data/demo.db) y datos ficticios, en el puerto 8790.
+// Levanta Quioro con una base aparte (data/demo.db) y datos ficticios, en el puerto 8790.
 // Cada vez se crea de nuevo. No toca su base real. La contraseña se genera al azar o se toma de DEMO_CLAVE.
 import { randomBytes } from 'node:crypto';
 import { rmSync } from 'node:fs';
@@ -21,10 +21,10 @@ const clave = process.env.DEMO_CLAVE || randomBytes(9).toString('base64url');
 const ahora = new Date().toISOString();
 const usuario = async (correo: string, nombre: string, rol: string, estado: string) =>
   (await db.correr('INSERT INTO usuarios (correo, nombre, clave_hash, rol, estado, creado) VALUES (?, ?, ?, ?, ?, ?)', [correo, nombre, await crearHash(clave), rol, estado, ahora])).id;
-const uid = await usuario('demo@caudal.test', 'Valeria Mora', 'usuario', 'activo');
-await usuario('admin@caudal.test', 'Administración', 'superadmin', 'activo');
-await usuario('andres@caudal.test', 'Andrés Solano', 'usuario', 'activo');
-await usuario('lucia@caudal.test', 'Lucía Vargas', 'usuario', 'activo');
+const uid = await usuario('demo@quioro.test', 'Valeria Mora', 'usuario', 'activo');
+await usuario('admin@quioro.test', 'Administración', 'superadmin', 'activo');
+await usuario('andres@quioro.test', 'Andrés Solano', 'usuario', 'activo');
+await usuario('lucia@quioro.test', 'Lucía Vargas', 'usuario', 'activo');
 
 const mes = mesDe(hoy());
 let semilla = 7;
@@ -112,11 +112,11 @@ const prestar = async (deudor_id: number, concepto: string, monto: number, atras
   const id = await insertar(db, 'prestamos', uid, { deudor_id, concepto, monto: col(monto), inicio, plan_desde: inicio, ...x });
   for (const [dias, pago, cuota] of abonos) await insertar(db, 'prestamo_abonos', uid, { prestamo_id: id, cuota: cuota ?? null, fecha: sumarDias(hoy(), -dias), monto: col(pago), medio: 'SINPE Móvil' });
 };
-const marta = await persona('Marta Quesada Rojas', 'marta@caudal.test', { cedula: '1-1111-1111', telefono: '8888-0000', direccion: 'Heredia, San Rafael' });
+const marta = await persona('Marta Quesada Rojas', 'marta@quioro.test', { cedula: '1-1111-1111', telefono: '8888-0000', direccion: 'Heredia, San Rafael' });
 const diego = await persona('Diego Arias Mora', '');
 await prestar(marta, 'Arreglo del carro', 300_000, 65, { forma: 'quincenal', cuota: col(40_000), primera: sumarDias(hoy(), -48), dia1: 15, dia2: 30, recordar: 1 }, [[48, 40_000], [33, 25_000], [20, 30_000, 0]]);
 await prestar(marta, 'Equipo para el negocio', 900_000, 100, { tasa: 24, tasa_mora: 30, forma: 'mensual', cuotas: 12, dia1: Number(sumarDias(hoy(), 5).slice(8)), primera: fechaEnMes(sumarMeses(mes, -2), Number(sumarDias(hoy(), 5).slice(8))), recordar: 1 }, [[55, 95_000], [26, 86_000]]);
 await prestar(diego, 'Matrícula', 120_000, 30, {}, [[12, 25_000]]);
 await db.correr("INSERT INTO ajustes_usuario (user_id, clave, valor) VALUES (?, 'prestamista', ?)", [uid, JSON.stringify({ como_pagar: 'SINPE Móvil 8888-1234', cedula: '2-2222-2222' })]);
-console.log(`\nDemostración: demo@caudal.test o admin@caudal.test  clave: ${clave}\n`);
+console.log(`\nDemostración: demo@quioro.test o admin@quioro.test  clave: ${clave}\n`);
 await import('../server/index.ts');

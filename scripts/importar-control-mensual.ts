@@ -1,4 +1,4 @@
-// Copia los datos del Control Mensual en Python a la primera cuenta personal de Caudal.
+// Copia los datos del Control Mensual en Python a la primera cuenta personal de Quioro.
 // Uso: npm run importar -- "C:\ruta\ControlMensual\data\control_casa.db"
 // La base original se abre en solo lectura. Lo prestado a otras personas se trae aparte: npm run importar:prestamos.
 import { existsSync } from 'node:fs';

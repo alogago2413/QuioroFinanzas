@@ -1,4 +1,4 @@
-// Trae las cuentas por cobrar del Control Mensual en Python a "Dinero prestado", en la primera cuenta personal de Caudal.
+// Trae las cuentas por cobrar del Control Mensual en Python a "Dinero prestado", en la primera cuenta personal de Quioro.
 // Uso: npm run importar:prestamos -- "C:\ruta\ControlMensual\data\control_casa.db"
 // La base original se abre en solo lectura. Se puede repetir: lo que ya se trajo no se duplica ni se cambia.
 import { existsSync } from 'node:fs';
@@ -22,7 +22,7 @@ const n = (v: unknown) => Math.trunc(Number(v)) || 0;
 
 await migrar();
 const usuario = await db.uno<{ id: number }>("SELECT id FROM usuarios WHERE rol = 'usuario' ORDER BY id LIMIT 1");
-if (!usuario) throw new Error('Cree primero su cuenta personal en Caudal.');
+if (!usuario) throw new Error('Cree primero su cuenta personal en Quioro.');
 const uid = usuario.id;
 
 const personas = leer('SELECT * FROM receivable_people');

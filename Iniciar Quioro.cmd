@@ -1,7 +1,7 @@
 @echo off
-rem Prepara lo que falte y levanta Caudal en este equipo. Para detenerlo: Ctrl+C o cerrar la ventana.
+rem Prepara lo que falte y levanta Quioro en este equipo. Para detenerlo: Ctrl+C o cerrar la ventana.
 chcp 65001 >nul
-title Caudal
+title Quioro
 cd /d "%~dp0"
 set "PATH=%ProgramFiles%\nodejs;%PATH%"
 where node >nul 2>nul || (echo Falta Node.js 24 o superior: https://nodejs.org & pause & exit /b 1)
@@ -12,6 +12,6 @@ if errorlevel 1 goto error
 exit /b 0
 :error
 echo.
-echo Caudal no pudo iniciar. Revise el mensaje de arriba.
+echo Quioro no pudo iniciar. Revise el mensaje de arriba.
 pause
 exit /b 1
