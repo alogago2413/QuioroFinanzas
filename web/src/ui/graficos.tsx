@@ -79,11 +79,12 @@ export function Columnas({ datos, series, alto = 220 }: { datos: ({ mes: string 
   const [sobre, setSobre] = useState<number | null>(null);
   const m = { i: 58, d: 6, a: 10, b: 26 };
   const v = (d: Record<string, number | string>, k: string) => Number(d[k]) || 0;
-  const ejes = marcas(0, Math.max(...datos.flatMap((d) => series.map((s) => v(d, s.clave))), 1));
-  const max = ejes.at(-1)!;
+  const valores = datos.flatMap((d) => series.map((s) => v(d, s.clave)));
+  const ejes = marcas(Math.min(0, ...valores), Math.max(...valores, 1));
+  const [min, max] = [ejes[0]!, ejes.at(-1)!];
   const banda = Math.max(ancho - m.i - m.d, 1) / datos.length;
   const grosor = Math.max(3, Math.min(24, (banda * 0.7 - 2 * (series.length - 1)) / series.length));
-  const y = (n: number) => m.a + (1 - n / max) * (alto - m.a - m.b);
+  const y = (n: number) => m.a + (max - n) / (max - min) * (alto - m.a - m.b);
   const punto = sobre != null ? datos[sobre] : undefined;
   return (
     <figure className="figura">
@@ -98,10 +99,12 @@ export function Columnas({ datos, series, alto = 220 }: { datos: ({ mes: string 
               return (
                 <g key={d.mes} opacity={sobre == null || sobre === i ? 1 : 0.45}>
                   {series.map((s, k) => {
-                    const alt = alto - m.b - y(Math.max(v(d, s.clave), 0));
+                    const valor = v(d, s.clave);
+                    const alt = Math.abs(y(valor) - y(0));
+                    const h = valor < 0 ? -1 : 1; // una pérdida se dibuja hacia abajo del cero
                     const r = Math.min(4, alt, grosor / 2);
                     const x0 = inicio + k * (grosor + 2);
-                    return alt > 0 && <path key={s.clave} data-color={s.color} className="columna" d={`M${x0},${alto - m.b}v${-(alt - r)}q0,${-r} ${r},${-r}h${grosor - 2 * r}q${r},0 ${r},${r}v${alt - r}z`} />;
+                    return alt > 0 && <path key={s.clave} data-color={s.color} className="columna" d={`M${x0},${y(0)}v${-h * (alt - r)}q0,${-h * r} ${r},${-h * r}h${grosor - 2 * r}q${r},0 ${r},${h * r}v${h * (alt - r)}z`} />;
                   })}
                   {(datos.length - 1 - i) % Math.ceil(28 / banda) === 0 && <text x={centro} y={alto - 6} textAnchor="middle">{corto(d.mes)}</text>}
                   <rect x={m.i + banda * i} y={0} width={banda} height={alto} fill="transparent" onPointerEnter={() => setSobre(i)} onPointerDown={() => setSobre(i)} />

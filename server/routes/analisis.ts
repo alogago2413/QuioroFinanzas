@@ -13,6 +13,7 @@ import { monedaPrincipal } from '../cuentas.ts';
 import { actualizarTasas, actualizarTasasDespues, completarPendientes, listarTasas, tasasDe, type Lado } from '../tasas.ts';
 import { prestamosDe, saldosPrestados } from '../prestamos.ts';
 import { avisosDe } from '../avisos.ts';
+import { patrimonio } from '../patrimonio.ts';
 
 export const analisis = new Hono<Entorno>();
 
@@ -119,6 +120,7 @@ async function totales(uid: number, desde: string, hasta: string) {
   return { serie: lista, total: { ingresos: suma('ingresos'), gastos: suma('gastos'), ahorros: suma('ahorros') } };
 }
 
+analisis.get('/patrimonio', async (c) => c.json(await patrimonio(c.get('usuario').id)));
 analisis.get('/reportes', async (c) => {
   const uid = c.get('usuario').id;
   const pedido = c.req.query('desde') ?? c.req.query('hasta') ?? '';

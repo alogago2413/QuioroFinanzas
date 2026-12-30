@@ -8,7 +8,7 @@ import { aColones, ladoDe, tasasDe, type Lado } from './tasas.ts';
 export type TipoCuenta = 'credito' | 'debito' | 'cuenta' | 'efectivo' | 'sinpe';
 export const esTarjeta = (tipo: string): boolean => tipo === 'credito' || tipo === 'debito';
 /** Lo que se paga con débito o SINPE sale de su cuenta. Una de crédito ligada solo indica desde dónde se paga. */
-const SUYAS = "(SELECT x.id FROM cuentas x WHERE x.id = cuentas.id OR (x.banco_id = cuentas.id AND x.tipo <> 'credito'))";
+export const SUYAS = "(SELECT x.id FROM cuentas x WHERE x.id = cuentas.id OR (x.banco_id = cuentas.id AND x.tipo <> 'credito'))";
 const EN_SU_MONEDA = 'CASE WHEN m.moneda = cuentas.moneda THEN m.monto ELSE m.monto_crc END';
 export const SALE = `COALESCE(m.monto_cuenta, ${EN_SU_MONEDA})`;
 export const ENTRA = `COALESCE(m.monto_destino, ${EN_SU_MONEDA})`;

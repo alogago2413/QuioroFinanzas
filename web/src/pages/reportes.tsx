@@ -8,6 +8,7 @@ import type { Categoria } from '../tipos.ts';
 import { Barra, Carga, Dinero, Encabezado, IconoCategoria, Pestanas, Vacio } from '../ui/base.tsx';
 import { CampoFecha } from '../ui/fecha.tsx';
 import { Columnas } from '../ui/graficos.tsx';
+import { Patrimonio } from '../ui/patrimonio.tsx';
 
 interface Total { ingresos: number; gastos: number; ahorros: number }
 interface Reporte { desde: string; hasta: string; meses: number; total: Total; anterior: Total; categorias: { categoria_id: number | null; total: number; cantidad: number }[]; previas: { categoria_id: number | null; total: number }[]; plan: { categoria_id: number | null; total: number }[]; tendencia: ({ mes: string } & Total)[]; comercios: { comercio: string; total: number; cantidad: number }[];
@@ -80,6 +81,7 @@ export default function Reportes() {
             {r.repetidos.length > 0 && <section className="panel"><h2>Cobros que se repiten</h2><p className="suave">Le cobran casi lo mismo cada mes. Suman <Dinero v={r.repetidos.reduce((t, x) => t + x.total, 0)} /> al mes.</p><ul className="lista">{r.repetidos.map((x) => <li key={x.comercio}><span className="crece"><b>{x.comercio}</b><small>En {x.meses} de los últimos 6 meses, el último el {fechaCorta(x.ultima)}</small></span><span className="derecha"><Dinero v={x.total} /></span></li>)}</ul></section>}
           </div>
         </div></>}
+      <Patrimonio />
     </>
   );
 }
