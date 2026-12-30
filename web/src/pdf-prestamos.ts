@@ -1,6 +1,7 @@
 import type { Content, TableCell } from 'pdfmake/interfaces';
 import { MONEDAS, formatoDinero } from '../../shared/dinero.ts';
 import { fechaLarga, hoy } from '../../shared/fechas.ts';
+import { MARCA } from '../../shared/marca.ts';
 import { montoEnLetras, numeroEnLetras } from '../../shared/letras.ts';
 import { TOPE_LEGAL, avisoTope, describirAbono, describirForma } from '../../shared/prestamos.ts';
 import type { Abono, Deudor, Prestamista, Prestamo } from './pages/prestado/datos.tsx';
@@ -59,11 +60,11 @@ export function pdfEstadoCuenta(ps: Prestamo[], d: Deudor, yo: string): Promise<
 export function pdfComprobante(p: Prestamo, a: Abono, d: Deudor, yo: string): Promise<Blob> {
   const r = p.estado.reparto[a.id]!;
   const filas = (pares: [string, string][]): Content => ({ table: { widths: [74, '*'], body: pares.map(([k, v]): TableCell[] => [{ text: k, color: SUAVE, fontSize: 8 }, { text: v, bold: true }]) }, layout: { ...CUADRO, vLineWidth: (i: number) => (i === 1 ? 0 : 0.5), fillColor: () => null, paddingTop: () => 3.2, paddingBottom: () => 3.2 } });
-  return crear('Quioro', 'Comprobante de abono recibido', [
+  return crear(MARCA, 'Comprobante de abono recibido', [
     filas([['Comprobante', `N.º ${a.id}`], ['Fecha', numerica(a.fecha)], ['Método', a.medio || 'Sin indicar'], ['Persona', d.nombre], ...(d.cedula ? [['Cédula', d.cedula]] as [string, string][] : []), ['Recibido por', yo], ['Referencia', p.concepto], ...(r.destino === 'libre' ? [] : [['Corresponde a', describirAbono(p.estado, a.id)]] as [string, string][])]),
     { table: { widths: ['*'], body: [[{ stack: [{ text: 'Monto recibido', color: SUAVE, fontSize: 8 }, { text: plata(a.monto, p), bold: true, fontSize: 16, color: PRIMARIO, alignment: 'right' }, { text: montoEnLetras(a.monto, p.moneda), color: SUAVE, fontSize: 7.5, alignment: 'right' }], fillColor: '#e6f4f1' }]] }, layout: { ...CUADRO, fillColor: () => null }, margin: [0, 6, 0, 6] },
     filas([...(p.tasa ? [['A intereses', plata(r.interes + r.mora, p)], ['A la deuda', plata(r.capital, p)]] as [string, string][] : []), ['Saldo pendiente', plata(r.saldo, p)], ...(a.nota ? [['Nota', a.nota]] as [string, string][] : [])]),
-    { text: 'Documento generado desde Quioro', color: SUAVE, fontSize: 7, alignment: 'center', margin: [0, 7, 0, 0] },
+    { text: `Documento generado desde ${MARCA}`, color: SUAVE, fontSize: 7, alignment: 'center', margin: [0, 7, 0, 0] },
   ], true);
 }
 

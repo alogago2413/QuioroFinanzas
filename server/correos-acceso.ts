@@ -10,7 +10,7 @@ const NO_FUE = 'Si usted no lo pidió, no haga nada: sin su contraseña no se cr
 /** Estos correos van a direcciones sin comprobar: nunca llevan texto escrito por quien llenó el formulario. */
 function armar(para: string, asunto: string, parrafos: string[], boton: { texto: string; ruta: string }, pie: string): Correo {
   const url = `${BASE}${boton.ruta}`;
-  const html = plantilla({ titulo: asunto, bajada: 'Quioro Finanzas', avance: parrafos[0]!, contenido: [...parrafos.map((p) => parrafo(p)), enlace(boton.texto, url), parrafo(`Si el botón no abre, copie esta dirección en su navegador:\n${url}`, true)].join(''), pie });
+  const html = plantilla({ titulo: asunto, bajada: 'Su cuenta', avance: parrafos[0]!, contenido: [...parrafos.map((p) => parrafo(p)), enlace(boton.texto, url), parrafo(`Si el botón no abre, copie esta dirección en su navegador:\n${url}`, true)].join(''), pie });
   return { para, asunto, texto: [...parrafos, `${boton.texto}: ${url}`, pie].join('\n\n'), html };
 }
 export const correoConfirmar = (para: string, token: string) => armar(para, 'Confirme su correo en Quioro', ['Recibimos una solicitud para usar este correo en Quioro.', 'Abra el enlace y escriba la contraseña de la cuenta. Sirve una sola vez y vence en 24 horas.'], { texto: 'Confirmar mi correo', ruta: `/confirmar#${token}` }, NO_FUE);

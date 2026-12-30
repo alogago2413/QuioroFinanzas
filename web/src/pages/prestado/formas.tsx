@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mail, MessageCircle, Paperclip } from 'lucide-react';
+import { TUCAN } from '../../../../shared/marca.ts';
 import { diaDe, fechaLarga, diasDelMes, hoy, mesDe } from '../../../../shared/fechas.ts';
 import { formatoDinero, type Moneda } from '../../../../shared/dinero.ts';
 import { aBase64, CompartirPdf, enTelefono } from '../../ui/compartir-pdf.tsx';
@@ -203,7 +204,7 @@ export function EnviarCorreo({ d, prestamos, elegido, yo, tipo: inicial = 'recor
         <div className="campo"><label htmlFor="correo-mensaje">Mensaje suyo <i>(opcional)</i></label><textarea id="correo-mensaje" rows={2} maxLength={1000} value={mensaje} onChange={(e) => setMensaje(e.target.value)} /></div>
         {conCorreo && <Pestanas etiqueta="Ver cómo queda" valor={medio} cambiar={setMedio} opciones={[['correo', 'Por correo'], ['whatsapp', 'Por WhatsApp']]} />}
         {fallo ? <p className="nota-aviso">{fallo}</p> : vista && (medio === 'correo'
-          ? <div className="vista-correo"><small>Para {d.correo}</small><b>{vista.asunto}</b>{tipo === 'estado' && <button type="button" className="boton chico" onClick={() => setVerPdf(true)}><Paperclip size={14} aria-hidden />Ver el PDF que va adjunto</button>}<iframe title="Así se verá el correo" sandbox="" srcDoc={vista.html} /></div>
+          ? <div className="vista-correo"><small>Para {d.correo}</small><b>{vista.asunto}</b>{tipo === 'estado' && <button type="button" className="boton chico" onClick={() => setVerPdf(true)}><Paperclip size={14} aria-hidden />Ver el PDF que va adjunto</button>}<iframe title="Así se verá el correo" sandbox="" srcDoc={vista.html.replace('cid:marca', `data:image/svg+xml,${encodeURIComponent(TUCAN)}`)} /></div>
           : <div className="vista-correo"><p>{vista.mensaje.split('*').map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t))}</p></div>)}
         {medio === 'whatsapp' && tipo === 'estado' && vista && !fallo && <small>Se envía el documento. Si prefiere, <a href={enlaceWhatsApp(d.telefono, vista.mensaje)} target="_blank" rel="noreferrer">envíe solo este mensaje</a>.</small>}
       </div>

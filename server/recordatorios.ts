@@ -64,7 +64,7 @@ export function armarCorreo(para: string, nombre: string, pagos: Pago[], hoyIso 
   const monto = (p: Pago) => (p.monto == null ? 'Revise el monto en su banco' : formatoDinero(p.monto));
   const texto = [saludo, '', ...pagos.map((p) => `- ${p.nombre} (${p.detalle}): ${monto(p)}. ${cuando(p.fecha, hoyIso)}.`), '', ...(total ? [`Total: ${formatoDinero(total)}`, ''] : []), pie, ...(base ? ['', base] : [])].join('\n');
   const html = plantilla({
-    titulo: pagos.length === 1 ? 'Tiene un pago pendiente' : `Tiene ${pagos.length} pagos pendientes`, bajada: `Quioro, ${fechaLarga(hoyIso)}`, avance: pagos.map((p) => `${p.nombre}: ${cuando(p.fecha, hoyIso).toLowerCase()}`).join('. '), pie,
+    titulo: pagos.length === 1 ? 'Tiene un pago pendiente' : `Tiene ${pagos.length} pagos pendientes`, bajada: fechaLarga(hoyIso), avance: pagos.map((p) => `${p.nombre}: ${cuando(p.fecha, hoyIso).toLowerCase()}`).join('. '), pie,
     contenido: [parrafo(saludo), total ? destacado({ rot: 'Total por pagar', valor: formatoDinero(total) }) : '',
       ...pagos.map((p) => ficha({ titulo: p.nombre, url: base ? base + p.ruta : undefined, estado: { texto: cuando(p.fecha, hoyIso), tono: p.fecha <= hoyIso ? 'alerta' : 'aviso' }, monto: p.monto == null ? undefined : formatoDinero(p.monto), detalle: [p.detalle, ...(p.monto == null ? ['Revise el monto en su banco.'] : [])] })),
       base ? boton('Abrir Quioro', base) : ''].join(''),
