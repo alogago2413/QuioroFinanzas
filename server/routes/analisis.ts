@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { hoy, mesesEntre, sumarMeses } from '../../shared/fechas.ts';
+import { cuantosDias, hoy, mesDe, mesesEntre, sumarDias, sumarMeses } from '../../shared/fechas.ts';
 import * as f from '../campos.ts';
 import { db } from '../db.ts';
 import { ErrorApi, leerCuerpo } from '../errores.ts';
@@ -100,15 +100,18 @@ analisis.get('/inicio', async (c) => {
 });
 
 interface Periodo { ingresos: number; gastos: number; ahorros: number }
+/** Con meses se usa el mes del presupuesto; con días, la fecha en que pasó. */
+const columnaDe = (desde: string) => (desde.length > 7 ? 'fecha' : 'mes');
 async function totales(uid: number, desde: string, hasta: string) {
-  const meses = mesesEntre(desde, hasta);
+  const k = columnaDe(desde);
+  const meses = mesesEntre(mesDe(desde), mesDe(hasta));
   const serie = new Map<string, Periodo>(meses.map((m) => [m, { ingresos: 0, gastos: 0, ahorros: 0 }]));
   for (const x of await db.todos<{ mes: string; tipo: string; total: number }>(
-    "SELECT mes, tipo, SUM(monto_crc) total FROM movimientos WHERE user_id = ? AND en_presupuesto = 1 AND tipo <> 'transferencia' AND mes BETWEEN ? AND ? GROUP BY 1, 2", [uid, desde, hasta])) {
+    `SELECT substr(${k}, 1, 7) mes, tipo, SUM(monto_crc) total FROM movimientos WHERE user_id = ? AND en_presupuesto = 1 AND tipo <> 'transferencia' AND ${k} BETWEEN ? AND ? GROUP BY 1, 2`, [uid, desde, hasta])) {
     serie.get(x.mes)![x.tipo === 'ingreso' ? 'ingresos' : 'gastos'] = x.total;
   }
   for (const x of await db.todos<{ mes: string; total: number }>(
-    'SELECT substr(fecha, 1, 7) mes, SUM(monto) total FROM ahorro_movimientos WHERE user_id = ? AND substr(fecha, 1, 7) BETWEEN ? AND ? GROUP BY 1', [uid, desde, hasta])) {
+    'SELECT substr(fecha, 1, 7) mes, SUM(monto) total FROM ahorro_movimientos WHERE user_id = ? AND substr(fecha, 1, ?) BETWEEN ? AND ? GROUP BY 1', [uid, desde.length, desde, hasta])) {
     serie.get(x.mes)!.ahorros = x.total;
   }
   const lista = meses.map((mes) => ({ mes, ...serie.get(mes)! }));
@@ -118,21 +121,35 @@ async function totales(uid: number, desde: string, hasta: string) {
 
 analisis.get('/reportes', async (c) => {
   const uid = c.get('usuario').id;
-  const hasta = f.mes.parse(c.req.query('hasta') ?? hoy().slice(0, 7));
-  const desde = f.mes.parse(c.req.query('desde') ?? hasta);
-  const largo = mesesEntre(desde, hasta).length;
-  if (desde > hasta || largo > 60) throw new ErrorApi(422, 'Elija un periodo de 1 a 60 meses.');
-  const antesHasta = sumarMeses(desde, -1);
-  const antesDesde = sumarMeses(desde, -largo);
+  const pedido = c.req.query('desde') ?? c.req.query('hasta') ?? '';
+  const porDias = pedido.length > 7;
+  const campo = porDias ? f.fecha : f.mes;
+  const hasta = campo.parse(c.req.query('hasta') ?? (porDias ? hoy() : hoy().slice(0, 7)));
+  const desde = campo.parse(c.req.query('desde') ?? hasta);
+  const meses = mesesEntre(mesDe(desde), mesDe(hasta)).length;
+  if (desde > hasta || meses > 60) throw new ErrorApi(422, 'Elija un periodo de hasta 60 meses.');
+  // El periodo anterior dura lo mismo, para que la comparación sea pareja.
+  const antesHasta = porDias ? sumarDias(desde, -1) : sumarMeses(desde, -1);
+  const antesDesde = porDias ? sumarDias(desde, -cuantosDias(desde, hasta)) : sumarMeses(desde, -meses);
+  const k = columnaDe(desde);
+  const final = mesDe(hasta);
+  const inicio = [mesDe(desde), sumarMeses(final, -5)].sort()[0]!;
+  const semestre = `${sumarMeses(hoy().slice(0, 7), -5)}-01`;
   const porCategoria = (a: string, b: string) => db.todos<{ categoria_id: number | null; total: number; cantidad: number }>(
-    "SELECT categoria_id, SUM(monto_crc) total, COUNT(*) cantidad FROM movimientos WHERE user_id = ? AND en_presupuesto = 1 AND tipo = 'gasto' AND mes BETWEEN ? AND ? GROUP BY 1 ORDER BY 2 DESC", [uid, a, b]);
-  const [actual, anterior, categorias, previas, plan, tendencia, comercios] = await Promise.all([
+    `SELECT categoria_id, SUM(monto_crc) total, COUNT(*) cantidad FROM movimientos WHERE user_id = ? AND en_presupuesto = 1 AND tipo = 'gasto' AND ${k} BETWEEN ? AND ? GROUP BY 1 ORDER BY 2 DESC`, [uid, a, b]);
+  const [actual, anterior, categorias, previas, plan, tendencia, comercios, historia, mayores, repetidos] = await Promise.all([
     totales(uid, desde, hasta), totales(uid, antesDesde, antesHasta), porCategoria(desde, hasta), porCategoria(antesDesde, antesHasta),
-    db.todos<{ categoria_id: number | null; total: number }>("SELECT categoria_id, SUM(planeado) total FROM partidas WHERE user_id = ? AND tipo IN ('gasto','deuda') AND mes BETWEEN ? AND ? GROUP BY 1", [uid, desde, hasta]),
-    totales(uid, sumarMeses(hasta, -11), hasta),
-    db.todos("SELECT comercio, SUM(monto_crc) total, COUNT(*) cantidad FROM movimientos WHERE user_id = ? AND tipo = 'gasto' AND origen <> 'presupuesto' AND fecha BETWEEN ? AND ? GROUP BY 1 ORDER BY 2 DESC LIMIT 12", [uid, `${desde}-01`, `${hasta}-31`]),
+    porDias ? [] : db.todos<{ categoria_id: number | null; total: number }>("SELECT categoria_id, SUM(planeado) total FROM partidas WHERE user_id = ? AND tipo IN ('gasto','deuda') AND mes BETWEEN ? AND ? GROUP BY 1", [uid, desde, hasta]),
+    totales(uid, sumarMeses(final, -11), final),
+    db.todos("SELECT comercio, SUM(monto_crc) total, COUNT(*) cantidad FROM movimientos WHERE user_id = ? AND tipo = 'gasto' AND origen <> 'presupuesto' AND fecha BETWEEN ? AND ? GROUP BY 1 ORDER BY 2 DESC LIMIT 8", [uid, porDias ? desde : `${desde}-01`, porDias ? hasta : `${hasta}-31`]),
+    db.todos("SELECT categoria_id, mes, SUM(monto_crc) total FROM movimientos WHERE user_id = ? AND en_presupuesto = 1 AND tipo = 'gasto' AND mes BETWEEN ? AND ? GROUP BY 1, 2", [uid, inicio, final]),
+    db.todos(`SELECT id, fecha, comercio, categoria_id, monto_crc total FROM movimientos WHERE user_id = ? AND en_presupuesto = 1 AND tipo = 'gasto' AND origen <> 'presupuesto' AND ${k} BETWEEN ? AND ? ORDER BY monto_crc DESC, id LIMIT 6`, [uid, desde, hasta]),
+    // Suscripciones y parecidos: el mismo comercio, casi el mismo monto y una vez al mes, en tres meses o más.
+    db.todos(`SELECT comercio, COUNT(DISTINCT substr(fecha, 1, 7)) meses, CAST(ROUND(AVG(monto_crc)) AS INTEGER) total, MAX(fecha) ultima FROM movimientos
+      WHERE user_id = ? AND tipo = 'gasto' AND origen <> 'presupuesto' AND comercio <> '' AND fecha >= ? GROUP BY comercio
+      HAVING meses >= 3 AND COUNT(*) = meses AND MAX(monto_crc) <= MIN(monto_crc) * 1.2 AND ultima >= ? ORDER BY total DESC LIMIT 12`, [uid, semestre, sumarDias(hoy(), -45)]),
   ]);
-  return c.json({ desde, hasta, meses: largo, total: actual.total, anterior: anterior.total, categorias, previas, plan, tendencia: tendencia.serie, comercios });
+  return c.json({ desde, hasta, meses, total: actual.total, anterior: anterior.total, categorias, previas, plan, tendencia: tendencia.serie, comercios, historia, historia_desde: inicio, mayores, repetidos });
 });
 
 /** Toda la información de la persona, para que nunca quede atrapada en el sistema. */

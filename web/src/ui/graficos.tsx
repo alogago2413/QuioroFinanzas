@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { formatoCorto, formatoDinero } from '../../../shared/dinero.ts';
-import { diaDe, diasDelMes, mesCorto, nombreMes } from '../../../shared/fechas.ts';
+import { diaDe, diasDelMes, fechaLarga, mesCorto, nombreMes } from '../../../shared/fechas.ts';
 import type { ResumenMes } from '../../../shared/presupuesto.ts';
 
 function usarAncho() {
@@ -71,6 +71,9 @@ export function Cauce({ mes, resumen, alto = 230 }: { mes: string; resumen: Resu
 
 export interface Serie { clave: string; nombre: string; color: number }
 /** Columnas agrupadas por mes, con leyenda, detalle al pasar y tabla equivalente. */
+/** Un punto puede ser un mes (AAAA-MM) o un día (AAAA-MM-DD). */
+const corto = (k: string) => (k.length > 7 ? String(diaDe(k)) : mesCorto(k));
+const largo = (k: string) => (k.length > 7 ? fechaLarga(k) : nombreMes(k));
 export function Columnas({ datos, series, alto = 220 }: { datos: ({ mes: string } & Record<string, number | string>)[]; series: Serie[]; alto?: number }) {
   const [ref, ancho] = usarAncho();
   const [sobre, setSobre] = useState<number | null>(null);
@@ -87,7 +90,7 @@ export function Columnas({ datos, series, alto = 220 }: { datos: ({ mes: string 
       {series.length > 1 && <div className="leyenda">{series.map((s) => <span key={s.clave}><i data-color={s.color} />{s.nombre}</span>)}</div>}
       <div className="grafico" ref={ref} style={{ height: alto }}>
         {ancho > 0 && (
-          <svg width={ancho} height={alto} role="img" aria-label={`${series.map((s) => s.nombre).join(', ')} por mes. Los valores están en la tabla.`} onPointerLeave={() => setSobre(null)}>
+          <svg width={ancho} height={alto} role="img" aria-label={`${series.map((s) => s.nombre).join(', ')} por fecha. Los valores están en la tabla.`} onPointerLeave={() => setSobre(null)}>
             {ejes.map((n) => <g key={n}><line className={n === 0 ? 'eje' : 'guia'} x1={m.i} x2={ancho - m.d} y1={y(n)} y2={y(n)} /><text x={m.i - 8} y={y(n) + 4} textAnchor="end">{formatoCorto(n)}</text></g>)}
             {datos.map((d, i) => {
               const centro = m.i + banda * (i + 0.5);
@@ -100,17 +103,17 @@ export function Columnas({ datos, series, alto = 220 }: { datos: ({ mes: string 
                     const x0 = inicio + k * (grosor + 2);
                     return alt > 0 && <path key={s.clave} data-color={s.color} className="columna" d={`M${x0},${alto - m.b}v${-(alt - r)}q0,${-r} ${r},${-r}h${grosor - 2 * r}q${r},0 ${r},${r}v${alt - r}z`} />;
                   })}
-                  {(banda > 30 || i % 2 === datos.length % 2) && <text x={centro} y={alto - 6} textAnchor="middle">{mesCorto(d.mes)}</text>}
+                  {(datos.length - 1 - i) % Math.ceil(28 / banda) === 0 && <text x={centro} y={alto - 6} textAnchor="middle">{corto(d.mes)}</text>}
                   <rect x={m.i + banda * i} y={0} width={banda} height={alto} fill="transparent" onPointerEnter={() => setSobre(i)} onPointerDown={() => setSobre(i)} />
                 </g>
               );
             })}
           </svg>
         )}
-        {punto && <div className="globo" style={{ left: Math.min(Math.max(m.i + banda * (sobre! + 0.5), 100), Math.max(ancho - 100, 100)) }}><b>{nombreMes(punto.mes)}</b>{series.map((s) => <span key={s.clave}>{s.nombre}: {formatoDinero(v(punto, s.clave))}</span>)}</div>}
+        {punto && <div className="globo" style={{ left: Math.min(Math.max(m.i + banda * (sobre! + 0.5), 100), Math.max(ancho - 100, 100)) }}><b>{largo(punto.mes)}</b>{series.map((s) => <span key={s.clave}>{s.nombre}: {formatoDinero(v(punto, s.clave))}</span>)}</div>}
       </div>
-      <details><summary>Ver en tabla</summary><div className="tabla-caja"><table><thead><tr><th>Mes</th>{series.map((s) => <th key={s.clave} className="num">{s.nombre}</th>)}</tr></thead>
-        <tbody>{datos.map((d) => <tr key={d.mes}><td>{nombreMes(d.mes)}</td>{series.map((s) => <td key={s.clave} className="num">{formatoDinero(v(d, s.clave))}</td>)}</tr>)}</tbody></table></div></details>
+      <details><summary>Ver en tabla</summary><div className="tabla-caja"><table><thead><tr><th>Fecha</th>{series.map((s) => <th key={s.clave} className="num">{s.nombre}</th>)}</tr></thead>
+        <tbody>{datos.map((d) => <tr key={d.mes}><td>{largo(d.mes)}</td>{series.map((s) => <td key={s.clave} className="num">{formatoDinero(v(d, s.clave))}</td>)}</tr>)}</tbody></table></div></details>
     </figure>
   );
 }
