@@ -214,15 +214,15 @@ export function EnviarCorreo({ d, prestamos, elegido, yo, tipo: inicial = 'recor
   );
 }
 
-/** Comprobante de un abono: se ve aquí y se comparte como PDF o como imagen, se descarga o se envía por correo con el PDF adjunto. */
+/** Comprobante de un abono: se ve aquí y se comparte como imagen, se descarga o se envía por correo con el PDF adjunto. */
 export function Comprobante({ p, a, d, yo, correoListo, cerrar }: { p: Prestamo; a: Abono; d: Deudor; yo: string; correoListo: boolean; cerrar: () => void }) {
   const accion = usarAccion();
   const [enviado, setEnviado] = useState(false);
   const r = p.estado.reparto[a.id]!;
   const enviar = async (archivo: File) => accion.mutate({ ruta: `/prestamos/abonos/${a.id}/correo`, cuerpo: { pdf: await aBase64(archivo) }, listo: `Comprobante enviado a ${d.correo}` }, { onSuccess: () => setEnviado(true) });
   return (
-    <CompartirPdf titulo={`Comprobante ${a.id} de ${d.nombre}`} ventana={`Comprobante n.º ${a.id}`} cerrar={cerrar} preparar={async () => (await import('../../pdf-prestamos.ts')).pdfComprobante(p, a, d, yo)}
-      arriba={<p>{d.nombre} le pagó <b><Dinero v={a.monto} m={p.moneda} /></b> el {fechaLarga(a.fecha)}. {r.saldo ? <>Quedó debiendo <b><Dinero v={r.saldo} m={p.moneda} /></b>.</> : 'Terminó de pagar.'} Para enviarlo por WhatsApp, {enTelefono() ? 'toque Compartir y escoja WhatsApp' : 'descargue la imagen o el PDF y adjúntelo en el chat'}.{correoListo && !d.correo && ' Para enviarlo por correo, agregue la dirección en los datos de la persona.'}</p>}
+    <CompartirPdf comprobante titulo={`Comprobante ${a.id} de ${d.nombre}`} ventana={`Comprobante n.º ${a.id}`} cerrar={cerrar} preparar={async () => (await import('../../pdf-prestamos.ts')).pdfComprobante(p, a, d, yo)}
+      arriba={<p>{d.nombre} le pagó <b><Dinero v={a.monto} m={p.moneda} /></b> el {fechaLarga(a.fecha)}. {r.saldo ? <>Quedó debiendo <b><Dinero v={r.saldo} m={p.moneda} /></b>.</> : 'Terminó de pagar.'} Para enviarlo por WhatsApp, {enTelefono() ? 'toque Compartir y escoja WhatsApp' : 'descargue la imagen y adjúntela en el chat'}.{correoListo && !d.correo && ' Para enviarlo por correo, agregue la dirección en los datos de la persona.'}</p>}
       botones={(archivo) => correoListo && d.correo && <button type="button" className="boton" title={`Enviar a ${d.correo}`} disabled={accion.isPending || enviado} onClick={() => void enviar(archivo)}><Mail size={16} aria-hidden />{accion.isPending ? 'Enviando…' : enviado ? 'Enviado' : 'Enviar por correo'}</button>} />
   );
 }
