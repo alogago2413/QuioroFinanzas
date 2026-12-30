@@ -1,7 +1,7 @@
 import { aplicarDepositos, calendarioAhorro, type Cuota, type Frecuencia } from '../shared/ahorros.ts';
 import type { Moneda } from '../shared/dinero.ts';
 import { diaDe, hoy, mesDe } from '../shared/fechas.ts';
-import { type FormaPago, type Pago, periodosDe } from '../shared/periodos.ts';
+import { type FormaPago, type Pago, periodosDe, tocaEn } from '../shared/periodos.ts';
 import { resumirMes, type MovimientoMes, type MovimientoPlan, type Partida, type ResumenMes, type TipoPartida } from '../shared/presupuesto.ts';
 import { simple } from '../shared/trabajo.ts';
 import { db, type Consultas } from './db.ts';
@@ -28,10 +28,12 @@ export async function listarAhorros(q: Consultas, uid: number): Promise<AhorroCo
 export interface FilaPartida { id: number; mes: string; tipo: TipoPartida; ref_id: number | null; sobre: number; nombre: string; categoria_id: number | null; planeado: number; quincena: 1 | 2; dia: number; hecho: number }
 type Nueva = Omit<FilaPartida, 'id' | 'mes' | 'hecho'>;
 
-interface Fijo { id: number; nombre: string; categoria_id?: number | null; sobre?: number; monto: number; quincena: 1 | 2; dia: number; monto2?: number; dia2?: number; cada_pago?: number; activo?: number; desde?: string; hasta?: string | null }
+interface Fijo { id: number; nombre: string; categoria_id?: number | null; sobre?: number; monto: number; quincena: 1 | 2; dia: number; monto2?: number; dia2?: number; cada_pago?: number; cada_meses?: number; activo?: number; desde?: string; hasta?: string | null }
 const quincenaDel = (dia: number): 1 | 2 => (dia <= 15 ? 1 : 2);
-/** Lo que se repite con cada pago lleva una línea por día de pago; un gasto en dos partes, una en cada quincena. */
+/** Lo que se repite con cada pago lleva una línea por día de pago; un gasto en dos partes, una en cada quincena.
+ *  Lo que se paga cada varios meses no lleva ninguna en los meses que no le toca. */
 function partesDe(g: Fijo, mes: string, pago: Pago): { planeado: number; quincena: 1 | 2; dia: number }[] {
+  if (!tocaEn(g, mes)) return [];
   if (g.cada_pago && !g.sobre && pago.forma !== 'mensual') return periodosDe(mes, pago).map(({ paga }) => ({ planeado: g.monto, quincena: quincenaDel(paga), dia: paga }));
   return [{ planeado: g.monto, quincena: g.quincena, dia: g.dia }, ...(g.monto2 && !g.sobre ? [{ planeado: g.monto2, quincena: 2 as const, dia: g.dia2 || 30 }] : [])];
 }
@@ -46,18 +48,31 @@ export async function cambiarEnPresupuestos(q: Consultas, uid: number, tipo: 'in
      JOIN meses x ON x.user_id = p.user_id AND x.mes = p.mes AND x.cerrado = 0
      WHERE p.user_id = ? AND p.tipo = ? AND p.ref_id = ? AND p.mes >= ? ORDER BY p.quincena, p.dia, p.id`, [uid, tipo, antes.id, mesDe(hoy())]);
   const firma = (l: { planeado: number; quincena: number; dia: number }[]) => l.map((x) => `${x.planeado}:${x.quincena}:${x.dia}`).sort().join();
-  let cantidad = 0;
-  for (const [mes, suyas] of Map.groupBy(lineas, (p) => p.mes)) {
-    if (suyas.some((p) => p.hecho || p.pagos)) continue;
-    if (despues && (firma(suyas) !== firma(partesDe(antes, mes, pago)) || (despues.desde && despues.desde > mes) || (despues.hasta && despues.hasta < mes))) continue;
+  /** Deja en el mes las líneas que le corresponden, usando primero las que ya están. Devuelve cuántas son. */
+  const escribir = async (mes: string, suyas: FilaPartida[]): Promise<number> => {
     const nuevas = despues ? partesDe({ ...despues, id: antes.id }, mes, pago) : [];
     for (const [i, parte] of nuevas.entries()) {
       const datos = { nombre: despues!.nombre, categoria_id: despues!.categoria_id ?? null, sobre: despues!.sobre ? 1 : 0, ...parte };
       if (suyas[i]) await actualizar(q, 'partidas', uid, suyas[i].id, datos);
       else await insertar(q, 'partidas', uid, { mes, tipo, ref_id: antes.id, ...datos });
     }
-    for (const sobra of suyas.slice(nuevas.length)) await q.correr('DELETE FROM partidas WHERE id = ? AND user_id = ?', [sobra.id, uid]);
+    return nuevas.length;
+  };
+  let cantidad = 0;
+  for (const [mes, suyas] of Map.groupBy(lineas, (p) => p.mes)) {
+    if (suyas.some((p) => p.hecho || p.pagos)) continue;
+    if (despues && (firma(suyas) !== firma(partesDe(antes, mes, pago)) || (tipo === 'ingreso' && ((despues.desde && despues.desde > mes) || (despues.hasta && despues.hasta < mes))))) continue;
+    const cuantas = await escribir(mes, suyas);
+    for (const sobra of suyas.slice(cuantas)) await q.correr('DELETE FROM partidas WHERE id = ? AND user_id = ?', [sobra.id, uid]);
     cantidad += 1;
+  }
+  // Si cambió cada cuánto se paga, puede tocar en meses donde antes no tocaba.
+  if (despues && tipo === 'gasto') {
+    for (const { mes } of await q.todos<{ mes: string }>('SELECT mes FROM meses WHERE user_id = ? AND cerrado = 0 AND mes >= ? ORDER BY mes', [uid, mesDe(hoy())])) {
+      if (tocaEn(antes, mes) || !tocaEn(despues, mes) || lineas.some((p) => p.mes === mes)) continue;
+      await escribir(mes, []);
+      cantidad += 1;
+    }
   }
   return cantidad;
 }

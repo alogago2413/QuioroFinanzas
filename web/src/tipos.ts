@@ -9,7 +9,7 @@ export interface Movimiento {
   categoria_id: number | null; comercio: string; nota: string; origen: 'manual' | 'atajo' | 'presupuesto' | 'importado'; partida_id: number | null; en_presupuesto: number;
 }
 export interface Ingreso { id: number; nombre: string; fuente: string; monto: number; quincena: 1 | 2; dia: number; cada_pago: number; desde: string; hasta: string | null; activo: number; nota: string }
-export interface GastoFijo { id: number; nombre: string; categoria_id: number | null; sobre: number; monto: number; quincena: 1 | 2; dia: number; monto2: number; dia2: number; cada_pago: number; activo: number; nota: string }
+export interface GastoFijo { id: number; nombre: string; categoria_id: number | null; sobre: number; monto: number; quincena: 1 | 2; dia: number; monto2: number; dia2: number; cada_pago: number; cada_meses: number; desde: string; activo: number; nota: string }
 export interface Pago { id: number; fecha: string; monto: number; interes: number; capital: number; movimiento_id: number | null; salario_id: number | null; extra: number; nota: string }
 export interface Deuda { id: number; nombre: string; acreedor: string; moneda: Moneda; monto_inicial: number; saldo: number; tasa: number; tasa_sabida: number; cuota: number; cargo: number; por_dias: number; extra: number; empresa_id: number | null; dia: number; inicio: string; en_presupuesto: number; en_planilla: number; activo: number; nota: string; pagos: Pago[] }
 export interface Fondo { id: number; nombre: string; lugar: string; moneda: Moneda; color: number; activo: number; nota: string; saldo: number; movimientos: { id: number; fecha: string; monto: number; categoria_id: number | null; nota: string }[] }

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ChevronLeft, Ellipsis, FileText, Lock, Plus } from 'lucide-react';
 import { formatoDinero } from '../../../shared/dinero.ts';
 import { fechaCorta, fechaEnMes, hoy, nombreMes, sumarMeses } from '../../../shared/fechas.ts';
-import { finDe, periodoDeFecha, type FormaPago } from '../../../shared/periodos.ts';
+import { CADA_MESES, finDe, periodoDeFecha, type FormaPago } from '../../../shared/periodos.ts';
 import { parteDelPlan, pendienteDe, type MovimientoPlan, type Partida, type ResumenMes } from '../../../shared/presupuesto.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Categoria, Cuenta, Estado } from '../tipos.ts';
@@ -48,17 +48,18 @@ function AgregarLinea({ mes, tipo, cerrar }: { mes: string; tipo: 'ingreso' | 'g
   return (
     <Ventana titulo={tipo === 'ingreso' ? 'Agregar ingreso' : 'Agregar gasto'} cerrar={cerrar}>
       <Formulario boton="Guardar" cerrar={cerrar} ocupado={accion.isPending} alCambiar={conCategoria ? alDividir('planeado') : diaMandaQuincena}
-        inicial={{ nombre: '', categoria_id: null, sobre: false, planeado: 0, quincena: 1, dia: 1, repetir: false, dia2: 30 }}
+        inicial={{ nombre: '', categoria_id: null, sobre: false, planeado: 0, quincena: 1, dia: 1, repetir: false, cada_meses: 1, dia2: 30 }}
         campos={[
           { n: 'planeado', e: 'Monto', t: 'monto', grande: true }, { n: 'nombre', e: 'Nombre', t: 'texto' },
           { n: 'categoria_id', e: 'Categoría', t: 'lista', opcional: true, op: opcionesCategoria(categorias.data), si: () => conCategoria },
           { n: 'sobre', e: 'Es un gasto variable', t: 'si', ayuda: 'Las compras de esta categoría se suman solas, como en el súper o la gasolina.', si: () => conCategoria },
           ...camposCuando(pago, conCategoria ? 'gasto' : 'ingreso', pago.forma === 'quincenal' && conCategoria),
-          { n: 'repetir', e: 'Repetir todos los meses', t: 'si', ayuda: 'Se agrega también a sus ingresos y gastos fijos, y saldrá en los presupuestos nuevos.' },
+          { n: 'repetir', e: conCategoria ? 'Se repite' : 'Repetir todos los meses', t: 'si', ayuda: 'Se agrega también a sus ingresos y gastos fijos, y saldrá en los presupuestos nuevos.' },
+          { n: 'cada_meses', e: '¿Cada cuánto se paga?', t: 'lista', op: CADA_MESES, si: (v) => conCategoria && Boolean(v.repetir), ayuda: (v) => (Number(v.cada_meses) > 1 ? `Después de este mes, le vuelve a tocar en ${nombreMes(sumarMeses(mes, Number(v.cada_meses)))}.` : undefined) },
         ]}
         guardar={(v) => {
           const x = partes(v, 'planeado');
-          const cuerpo = { nombre: v.nombre, categoria_id: v.categoria_id, sobre: Boolean(v.sobre), planeado: x.monto, quincena: x.quincena, dia: x.dia, segunda: x.monto2 ? { planeado: x.monto2, dia: x.dia2 } : null, tipo, repetir: Boolean(v.repetir) };
+          const cuerpo = { nombre: v.nombre, categoria_id: v.categoria_id, sobre: Boolean(v.sobre), planeado: x.monto, quincena: x.quincena, dia: x.dia, segunda: x.monto2 ? { planeado: x.monto2, dia: x.dia2 } : null, tipo, repetir: Boolean(v.repetir), cada_meses: v.repetir && conCategoria ? v.cada_meses : 1 };
           accion.mutate({ ruta: `/meses/${mes}/partidas`, cuerpo, listo: 'Presupuesto actualizado' }, { onSuccess: cerrar });
         }} />
     </Ventana>

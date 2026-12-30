@@ -274,6 +274,10 @@ export const MIGRACIONES: string[][] = [[
   'UPDATE empresas SET regimen = pension',
   'ALTER TABLE empresas DROP COLUMN pension',
   'ALTER TABLE empresas RENAME COLUMN regimen TO pension',
+], [
+  // Un gasto fijo puede pagarse cada 1, 2, 3, 6 o 12 meses. `desde` es un mes en que toca; los mensuales no lo usan.
+  'ALTER TABLE gastos_fijos ADD COLUMN cada_meses INTEGER NOT NULL DEFAULT 1 CHECK (cada_meses IN (1,2,3,6,12))',
+  "ALTER TABLE gastos_fijos ADD COLUMN desde TEXT NOT NULL DEFAULT ''",
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */

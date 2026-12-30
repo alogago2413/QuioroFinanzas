@@ -15,7 +15,7 @@ const PASOS: Paso[] = [
 ];
 const INICIO: [string, string, string][] = [
   ['/cuenta', 'Diga cada cuánto le pagan', 'Semanal, bisemanal, quincenal o mensual: así se divide su mes.'], ['/cuentas', 'Agregue sus cuentas', 'Y las tarjetas con las que paga.'], ['/catalogos/ingresos', 'Ponga sus ingresos fijos', 'El salario u otro dinero que recibe siempre.'],
-  ['/catalogos/gastos', 'Ponga sus gastos fijos', 'Alquiler, recibos, suscripciones.'], ['/plan', 'Cree el presupuesto del mes', 'Se arma solo con lo anterior.'],
+  ['/catalogos/gastos', 'Ponga sus gastos fijos', 'Alquiler, recibos, suscripciones, marchamo. Mensuales, anuales o cada varios meses.'], ['/plan', 'Cree el presupuesto del mes', 'Se arma solo con lo anterior.'],
 ];
 
 /** Qué hace cada parte del sistema. Se abre la primera vez y se puede repetir desde Mi perfil. */

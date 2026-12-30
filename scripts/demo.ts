@@ -50,6 +50,7 @@ await transaccion(async (t) => {
   await insertar(t, 'ingresos', uid, { nombre: 'Clases de inglés', fuente: 'Particular', monto: col(85_000), quincena: 1, dia: 5, desde: sumarMeses(mes, -8) });
   const gasto = (nombre: string, cat: string, monto: number, dia: number, sobre = 0) => insertar(t, 'gastos_fijos', uid, { nombre, categoria_id: c(cat), monto: col(monto), dia, quincena: dia <= 15 ? 1 : 2, sobre });
   await gasto('Alquiler', 'Casa', 265_000, 2); await gasto('Electricidad', 'Recibos', 24_000, 12); await gasto('Agua', 'Recibos', 9_500, 16); await gasto('Internet y celular', 'Recibos', 38_000, 27);
+  await insertar(t, 'gastos_fijos', uid, { nombre: 'Seguro del carro', categoria_id: c('Transporte'), monto: col(96_000), dia: 10, quincena: 1, cada_meses: 6, desde: sumarMeses(mes, -4) });
   await gasto('Música y series', 'Suscripciones', 11_200, 8); await gasto('Supermercado', 'Supermercado', 150_000, 1, 1); await gasto('Gasolina y buses', 'Transporte', 60_000, 1, 1); await gasto('Comer fuera', 'Comer fuera', 45_000, 1, 1);
   await insertar(t, 'deudas', uid, { nombre: 'Préstamo del carro', acreedor: 'Cooperativa Ejemplo', monto_inicial: col(4_500_000), saldo: col(2_870_000), tasa: 11.5, cuota: col(98_500), dia: 20, inicio: `${sumarMeses(mes, -22)}-20` });
   await insertar(t, 'deudas', uid, { nombre: 'Préstamo personal', acreedor: 'Cooperativa Ejemplo', monto_inicial: col(1_200_000), saldo: col(640_000), tasa: 14, cuota: col(42_000), dia: 30, inicio: `${sumarMeses(mes, -14)}-28`, en_presupuesto: 0, en_planilla: 1 });

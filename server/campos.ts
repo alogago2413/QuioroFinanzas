@@ -14,6 +14,8 @@ export const mes = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'no es un mes vá
 export const dia = z.number().int().min(1).max(31);
 export const dia0 = z.number().int().min(0).max(31).default(0);
 export const quincena = z.union([z.literal(1), z.literal(2)]);
+/** Cada cuántos meses se paga: mensual, bimestral, trimestral, semestral o anual. */
+export const cadaMeses = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(6), z.literal(12)]).default(1);
 export const color = z.number().int().min(0).max(7).default(0);
 export const ref = z.number().int().positive().nullable().default(null);
 export const si = z.boolean().transform(Number);

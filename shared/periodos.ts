@@ -1,4 +1,4 @@
-import { diaDe, diasDelMes, fechaEnMes, mesDe, sumarDias } from './fechas.ts';
+import { diaDe, diasDelMes, fechaEnMes, mesDe, sumarDias, sumarMeses } from './fechas.ts';
 
 /** Cómo le pagan a la persona. De ahí salen las partes en que se divide cada mes. */
 export type FormaPago = 'mensual' | 'quincenal' | 'bisemanal' | 'semanal';
@@ -34,5 +34,19 @@ export function pagosDeSalario(s: { neto: number; primera: number; segunda: numb
   if (periodos.length === 1) return [{ nombre: '', dia: diaDe(s.fecha_pago), monto: s.neto }];
   if (!porSemanas(pago.forma)) return [{ nombre: 'I quincena', dia: 15, monto: s.primera }, { nombre: 'II quincena', dia: Math.max(diaDe(s.fecha_pago), 16), monto: s.segunda }];
   return periodos.map((p, i) => ({ nombre: p.nombre, dia: p.paga, monto: Math.round(s.neto * (i + 1) / periodos.length) - Math.round(s.neto * i / periodos.length) }));
+}
+/** Cada cuántos meses se paga un gasto fijo. */
+export const CADA_MESES: [number, string][] = [[1, 'Mensual'], [2, 'Bimestral, cada 2 meses'], [3, 'Trimestral, cada 3 meses'], [6, 'Semestral, cada 6 meses'], [12, 'Anual, una vez al año']];
+/** `desde` es un mes en que se paga: de ahí en adelante se cuentan los demás. Los mensuales no lo usan. */
+export interface Repeticion { cada_meses?: number; desde?: string }
+const numeroDe = (mes: string): number => Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7));
+export function tocaEn({ cada_meses: cada = 1, desde = '' }: Repeticion, mes: string): boolean {
+  return cada <= 1 || (desde !== '' && mes >= desde && (numeroDe(mes) - numeroDe(desde)) % cada === 0);
+}
+/** El primer mes en que toca, contando desde `mes`. */
+export function proximoMes(x: Repeticion, mes: string): string {
+  const cada = x.cada_meses ?? 1;
+  if (cada <= 1 || !x.desde) return mes;
+  return mes <= x.desde ? x.desde : sumarMeses(x.desde, Math.ceil((numeroDe(mes) - numeroDe(x.desde)) / cada) * cada);
 }
 export const finDe = (mes: string, p: Periodo): string => fechaEnMes(mes, p.hasta);

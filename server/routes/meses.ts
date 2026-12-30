@@ -62,12 +62,12 @@ meses.post('/', async (c) => {
     const r = await t.correr('INSERT INTO meses (user_id, mes, inicial) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', [uid, mes, inicial]);
     if (!r.filas) throw new ErrorApi(409, 'Ese mes ya tiene presupuesto.');
     if (vacio) return;
-    // Copiar otro mes: mismas partidas y montos, sin lo registrado. Los ahorros y lo que se repite en cada pago salen de su calendario.
+    // Copiar otro mes: mismas partidas y montos, sin lo registrado. Los ahorros, lo que se repite en cada pago y lo que no es mensual salen de su calendario.
     if (origen) await t.correr(`INSERT INTO partidas (user_id, mes, tipo, ref_id, sobre, nombre, categoria_id, planeado, quincena, dia, empresa_id)
       SELECT user_id, ?, tipo, ref_id, sobre, nombre, categoria_id, planeado, quincena, dia, empresa_id FROM partidas
       WHERE user_id = ? AND mes = ? AND tipo <> 'ahorro'
         AND NOT (tipo = 'ingreso' AND COALESCE(ref_id, 0) IN (SELECT id FROM ingresos WHERE user_id = ? AND cada_pago = 1 AND activo = 1))
-        AND NOT (tipo = 'gasto' AND COALESCE(ref_id, 0) IN (SELECT id FROM gastos_fijos WHERE user_id = ? AND cada_pago = 1 AND activo = 1))`, [mes, uid, origen, uid, uid]);
+        AND NOT (tipo = 'gasto' AND COALESCE(ref_id, 0) IN (SELECT id FROM gastos_fijos WHERE user_id = ? AND ((cada_pago = 1 AND activo = 1) OR cada_meses > 1)))`, [mes, uid, origen, uid, uid]);
     await traerCatalogo(t, uid, mes);
     await ligarSueltos(t, uid, mes);
   });
@@ -118,15 +118,15 @@ const datosPartida = z.object({
 meses.post('/:mes/partidas', async (c) => {
   const uid = c.get('usuario').id;
   const mes = mesParam(c.req.param('mes'));
-  const { tipo, repetir, segunda, ...d } = await leerCuerpo(c, datosPartida.and(segundaParte).and(z.object({ tipo: z.enum(['ingreso', 'gasto']), repetir: z.boolean().default(false) })));
+  const { tipo, repetir, cada_meses, segunda, ...d } = await leerCuerpo(c, datosPartida.and(segundaParte).and(z.object({ tipo: z.enum(['ingreso', 'gasto']), repetir: z.boolean().default(false), cada_meses: f.cadaMeses })));
   if (segunda && (tipo !== 'gasto' || d.sobre)) throw new ErrorApi(422, 'Solo un gasto con fecha se puede dividir en dos quincenas.');
-  if (repetir && !d.planeado) throw new ErrorApi(422, 'Escriba el monto para poder repetirlo cada mes.');
+  if (repetir && !d.planeado) throw new ErrorApi(422, 'Escriba el monto para poder repetirlo.');
   await exigirAbierto(db, uid, mes);
   await verificarRefs(db, uid, [['categorias', d.categoria_id]]);
   const id = await transaccion(async (t) => {
     // Si se repite, queda también en el catálogo, ligado para que no se agregue dos veces.
     const comun = { nombre: d.nombre, monto: d.planeado, quincena: d.quincena, dia: d.dia };
-    const ref_id = !repetir ? null : tipo === 'ingreso' ? await insertar(t, 'ingresos', uid, { ...comun, desde: mes }) : await insertar(t, 'gastos_fijos', uid, { ...comun, categoria_id: d.categoria_id, sobre: d.sobre, ...(segunda ? { monto2: segunda.planeado, dia2: segunda.dia } : {}) });
+    const ref_id = !repetir ? null : tipo === 'ingreso' ? await insertar(t, 'ingresos', uid, { ...comun, desde: mes }) : await insertar(t, 'gastos_fijos', uid, { ...comun, categoria_id: d.categoria_id, sobre: d.sobre, cada_meses, desde: cada_meses > 1 ? mes : '', ...(segunda ? { monto2: segunda.planeado, dia2: segunda.dia } : {}) });
     if (segunda) await insertar(t, 'partidas', uid, { mes, tipo, ...d, ...segunda, quincena: 2, ref_id });
     return insertar(t, 'partidas', uid, { mes, tipo, ...d, ref_id });
   });
