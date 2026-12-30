@@ -32,7 +32,7 @@ Las opciones van en un archivo `.env`; la lista está en [Variables de entorno](
 - Una compra que no corresponde a ninguna línea aparece en **Gastos extra**.
 - Al **cerrar el mes** deja de contarse lo pendiente. Se puede volver a abrir.
 
-Las compras históricas importadas aparecen en Movimientos y Tarjetas marcadas como **Aparte** y no suman en el presupuesto: el sistema anterior ya las tenía dentro de los pagos del mes y se contarían dos veces.
+Las compras históricas importadas aparecen en Tarjetas marcadas como **Aparte** y no suman en el presupuesto: el sistema anterior ya las tenía dentro de los pagos del mes y se contarían dos veces.
 
 ## Cómo le pagan
 
@@ -69,8 +69,9 @@ Con el botón **PDF** el presupuesto se descarga o se comparte, como PDF o como 
 
 ## Movimientos y compras de Wallet
 
-- **Movimientos** muestra solo lo que lleva aparte: gastos, ingresos y transferencias ligados a una cuenta o tarjeta, sin presupuesto. Lo cargado a un presupuesto se ve en ese presupuesto y no se repite. El detalle de cada cuenta y tarjeta sí muestra todo lo que pasó por ella.
-- Lo que llega de Apple Wallet queda en su propia pantalla, **Wallet**, y no aparece en Movimientos ni cuenta en nada hasta que usted lo apruebe. Lo rechazado se puede recuperar. Un pago que llegue marcado como rechazado por el banco no se registra.
+- Cada movimiento se ve donde corresponde: en su **tarjeta**, en su **cuenta** y en el **presupuesto** al que se cargó. Los que no dicen con qué se pagó salen en **Cuentas > Sin cuenta**, para asignarlos.
+- El botón **Buscar**, en Tarjetas y Cuentas, abre la lista de todo: filtra por comercio, categoría, forma de pago o si está fuera del presupuesto, y permite cambiar o borrar varios a la vez.
+- Lo que llega de Apple Wallet queda en su propia pantalla, **Wallet**, y no aparece en sus tarjetas ni cuenta en nada hasta que usted lo apruebe. Lo rechazado se puede recuperar. Un pago que llegue marcado como rechazado por el banco no se registra.
 - Al aprobar, o al anotar uno a mano, usted escoge en cuál presupuesto cuenta, aunque sea de otro mes, y a qué línea pertenece o si es un gasto extra. Si no escoge nada, queda sin presupuesto y sin categoría, solo para llevar el control.
 - Un mes cerrado no recibe movimientos nuevos.
 
@@ -106,7 +107,9 @@ Caudal avisa antes de cada pago y el día que vence. Hay que indicarle qué corr
 
 - Una **cuenta** es donde está el dinero: un banco, SINPE o efectivo. Una **tarjeta** es con qué se paga. Cada una tiene su página, y un gasto puede pagarse con cualquiera de las dos.
 - Una tarjeta puede estar **ligada** a una cuenta, pero no es obligatorio. Lo que paga con débito o SINPE ligado sale de esa cuenta; en una de crédito, la cuenta solo indica desde dónde se paga.
-- No se guardan números completos. De la tarjeta, solo los últimos 4 dígitos; de la cuenta, el nombre.
+- No se guardan números completos. De la tarjeta y de la cuenta, solo los últimos 4 dígitos.
+- Una de débito sin cuenta pregunta de cuál sale. Al ligarla, sus compras se rebajan de esa cuenta, también las que ya había anotado después de definir su saldo.
+- Una de **crédito** muestra su límite, lo usado y lo disponible. Se definen en **Límite y saldo** y cambian solos con cada compra y cada pago.
 - Al crearla, Caudal pregunta si quiere **llevar el saldo**. Si dice que sí, suma y resta con cada movimiento; si no, solo guarda los movimientos. Se puede cambiar después o corregir si se desfasa.
 - Lo registrado antes de definir el saldo se da por incluido, y lo de fecha anterior no lo cambia.
 - Pagar la tarjeta es una **transferencia** desde su cuenta: baja la deuda y no cuenta como gasto, porque las compras ya se sumaron.
