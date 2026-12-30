@@ -68,8 +68,7 @@ export default function Movimientos() {
   const [eligiendo, setEligiendo] = useState(false); // en el celular las casillas salen solo al pedirlas
   const [trayendo, setTrayendo] = useState(false);
   const [borrar, setBorrar] = useState(false);
-  // Desde una cuenta, una tarjeta o una categoría se llega a la lista completa; por sí sola, muestra lo que no está en un presupuesto.
-  const todo = Boolean(q.get('todo'));
+  const aparte = Boolean(q.get('aparte')); // solo lo que no está en un presupuesto
   const porAprobar = usar<{ por_aprobar: number }>('/pendientes').data?.por_aprobar ?? 0;
   const actual = hoy().slice(0, 7);
   const mes = q.get('mes') ?? actual;
@@ -77,8 +76,6 @@ export default function Movimientos() {
   useEffect(() => { const t = setTimeout(() => { if (buscar !== (q.get('buscar') ?? '')) poner({ buscar }); }, 300); return () => clearTimeout(t); });
   useEffect(() => setMarcados(new Set()), [q]);
   const consulta = new URLSearchParams(q);
-  consulta.delete('todo');
-  if (!todo) consulta.set('aparte', '1');
   if (mes === 'todos') consulta.delete('mes'); else consulta.set('mes', mes);
   const { data, error } = usar<Pagina>(`/movimientos?${consulta}`);
   const categorias = usar<Categoria[]>('/categorias');
@@ -96,11 +93,11 @@ export default function Movimientos() {
   const marcarLista = async () => { setTrayendo(true); try { setMarcados(new Set(await pedir<number[]>(`/movimientos/ids?${consulta}`))); } catch (e) { avisar((e as Error).message, 'error'); } finally { setTrayendo(false); } };
   const elegidos = data?.filas.filter((f) => marcados.has(f.id)) ?? [];
   const vista = (q.get('tipo') ?? '') as Vista;
-  const hayFiltro = ['buscar', 'cuenta', 'categoria', 'tipo', 'origen', 'tarjetas', 'todo'].some((k) => q.get(k));
+  const hayFiltro = ['buscar', 'cuenta', 'categoria', 'tipo', 'origen', 'tarjetas', 'aparte'].some((k) => q.get(k));
   if (q.get('aprobar')) return <Navigate to="/por-aprobar" replace />; // enlaces guardados de antes
   return (
     <>
-      <Encabezado titulo="Movimientos" bajada={todo ? 'Todo, también lo que está en un presupuesto' : 'Lo que lleva aparte, sin cargarlo a un presupuesto'}>
+      <Encabezado titulo="Buscar movimientos" bajada="En todas sus tarjetas, cuentas y presupuestos. Aquí también puede cambiar o borrar varios a la vez.">
         {mes === 'todos' ? <button type="button" className="boton" onClick={() => poner({ mes: actual })}>Ver por mes</button> : <><MesNav mes={mes} ir={(m) => poner({ mes: m })} hasta={actual} /><button type="button" className="boton" onClick={() => poner({ mes: 'todos' })}>Todos los meses</button></>}
         <button type="button" className="boton primario solo-escritorio" onClick={() => setNuevo(true)}><Plus size={17} aria-hidden />Anotar</button>
       </Encabezado>
@@ -109,18 +106,19 @@ export default function Movimientos() {
         <div className="kpis">
           <div data-tono="entra"><span className="rot">Entró</span><span className="valor"><Dinero v={data.ingreso} /></span><small>{mes === 'todos' ? 'En todos los meses' : nombreMes(mes)}</small></div>
           <div data-tono="sale"><span className="rot">Salió</span><span className="valor"><Dinero v={data.gasto} /></span><small>{data.aparte > 0 ? <>Más <Dinero v={data.aparte} /> que no suman en el presupuesto</> : ''}</small></div>
-          <div data-tono="info"><span className="rot">Diferencia</span><span className="valor"><Dinero v={data.ingreso - data.gasto} signo tono={data.ingreso < data.gasto ? 'negativo' : undefined} /></span><small>{data.cantidad.toLocaleString('es-CR')} movimientos</small></div>
+          <div data-tono="info"><span className="rot">Diferencia</span><span className="valor"><Dinero v={data.ingreso - data.gasto} signo tono={data.ingreso < data.gasto ? 'negativo' : undefined} /></span><small>{data.cantidad.toLocaleString('es-CR')} {data.cantidad === 1 ? 'movimiento' : 'movimientos'}</small></div>
         </div>
       )}
       {data && data.por_dia.length > 0 && <section className="panel solo-escritorio"><h2>Gasto por día</h2><GastoDiario mes={mes} datos={data.por_dia} /></section>}
       <div className="barra-filtros">
         <Pestanas<Vista> etiqueta="Mostrar" valor={vista} cambiar={(v) => poner({ tipo: v })} opciones={[['', 'Todos'], ['gasto', 'Gastos'], ['ingreso', 'Ingresos'], ['transferencia', 'Transferencias']]} />
-        {hayFiltro && <button type="button" className="enlace" onClick={() => { setBuscar(''); poner({ buscar: '', cuenta: '', categoria: '', tipo: '', origen: '', tarjetas: '', todo: '' }); }}>Quitar filtros</button>}
+        {hayFiltro && <button type="button" className="enlace" onClick={() => { setBuscar(''); poner({ buscar: '', cuenta: '', categoria: '', tipo: '', origen: '', tarjetas: '', aparte: '' }); }}>Quitar filtros</button>}
       </div>
         <div className="filtros">
           <label className="buscar"><Search size={16} aria-hidden /><input type="search" placeholder="Buscar comercio o nota" aria-label="Buscar comercio o nota" value={buscar} onChange={(e) => setBuscar(e.target.value)} /></label>
-          <select aria-label="Origen" value={q.get('origen') ?? ''} onChange={(e) => poner({ origen: e.target.value })}><option value="">De Wallet y manuales</option><option value="atajo">Solo de Apple Wallet</option><option value="manual">Solo manuales</option>{todo && <option value="presupuesto">Pagados desde el presupuesto</option>}</select>
-          <select aria-label="Pagado con" value={q.get('cuenta') ?? ''} onChange={(e) => poner({ cuenta: e.target.value })}><option value="">Todas las formas de pago</option><ListaOpciones op={formasDePago(cuentas.data).slice(1)} /></select>
+          <select aria-label="Origen" value={q.get('origen') ?? ''} onChange={(e) => poner({ origen: e.target.value })}><option value="">De Wallet y manuales</option><option value="atajo">Solo de Apple Wallet</option><option value="manual">Solo manuales</option><option value="presupuesto">Pagados desde el presupuesto</option></select>
+          <select aria-label="Pagado con" value={q.get('cuenta') ?? ''} onChange={(e) => poner({ cuenta: e.target.value })}><option value="">Todas las formas de pago</option><option value="sin">Sin cuenta ni tarjeta</option><ListaOpciones op={formasDePago(cuentas.data).slice(1)} /></select>
+          <select aria-label="Presupuesto" value={q.get('aparte') ?? ''} onChange={(e) => poner({ aparte: e.target.value })}><option value="">Dentro y fuera del presupuesto</option><option value="1">Solo fuera del presupuesto</option></select>
           <select aria-label="Categoría" value={q.get('categoria') ?? ''} onChange={(e) => poner({ categoria: e.target.value })}><option value="">Todas las categorías</option><option value="sin">Sin categoría</option>{categorias.data?.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
         </div>
       {marcados.size > 0 && <div className="tira fija varios"><b>{ids.length} {ids.length === 1 ? 'seleccionado' : 'seleccionados'}</b>
@@ -132,8 +130,7 @@ export default function Movimientos() {
           {data.filas.length > 0 && <div className="elegir"><label><input type="checkbox" checked={todos} ref={(el) => { if (el) el.indeterminate = marcados.size > 0 && !todos; }} onChange={() => (todos ? soltar() : setMarcados(new Set([...marcados, ...pagina])))} />Seleccionar todos</label>
             {todos && data.paginas > 1 && marcados.size < Math.min(data.cantidad, 500) && <button type="button" className="enlace" disabled={trayendo} onClick={marcarLista}>{data.cantidad > 500 ? 'Seleccionar los 500 más recientes' : `Seleccionar los ${data.cantidad} de todas las páginas`}</button>}
             {!eligiendo && marcados.size === 0 && <button type="button" className="enlace solo-movil" onClick={() => setEligiendo(true)}>Escoger algunos</button>}</div>}
-          <TablaMovimientos filas={data.filas} marcados={marcados} marcar={marcar} aparte={!todo} vacio={todo || hayFiltro ? undefined : 'No tiene movimientos aparte en este periodo'} />
-          {!todo && data.cantidad === 0 && <p className="suave pie-vacio">Lo que cargó a un presupuesto se ve en <Link to={mes === 'todos' ? '/plan' : `/plan/${mes}`}>Presupuesto</Link>.{q.get('buscar') && <> <button type="button" className="enlace" onClick={() => poner({ todo: '1' })}>Buscar ahí también</button></>}</p>}
+          <TablaMovimientos filas={data.filas} marcados={marcados} marcar={marcar} aparte={aparte} vacio={hayFiltro ? undefined : 'No hay movimientos en este periodo'} />
           {data.paginas > 1 && <div className="paginas"><button type="button" className="boton chico" disabled={data.pagina === 0} onClick={() => poner({ pagina: String(data.pagina - 1) })}>Más recientes</button><span className="suave">Página {data.pagina + 1} de {data.paginas}</span><button type="button" className="boton chico" disabled={data.pagina + 1 >= data.paginas} onClick={() => poner({ pagina: String(data.pagina + 1) })}>Más antiguos</button></div>}
         </section>
       )}

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import {
-  CalendarRange, ChartNoAxesColumn, CircleUserRound, Coins, CreditCard, HandCoins, Handshake, House, Inbox, Landmark, CalendarCheck, MapPin, ScrollText, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PiggyBank, Plus, ReceiptText, Scale, ShoppingBasket, ShieldCheck, Smartphone, Tags, Vault, Wallet, X, type LucideIcon,
+  CalendarRange, ChartNoAxesColumn, CircleUserRound, Coins, CreditCard, HandCoins, Handshake, House, Inbox, Landmark, CalendarCheck, MapPin, ScrollText, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PiggyBank, Plus, Scale, ShoppingBasket, ShieldCheck, Smartphone, Tags, Vault, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { usar, usarAccion } from './api.ts';
 import { EditorMovimiento } from './pages/movimiento-editor.tsx';
@@ -10,7 +10,7 @@ import { Inactividad, salir } from './ui/inactividad.tsx';
 import { Recorrido } from './ui/recorrido.tsx';
 
 const GRUPOS: [string, [string, string, LucideIcon][]][] = [
-  ['', [['/', 'Resumen', House], ['/plan', 'Presupuesto', CalendarRange], ['/movimientos', 'Movimientos', ReceiptText], ['/por-aprobar', 'Wallet', Inbox], ['/tarjetas', 'Tarjetas', CreditCard], ['/listas', 'Listas de compras', ShoppingBasket], ['/cuentas', 'Cuentas', Landmark]]],
+  ['', [['/', 'Resumen', House], ['/plan', 'Presupuesto', CalendarRange], ['/por-aprobar', 'Wallet', Inbox], ['/tarjetas', 'Tarjetas', CreditCard], ['/listas', 'Listas de compras', ShoppingBasket], ['/cuentas', 'Cuentas', Landmark]]],
   ['Planificación', [['/catalogos/ingresos', 'Ingresos fijos', Wallet], ['/catalogos/gastos', 'Gastos fijos', CalendarCheck], ['/salarios', 'Salarios', HandCoins], ['/ahorros', 'Ahorros', PiggyBank], ['/guardado', 'Dinero guardado', Vault], ['/prestado', 'Dinero prestado', Handshake], ['/deudas', 'Deudas', Scale], ['/reportes', 'Reportes', ChartNoAxesColumn]]],
   ['Configuración', [['/catalogos/categorias', 'Categorías', Tags], ['/monedas', 'Monedas', Coins], ['/iphone', 'Conectar iPhone', Smartphone]]],
 ];

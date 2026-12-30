@@ -27,7 +27,8 @@ async function filtrar(uid: number, q: Record<string, string | undefined>): Prom
   // Lo que ya se ve en un presupuesto no se repite. Si ese mes todavía no tiene presupuesto, sale aquí para no quedar escondido.
   if (q.aparte) filtro('(en_presupuesto = 0 OR NOT EXISTS (SELECT 1 FROM meses x WHERE x.user_id = movimientos.user_id AND x.mes = movimientos.mes))');
   if (q.origen) filtro('origen = ?', q.origen);
-  if (q.cuenta) { const [sql, valores] = porCuenta(uid, Number(q.cuenta) || 0); filtro(sql, ...valores); }
+  if (q.cuenta === 'sin') filtro('cuenta_id IS NULL AND cuenta_destino_id IS NULL');
+  else if (q.cuenta) { const [sql, valores] = porCuenta(uid, Number(q.cuenta) || 0); filtro(sql, ...valores); }
   if (q.tarjetas) filtro("tipo = 'gasto' AND cuenta_id IN (SELECT x.id FROM cuentas x WHERE x.user_id = ? AND x.tipo IN ('credito','debito'))", uid);
   if (q.categoria === 'sin') filtro('categoria_id IS NULL');
   else if (q.categoria) filtro('categoria_id = ?', Number(q.categoria) || 0);
@@ -59,7 +60,7 @@ movimientos.get('/', async (c) => {
     q.mes ? db.todos(`SELECT fecha, SUM(monto_crc) gasto FROM movimientos WHERE ${sql} AND tipo = 'gasto' AND ${cuenta} GROUP BY 1`, args) : [],
   ]);
   // Al ver una cuenta: lo que entró y salió de ella, en su moneda y con sus transferencias.
-  const paso = q.cuenta ? await db.uno<{ entro: number; salio: number }>(`WITH s AS (SELECT x.id FROM cuentas x WHERE x.user_id = ? AND (x.id = ? OR (x.banco_id = ? AND x.tipo <> 'credito'))) SELECT
+  const paso = q.cuenta && q.cuenta !== 'sin' ? await db.uno<{ entro: number; salio: number }>(`WITH s AS (SELECT x.id FROM cuentas x WHERE x.user_id = ? AND (x.id = ? OR (x.banco_id = ? AND x.tipo <> 'credito'))) SELECT
       COALESCE(SUM(CASE WHEN m.cuenta_destino_id IN (SELECT id FROM s) THEN ${ENTRA} WHEN m.tipo = 'ingreso' THEN ${SALE} END), 0) entro,
       COALESCE(SUM(CASE WHEN m.tipo <> 'ingreso' AND m.cuenta_id IN (SELECT id FROM s) THEN ${SALE} END), 0) salio
     FROM movimientos m, cuentas WHERE cuentas.id = ? AND cuentas.user_id = ? AND m.id IN (SELECT id FROM movimientos WHERE ${sql})`,
