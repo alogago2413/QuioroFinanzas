@@ -16,6 +16,8 @@ const cuando = (f: string) => new Date(f).toLocaleString('es-CR', { dateStyle: '
 
 export default function Atajos() {
   const { data, error } = usar<Llave[]>('/llaves');
+  const atajo = usar<{ enlace: string }>('/llaves/atajo').data?.enlace;
+  const [aMano, setAMano] = useState(false);
   const recepciones = usar<Recepcion[]>('/llaves/recepciones', true, 5000); // se ve llegar la compra sin recargar
   const cache = useQueryClient();
   const accion = usarAccion();
@@ -26,6 +28,8 @@ export default function Atajos() {
   const [probando, setProbando] = useState(false);
   if (!data) return <Carga error={error} />;
   const ultima = recepciones.data?.find((x) => x.ok);
+  // Trae el disparador de iOS 27: en versiones anteriores no sirve y se arma a mano.
+  const listoParaAgregar = Boolean(atajo) && ios === '27' && !aMano;
   const origen = window.location.origin;
   const local = ['localhost', '127.0.0.1'].includes(window.location.hostname);
   /** Llama a la misma dirección que usa el iPhone. Con `compra` deja un movimiento de prueba. */
@@ -59,7 +63,17 @@ export default function Atajos() {
           {local && <p className="nota-aviso">Esta dirección solo funciona en este equipo. Para probar con el iPhone, abra Caudal con la dirección de este equipo en su Wi-Fi o publíquelo. Está explicado en docs/ATAJOS.md.</p>}
           <Pestanas<'27' | '26'> etiqueta="Versión de iOS" valor={ios} cambiar={setIos} opciones={[['27', 'iOS 27'], ['26', 'iOS 26 o anterior']]} />
           <p className="suave">Su versión está en Ajustes, General, Información. Abra esta página en el mismo iPhone para copiar y pegar, y no la cierre hasta terminar.</p>
-          <ol>
+          {listoParaAgregar && <>
+            <ol>
+              <li><b>Cree una llave y cópiela.</b> Está arriba, en el cuadro Llaves. Solo se muestra una vez.</li>
+              <li><b>Agregue el atajo.</b> Ya viene armado. <div className="acciones"><a className="boton primario" href={atajo} target="_blank" rel="noreferrer">Agregar el atajo</a></div></li>
+              <li><b>Pegue su llave.</b> Abra el atajo en <b>Atajos</b> y toque <b>▶</b>. Cuando le pregunte por la llave, péguela. Si pide permiso para conectarse, escoja <b>Permitir siempre</b>. Arriba, en Últimas compras recibidas, sale “Prueba del atajo”.</li>
+              <li><b>Enciéndalo.</b> El iPhone lo recibe apagado y solo usted puede encenderlo. En el primer bloque encienda <b>Automatización</b>, revise sus tarjetas y apague <b>Confirmar antes de ejecutar</b>. En <b>ⓘ</b>, <b>Privacidad</b>, permita que se ejecute con el iPhone bloqueado.</li>
+              <li><b>Haga una compra.</b> Pague en una tienda acercando el iPhone. La compra aparece en <b>Wallet</b>, en el menú.</li>
+            </ol>
+            <button type="button" className="enlace" onClick={() => setAMano(true)}>Prefiero armarlo a mano</button>
+          </>}
+          {!listoParaAgregar && <ol>
             <li><b>Cree una llave.</b> Está arriba, en el cuadro Llaves. Solo se muestra una vez.</li>
             {ios === '27' ? <>
               <li><b>Cree el atajo.</b> Abra la app <b>Atajos</b> y toque <b>+</b>. En iOS 27 ya no hay que buscar una pestaña de automatizaciones: la automatización va dentro del atajo.</li>
@@ -73,7 +87,7 @@ export default function Atajos() {
             {ios === '27' && <li><b>Que no pregunte.</b> En el primer bloque encienda <b>Automatización</b> y apague <b>Confirmar antes de ejecutar</b>. Después toque el botón de información <b>ⓘ</b>, <b>Privacidad</b>, y permita que se ejecute con el iPhone bloqueado.</li>}
             <li><b>Compruebe la conexión.</b> Toque <b>▶</b> para ejecutarlo una vez y, si pide permiso para conectarse, escoja <b>Permitir siempre</b>. Arriba, en Últimas compras recibidas, sale “Prueba del atajo”.</li>
             <li><b>Haga una compra.</b> Pague en una tienda acercando el iPhone. La compra aparece en <b>Wallet</b>, en el menú.</li>
-          </ol>
+          </ol>}
           <h3>Si no funciona</h3>
           <ul className="hallazgos">
             <li><b>No sale la prueba:</b> revise que el método sea POST y que el valor del encabezado empiece con Bearer, un espacio y su llave.</li>
