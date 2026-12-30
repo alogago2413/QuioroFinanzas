@@ -1,2 +1,2 @@
-{ "name": "Caudal", "short_name": "Caudal", "lang": "es-CR", "start_url": "/", "display": "standalone", "background_color": "#f3f7f8", "theme_color": "#0c3440",
+{ "name": "Caudal Finanzas", "short_name": "Finanzas", "lang": "es-CR", "start_url": "/", "display": "standalone", "background_color": "#f3f7f8", "theme_color": "#0c3440",
   "icons": [{ "src": "/icono.svg", "sizes": "any", "type": "image/svg+xml" }] }

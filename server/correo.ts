@@ -14,7 +14,7 @@ let transporte: Transporter | undefined;
 /** Envía por el servidor SMTP de las variables de entorno. Siempre con conexión cifrada, salvo un servidor en este mismo equipo. */
 export const enviarCorreo: Enviar = async (correo) => {
   if (sustituto) return sustituto(correo);
-  const { para, asunto, texto, html, de = 'Caudal', responder, adjunto } = correo;
+  const { para, asunto, texto, html, de = 'Caudal Finanzas', responder, adjunto } = correo;
   if (!correoListo()) throw new Error('Falta configurar el correo (variables SMTP_*).');
   const { servidor, puerto, usuario, clave, remitente } = config.correo;
   const local = servidor === 'localhost' || servidor === '127.0.0.1';

@@ -16,7 +16,7 @@ const GRUPOS: [string, [string, string, LucideIcon][]][] = [
 ];
 const ADMIN: [string, string, LucideIcon][] = [['/admin', 'Personas', ShieldCheck], ['/admin/accesos', 'Accesos', MapPin], ['/admin/bitacora', 'Bitácora', ScrollText]];
 export const Logo = () => (
-  <span className="logo"><svg viewBox="0 0 64 64" width="26" aria-hidden><rect width="64" height="64" rx="16" /><path d="M10 25c8-9 14-9 22 0s14 9 22 0" /><path className="b" d="M10 41c8-9 14-9 22 0s14 9 22 0" /></svg><span>Caudal</span></span>
+  <span className="logo"><svg viewBox="0 0 64 64" width="32" aria-hidden><rect width="64" height="64" rx="16" /><path d="M10 25c8-9 14-9 22 0s14 9 22 0" /><path className="b" d="M10 41c8-9 14-9 22 0s14 9 22 0" /></svg><span>Caudal<small>Finanzas</small></span></span>
 );
 
 export function Marco({ usuario, children }: { usuario: Usuario; children: ReactNode }) {

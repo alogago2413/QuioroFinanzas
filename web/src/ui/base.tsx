@@ -40,7 +40,7 @@ export function Vacio({ titulo, children, accion }: { titulo: string; children?:
   return <div className="vacio"><svg viewBox="0 0 120 40" width="96" aria-hidden><path d="M4 14c14-14 24-14 38 0s24 14 38 0 24-14 36 0M4 30c14-14 24-14 38 0s24 14 38 0 24-14 36 0" /></svg><h3>{titulo}</h3>{children && <p>{children}</p>}{accion}</div>;
 }
 export function Encabezado({ titulo, bajada, antes, children }: { titulo: string; bajada?: ReactNode; antes?: ReactNode; children?: ReactNode }) {
-  useEffect(() => { document.title = `${titulo} · Caudal`; }, [titulo]);
+  useEffect(() => { document.title = `${titulo} · Caudal Finanzas`; }, [titulo]);
   return <header className="encabezado"><div className="titulo-cuenta">{antes}<div><h1>{titulo}</h1>{bajada && <p>{bajada}</p>}</div></div>{children && <div className="acciones">{children}</div>}</header>;
 }
 export function MesNav({ mes, ir, hasta }: { mes: string; ir: (mes: string) => void; hasta?: string }) {

@@ -29,7 +29,7 @@ export function crear(titulo: string, bajada: string | null, content: Content[],
   const doc: TDocumentDefinitions = {
     ...(recibo ? { pageSize: { width: 260, height: 'auto' }, pageMargins: [14, 14, 14, 14] } : { pageSize: 'LETTER', pageMargins: [40, 42, 40, 44] }),
     info: { title: titulo }, defaultStyle: { font: 'Hanken', fontSize: recibo ? 8.7 : 9.5, color: TINTA },
-    footer: recibo ? undefined : (pagina, total) => ({ columns: [{ text: 'Caudal' }, { text: `Página ${pagina} de ${total}`, alignment: 'right' }], margin: [40, 14, 40, 0], fontSize: 8, color: SUAVE }),
+    footer: recibo ? undefined : (pagina, total) => ({ columns: [{ text: 'Caudal Finanzas' }, { text: `Página ${pagina} de ${total}`, alignment: 'right' }], margin: [40, 14, 40, 0], fontSize: 8, color: SUAVE }),
     content: recibo
       ? [{ table: { widths: ['*'], body: [[{ stack: [{ text: titulo.toUpperCase(), bold: true, fontSize: 12 }, { text: bajada ?? '', fontSize: 8.5, color: '#dfeeee' }], alignment: 'center', color: '#ffffff', fillColor: OSCURO, margin: [0, 5, 0, 5] }]] }, layout: 'noBorders', margin: [0, 0, 0, 7] }, ...content]
       : bajada === null ? content : [{ text: titulo, bold: true, fontSize: 20 }, { text: bajada, color: SUAVE, margin: [0, 3, 0, 14] }, ...content],
