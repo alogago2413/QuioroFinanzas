@@ -43,6 +43,8 @@ En **Mi perfil → Datos personales** cada persona dice si le pagan **semanal, b
 - Un pago cuenta en la parte del mes de su línea, aunque se haga otro día.
 - Al cambiar la forma de pago, los presupuestos ya creados se dividen de la forma nueva sin cambiar sus líneas.
 
+Un gasto fijo puede ser mensual, bimestral, trimestral, semestral o anual. Si no es mensual, se indica un mes en que toca (el marchamo, por ejemplo, en diciembre) y entra solo en los presupuestos de los meses que le corresponden, también al copiar otro mes.
+
 Un gasto fijo puede dividirse entre las dos quincenas, o repetirse en cada pago si es semanal o bisemanal. Al editar o borrar un ingreso o gasto fijo se puede llevar el cambio a los presupuestos abiertos, del mes en curso en adelante: no toca donde ya hay algo pagado y, al editar, tampoco lo ajustado a mano.
 
 ## Dónde trabaja
