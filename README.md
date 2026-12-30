@@ -1,4 +1,4 @@
-# Caudal
+# Caudal Finanzas
 
 Finanzas personales para varias personas: presupuesto mensual, cuentas con su saldo, compras por tarjeta desde el iPhone, salarios, ahorros, dinero guardado, dinero prestado, deudas y reportes. Cada persona ve solo lo suyo.
 
