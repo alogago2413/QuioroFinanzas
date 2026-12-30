@@ -286,7 +286,7 @@ function Presupuestos() {
   return (
     <>
       <Encabezado titulo="Presupuestos" bajada={data.length > 0 ? 'Abra el mes que quiera ver o cambiar.' : undefined}><button type="button" className="boton primario" onClick={() => setCrear(true)}><Plus size={17} aria-hidden />Nuevo presupuesto</button></Encabezado>
-      {data.length === 0 && <section className="panel"><Vacio titulo="Todavía no tiene presupuestos" accion={<button type="button" className="boton primario" onClick={() => setCrear(true)}>Crear el primero</button>}>Escoja un mes y Caudal trae sus ingresos y gastos fijos.</Vacio></section>}
+      {data.length === 0 && <section className="panel"><Vacio titulo="Todavía no tiene presupuestos" accion={<button type="button" className="boton primario" onClick={() => setCrear(true)}>Crear el primero</button>}>Escoja un mes y Quioro trae sus ingresos y gastos fijos.</Vacio></section>}
       {grupo('Este mes', este)}{grupo('Próximos', proximos)}{grupo('Anteriores', anteriores)}
       {crear && <NuevoPresupuesto mes={libre} cerrar={() => setCrear(false)} />}
     </>

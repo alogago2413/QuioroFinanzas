@@ -152,7 +152,7 @@ export const MIGRACIONES: string[][] = [[
   // Lo que de verdad costó el artículo al comprarlo; vacío mientras solo sea un estimado.
   'ALTER TABLE lista_articulos ADD COLUMN costo INTEGER',
   "UPDATE listas SET mes = COALESCE((SELECT mes FROM partidas WHERE partidas.id = listas.partida_id), '')",
-  // Cada persona decide qué monedas usa y a cuánto. Quien ya usaba Caudal sigue con dólar y euro de Hacienda.
+  // Cada persona decide qué monedas usa y a cuánto. Quien ya usaba Quioro sigue con dólar y euro de Hacienda.
   `CREATE TABLE tasas_usuario (${dueno}, moneda TEXT NOT NULL, colones REAL NOT NULL DEFAULT 0, automatica INTEGER NOT NULL DEFAULT 0,
     fecha TEXT NOT NULL, PRIMARY KEY (user_id, moneda))`,
   `INSERT INTO tasas_usuario (user_id, moneda, automatica, fecha) SELECT u.id, m.moneda, 1, '' FROM usuarios u, (SELECT 'USD' moneda UNION ALL SELECT 'EUR') m

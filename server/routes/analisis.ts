@@ -138,12 +138,12 @@ analisis.get('/reportes', async (c) => {
 /** Toda la información de la persona, para que nunca quede atrapada en el sistema. */
 analisis.get('/exportar', async (c) => {
   const u = c.get('usuario');
-  const datos: Record<string, unknown> = { aplicacion: 'Caudal', exportado: new Date().toISOString(), montos: 'enteros en céntimos' };
+  const datos: Record<string, unknown> = { aplicacion: 'Quioro', exportado: new Date().toISOString(), montos: 'enteros en céntimos' };
   for (const tabla of TABLAS_USUARIO) {
     datos[tabla] = (await db.todos<Record<string, unknown>>(`SELECT * FROM ${tabla} WHERE user_id = ?`, [u.id])).map(({ user_id: _, ...x }) => x);
   }
   await auditar(u.correo, 'Exportó sus datos');
-  c.header('Content-Disposition', `attachment; filename="caudal-${hoy()}.json"`);
+  c.header('Content-Disposition', `attachment; filename="quioro-${hoy()}.json"`);
   return c.json(datos);
 });
 /** CSV para Excel en español: separado por punto y coma, con BOM y sin fórmulas ejecutables. */
@@ -159,6 +159,6 @@ analisis.get('/exportar/movimientos.csv', async (c) => {
   };
   const lineas = ['Fecha;Hora;Tipo;Comercio;Categoría;Cuenta;Moneda;Monto;Monto en colones;Nota;Origen', ...filas.map((x) => Object.values(x).map(celda).join(';'))];
   c.header('Content-Type', 'text/csv; charset=utf-8');
-  c.header('Content-Disposition', `attachment; filename="caudal-movimientos-${hoy()}.csv"`);
+  c.header('Content-Disposition', `attachment; filename="quioro-movimientos-${hoy()}.csv"`);
   return c.body(`\uFEFF${lineas.join('\r\n')}`);
 });

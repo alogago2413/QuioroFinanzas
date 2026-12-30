@@ -47,7 +47,7 @@ async function armar(u: Quien, d: Deudor, c: Carta, mensaje = ''): Promise<Corre
   const saludo = `Hola, ${primerNombre(d.nombre)}. Espero que esté muy bien.`;
   const cierre = c.pidePago ? 'Si ya hizo el pago, no tome en cuenta este mensaje y avíseme para anotarlo. Cualquier duda me dice con confianza. ¡Muchas gracias!' : 'Cualquier duda me dice con confianza. ¡Muchas gracias!';
   const escribir = (n: (t: string) => string) => [saludo, ...(mensaje ? ['', mensaje] : []), '', ...c.dice(n), ...(pagar ? ['', n('Para hacer el pago:'), pagar] : []), '', cierre, u.nombre].join('\n');
-  const pie = `${u.nombre} le envía este correo por medio de Caudal, donde lleva sus cuentas personales.\nSi lo responde, le llega directamente.`;
+  const pie = `${u.nombre} le envía este correo por medio de Quioro, donde lleva sus cuentas personales.\nSi lo responde, le llega directamente.`;
   const html = plantilla({
     titulo: c.titulo, bajada: c.bajada, avance: c.intro, pie,
     contenido: [parrafo(saludo), mensaje && parrafo(mensaje), parrafo(c.intro), c.html, pagar && recuadro('Para hacer el pago', pagar), c.nota && parrafo(c.nota, true), parrafo(cierre), firma(u.nombre, telefono)].filter(Boolean).join(''),

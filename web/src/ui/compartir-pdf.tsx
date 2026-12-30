@@ -15,7 +15,7 @@ const descargar = (archivos: File[]) => archivos.forEach((archivo) => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
 });
-// Con Caudal instalado en un iPhone, descargar deja la pantalla sin salida: ahí se guarda desde el menú de compartir.
+// Con Quioro instalado en un iPhone, descargar deja la pantalla sin salida: ahí se guarda desde el menú de compartir.
 const guardar = (archivos: File[]) => ((navigator as { standalone?: boolean }).standalone && sePuede(archivos) ? compartir : descargar)(archivos);
 export const enTelefono = () => window.matchMedia('(pointer: coarse)').matches;
 export const aBase64 = (archivo: Blob) => new Promise<string>((ok, mal) => { const l = new FileReader(); l.onload = () => ok(String(l.result).split(',')[1] ?? ''); l.onerror = () => mal(l.error); l.readAsDataURL(archivo); });
@@ -32,7 +32,7 @@ export function CompartirPdf({ titulo, preparar, cerrar, ventana = titulo, arrib
     let vivo = true;
     inicial.current.preparar().then((blob) => {
       if (!vivo) return;
-      const nombre = `${inicial.current.titulo.normalize('NFD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-') || 'Caudal'}.pdf`;
+      const nombre = `${inicial.current.titulo.normalize('NFD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-') || 'Quioro'}.pdf`;
       const archivo = new File([blob], nombre, { type: 'application/pdf' });
       setPdf(archivo);
       void import('../pdf-imagen.ts').then((m) => m.imagenesDePdf(archivo)).then((f) => { if (vivo) setFotos(f); }).catch((e: unknown) => console.error(e));

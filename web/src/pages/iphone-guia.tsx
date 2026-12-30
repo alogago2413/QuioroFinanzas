@@ -44,7 +44,7 @@ export function GuiaIphone({ nueva, ponerNueva, recepciones }: { nueva: string; 
 
   const pasos: Paso[] = [
     { titulo: 'Cree su llave', cuerpo: <>
-      <p>La llave es como una contraseña que solo usa su iPhone. Así Caudal sabe que la compra es suya.</p>
+      <p>La llave es como una contraseña que solo usa su iPhone. Así Quioro sabe que la compra es suya.</p>
       {nueva ? <div className="nota-ok"><p><b>Su llave está lista.</b> No tiene que copiarla todavía: se la damos en el paso donde se pega.</p></div>
         : <button type="button" className="boton primario grande" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: '/llaves', cuerpo: { nombre: 'Mi iPhone' } }, { onSuccess: (r) => ponerNueva(r.token as string) })}>Crear mi llave</button>}</>,
       ojo: 'No cierre esta página hasta terminar. La llave se muestra solo esta vez; si la pierde, vuelva aquí y cree otra.' },
@@ -80,7 +80,7 @@ export function GuiaIphone({ nueva, ponerNueva, recepciones }: { nueva: string; 
         <div role="status">{reciente ? <div className="nota-ok"><p><b>Llegó. Su iPhone ya está conectado.</b> {reciente.detalle}.</p></div> : <p className="esperando"><i aria-hidden />Esperando la prueba de su iPhone. Aquí le avisamos apenas llegue.</p>}</div></>,
       ojo: reciente ? undefined : 'Si pasa un minuto y no llega, revise que diga POST y que su llave empiece con Bearer.' },
     { titulo: 'Haga una compra', dibujo: <Telefono que="iPhone acercado para pagar"><div className="tel-pago"><CreditCard size={34} /><b>Listo</b><span className="ondas"><i /><i /><i /></span></div></Telefono>,
-      cuerpo: <p>Pague en una tienda acercando el iPhone. La compra aparece sola en <b>Wallet</b>, en el menú de Caudal, y usted la aprueba.</p>, ojo: 'Las compras en línea y las de la tarjeta física no llegan solas. Esas se anotan a mano.', sigue: 'Terminar' },
+      cuerpo: <p>Pague en una tienda acercando el iPhone. La compra aparece sola en <b>Wallet</b>, en el menú de Quioro, y usted la aprueba.</p>, ojo: 'Las compras en línea y las de la tarjeta física no llegan solas. Esas se anotan a mano.', sigue: 'Terminar' },
   ];
   const i = Math.min(n, pasos.length - 1);
   const p = pasos[i]!;
@@ -89,7 +89,7 @@ export function GuiaIphone({ nueva, ponerNueva, recepciones }: { nueva: string; 
     <section className="panel guia-iphone" id="guia-iphone" aria-label="Manual para conectar su iPhone">
       <div className="panel-alto"><h2>Conecte su iPhone paso a paso</h2><Smartphone size={20} aria-hidden /></div>
       {i === 0 && <><p className="suave">Hágalo en el mismo iPhone. Va a pasar de esta página a la app Atajos y de vuelta: en cada paso aquí le decimos qué tocar allá.</p>
-        {local && <p className="nota-aviso">Esta dirección solo funciona en este equipo. Para usarla con el iPhone, abra Caudal publicado en internet.</p>}
+        {local && <p className="nota-aviso">Esta dirección solo funciona en este equipo. Para usarla con el iPhone, abra Quioro publicado en internet.</p>}
         <div className="guia-version"><Pestanas<Ios> etiqueta="Versión de iOS" valor={ios} cambiar={setIos} opciones={[['27', 'iOS 27'], ['26', 'iOS 26 o anterior']]} /><small>¿No sabe cuál tiene? En el iPhone abra Ajustes, General, Información y vea “Versión de iOS”.</small></div></>}
       <div className="guia-avance"><span>Paso {i + 1} de {pasos.length}</span><div className="medidor" aria-hidden><i style={{ width: `${((i + 1) / pasos.length) * 100}%` }} /></div></div>
       <div className="guia-paso" data-sin-dibujo={!p.dibujo || undefined}>

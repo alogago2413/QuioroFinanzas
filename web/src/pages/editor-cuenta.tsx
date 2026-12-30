@@ -36,7 +36,7 @@ export function EditorCuenta({ clase, c, inicial, cerrar }: { clase: 'tarjeta' |
     { n: 'banco_id', e: '¿Está ligada a una cuenta?', t: 'lista', opcional: true, si: (v) => v.tipo !== 'cuenta' && bancos.length > 0, op: [['', 'No está ligada'], ...bancos.map((x): [number, string] => [x.id, x.nombre])],
       ayuda: (v) => (debe(v.tipo) ? 'Es la cuenta desde la que la paga. Las compras no la rebajan hasta que pague la tarjeta.' : 'Lo que pague así se rebaja de esa cuenta.') },
     { n: 'moneda', e: 'Moneda', t: 'lista', op: monedas, si: (v) => monedas.length > 1 && !usaBanco(v as { tipo: string }) },
-    { n: 'lleva', e: clase === 'tarjeta' ? '¿Quiere llevar el saldo de esta tarjeta?' : '¿Quiere llevar el saldo de esta cuenta?', t: 'si', si: conSaldo, ayuda: 'Si lo enciende, Caudal suma y resta con cada movimiento. Si no, solo guarda los movimientos.' },
+    { n: 'lleva', e: clase === 'tarjeta' ? '¿Quiere llevar el saldo de esta tarjeta?' : '¿Quiere llevar el saldo de esta cuenta?', t: 'si', si: conSaldo, ayuda: 'Si lo enciende, Quioro suma y resta con cada movimiento. Si no, solo guarda los movimientos.' },
     { n: 'saldo', e: 'Saldo de hoy', t: 'monto', opcional: true, si: (v) => conSaldo(v) && Boolean(v.lleva), ayuda: (v) => (debe(v.tipo) ? 'Lo que debe en este momento.' : 'Lo que muestra su banco en este momento.') },
     { n: 'limite', e: 'Límite de crédito', t: 'monto', opcional: true, si: (v) => debe(v.tipo) },
     { n: 'dia_corte', e: 'Día de corte', t: 'dia', opcional: true, media: true, si: (v) => debe(v.tipo) }, { n: 'dia_pago', e: 'Día de pago', t: 'dia', opcional: true, media: true, si: (v) => debe(v.tipo) },

@@ -5,7 +5,7 @@ import { Ventana } from './base.tsx';
 
 interface Paso { titulo: string; que: string; puntos: string[]; iconos: LucideIcon[]; color: number }
 const PASOS: Paso[] = [
-  { titulo: 'Le damos la bienvenida a Caudal', que: 'Aquí ve cuánto entra, cuánto sale y cuánto le queda. En un minuto le mostramos qué hace cada parte.', puntos: [], iconos: [Sparkles], color: 6 },
+  { titulo: 'Le damos la bienvenida a Quioro', que: 'Aquí ve cuánto entra, cuánto sale y cuánto le queda. En un minuto le mostramos qué hace cada parte.', puntos: [], iconos: [Sparkles], color: 6 },
   { titulo: 'Resumen', que: 'La primera pantalla le dice cómo va el mes.', puntos: ['Avisa lo que no ha pagado, los ahorros atrasados y quién le debe.', 'Muestra lo que sigue por pagar y por recibir.'], iconos: [House], color: 1 },
   { titulo: 'Anotar lo que paga o recibe', que: 'Con el botón + anota un gasto, un ingreso o una transferencia desde cualquier pantalla.', puntos: ['Cada uno se ve en su tarjeta, en su cuenta y en el presupuesto al que lo cargue.', 'Desde un iPhone, las compras con Apple Pay pueden llegar solas y usted las aprueba.'], iconos: [ReceiptText, Smartphone], color: 2 },
   { titulo: 'Presupuesto del mes', que: 'Es el plan: lo que espera recibir, pagar y ahorrar.', puntos: ['Se arma con sus ingresos fijos, gastos fijos, ahorros y deudas.', 'Conforme paga, ve cuánto le queda en cada cosa y en cada quincena, semana o como le paguen.'], iconos: [CalendarRange], color: 3 },
@@ -23,7 +23,7 @@ export function Recorrido({ cerrar }: { cerrar: () => void }) {
   const [n, setN] = useState(0);
   const paso = PASOS[n];
   return (
-    <Ventana titulo={paso ? `Conozca Caudal, ${n + 1} de ${PASOS.length + 1}` : 'Por dónde empezar'} cerrar={cerrar}>
+    <Ventana titulo={paso ? `Conozca Quioro, ${n + 1} de ${PASOS.length + 1}` : 'Por dónde empezar'} cerrar={cerrar}>
       <div className="cuerpo recorrido" aria-live="polite">
         {paso ? <>
           <div className="recorrido-dibujo" data-color={paso.color} aria-hidden>{paso.iconos.map((I, i) => <span key={i}><I size={34} strokeWidth={1.7} /></span>)}</div>

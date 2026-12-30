@@ -22,14 +22,14 @@ export const cabecera = (izquierda: string[], derecha: string[]): TableCell[] =>
 export const LINEAS = { hLineWidth: () => 0.6, vLineWidth: () => 0, hLineColor: () => LINEA, paddingTop: () => 3.4, paddingBottom: () => 3.4 };
 const fechaDeHoy = () => new Date().toLocaleDateString('es-CR', { dateStyle: 'long' });
 
-/** Hoja carta con el estilo de Caudal o, con `recibo`, una hoja pequeña que mide lo que ocupa el contenido. Sin `bajada`, el contenido trae su propio encabezado. */
+/** Hoja carta con el estilo de Quioro o, con `recibo`, una hoja pequeña que mide lo que ocupa el contenido. Sin `bajada`, el contenido trae su propio encabezado. */
 export function crear(titulo: string, bajada: string | null, content: Content[], recibo = false): Promise<Blob> {
   const url = (x: string) => new URL(x, window.location.origin).href;
   pdfMake.addFonts({ Hanken: { normal: url(normal), bold: url(negrita), italics: url(normal), bolditalics: url(negrita) } });
   const doc: TDocumentDefinitions = {
     ...(recibo ? { pageSize: { width: 260, height: 'auto' }, pageMargins: [14, 14, 14, 14] } : { pageSize: 'LETTER', pageMargins: [40, 42, 40, 44] }),
     info: { title: titulo }, defaultStyle: { font: 'Hanken', fontSize: recibo ? 8.7 : 9.5, color: TINTA },
-    footer: recibo ? undefined : (pagina, total) => ({ columns: [{ text: 'Caudal Finanzas' }, { text: `Página ${pagina} de ${total}`, alignment: 'right' }], margin: [40, 14, 40, 0], fontSize: 8, color: SUAVE }),
+    footer: recibo ? undefined : (pagina, total) => ({ columns: [{ text: 'Quioro Finanzas' }, { text: `Página ${pagina} de ${total}`, alignment: 'right' }], margin: [40, 14, 40, 0], fontSize: 8, color: SUAVE }),
     content: recibo
       ? [{ table: { widths: ['*'], body: [[{ stack: [{ text: titulo.toUpperCase(), bold: true, fontSize: 12 }, { text: bajada ?? '', fontSize: 8.5, color: '#dfeeee' }], alignment: 'center', color: '#ffffff', fillColor: OSCURO, margin: [0, 5, 0, 5] }]] }, layout: 'noBorders', margin: [0, 0, 0, 7] }, ...content]
       : bajada === null ? content : [{ text: titulo, bold: true, fontSize: 20 }, { text: bajada, color: SUAVE, margin: [0, 3, 0, 14] }, ...content],

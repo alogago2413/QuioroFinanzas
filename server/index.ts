@@ -10,7 +10,7 @@ await migrar();
 const codigo = await prepararCodigoInicial();
 const servidor = serve({ fetch: crearApp().fetch, hostname: config.host, port: config.puerto }, () => {
   const direccion = config.urlPublica || `http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.puerto}`;
-  console.log(`Caudal listo en ${direccion}`);
+  console.log(`Quioro listo en ${direccion}`);
   if (codigo) console.log(`\n  Falta crear el superadministrador. Abra:\n  ${direccion}/iniciar#${codigo}\n`);
 });
 

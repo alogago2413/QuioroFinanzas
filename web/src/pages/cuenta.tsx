@@ -108,7 +108,7 @@ function Contrasena() {
 }
 function Ayuda() {
   const [ver, setVer] = useState(false);
-  return <section className="panel"><h2>Recorrido del sistema</h2><p className="suave">Qué hace cada parte de Caudal y por dónde empezar.</p><div className="acciones"><button type="button" className="boton" onClick={() => setVer(true)}>Ver el recorrido</button></div>{ver && <Recorrido cerrar={() => setVer(false)} />}</section>;
+  return <section className="panel"><h2>Recorrido del sistema</h2><p className="suave">Qué hace cada parte de Quioro y por dónde empezar.</p><div className="acciones"><button type="button" className="boton" onClick={() => setVer(true)}>Ver el recorrido</button></div>{ver && <Recorrido cerrar={() => setVer(false)} />}</section>;
 }
 
 /** Una pestaña por tema, cada una con su dirección para poder enlazarla. */

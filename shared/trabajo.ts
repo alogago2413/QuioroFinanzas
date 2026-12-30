@@ -14,7 +14,7 @@ const FUNDACION_UCR = 'Fundación UCR';
 /** Régimen más usual de cada lugar; las demás instituciones cotizan con la CCSS. Cada persona lo puede cambiar. */
 const pensionDe = (nombre: string, grupo: string): Pension =>
   nombre === 'Poder Judicial' ? 'judicial' : grupo === 'Universidades públicas' || nombre.endsWith('(MEP)') ? 'jupema' : 'ccss';
-/** Lugares de trabajo que Caudal reconoce. */
+/** Lugares de trabajo que Quioro reconoce. */
 export const TRABAJOS: Trabajo[] = [
   ...INSTITUCIONES.flatMap(([grupo, nombres]) => nombres.map((nombre): Trabajo => ({ nombre, sector: 'publica', pension: pensionDe(nombre, grupo), grupo }))),
   { nombre: FUNDACION_UCR, sector: 'privada', pension: 'ccss', grupo: '' },

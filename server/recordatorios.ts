@@ -60,14 +60,14 @@ export function armarCorreo(para: string, nombre: string, pagos: Pago[], hoyIso 
   const primero = pagos[0]!;
   const asunto = (pagos.length === 1 ? `${primero.nombre}: ${cuando(primero.fecha, hoyIso).toLowerCase()}` : `Tiene ${pagos.length} pagos por hacer`).replace(/[\r\n]+/g, ' ');
   const saludo = `Hola, ${nombre}. Esto es lo que tiene por pagar:`;
-  const pie = 'Cuando lo pague, regístrelo en Caudal y no se le vuelve a recordar. Puede cambiar o apagar estos avisos en Mi perfil.';
+  const pie = 'Cuando lo pague, regístrelo en Quioro y no se le vuelve a recordar. Puede cambiar o apagar estos avisos en Mi perfil.';
   const monto = (p: Pago) => (p.monto == null ? 'Revise el monto en su banco' : formatoDinero(p.monto));
   const texto = [saludo, '', ...pagos.map((p) => `- ${p.nombre} (${p.detalle}): ${monto(p)}. ${cuando(p.fecha, hoyIso)}.`), '', ...(total ? [`Total: ${formatoDinero(total)}`, ''] : []), pie, ...(base ? ['', base] : [])].join('\n');
   const html = plantilla({
-    titulo: pagos.length === 1 ? 'Tiene un pago pendiente' : `Tiene ${pagos.length} pagos pendientes`, bajada: `Caudal, ${fechaLarga(hoyIso)}`, avance: pagos.map((p) => `${p.nombre}: ${cuando(p.fecha, hoyIso).toLowerCase()}`).join('. '), pie,
+    titulo: pagos.length === 1 ? 'Tiene un pago pendiente' : `Tiene ${pagos.length} pagos pendientes`, bajada: `Quioro, ${fechaLarga(hoyIso)}`, avance: pagos.map((p) => `${p.nombre}: ${cuando(p.fecha, hoyIso).toLowerCase()}`).join('. '), pie,
     contenido: [parrafo(saludo), total ? destacado({ rot: 'Total por pagar', valor: formatoDinero(total) }) : '',
       ...pagos.map((p) => ficha({ titulo: p.nombre, url: base ? base + p.ruta : undefined, estado: { texto: cuando(p.fecha, hoyIso), tono: p.fecha <= hoyIso ? 'alerta' : 'aviso' }, monto: p.monto == null ? undefined : formatoDinero(p.monto), detalle: [p.detalle, ...(p.monto == null ? ['Revise el monto en su banco.'] : [])] })),
-      base ? boton('Abrir Caudal', base) : ''].join(''),
+      base ? boton('Abrir Quioro', base) : ''].join(''),
   });
   return { para, asunto, texto, html };
 }

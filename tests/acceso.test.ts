@@ -87,7 +87,7 @@ it('la respuesta no revela si el correo ya tiene cuenta', async () => {
   const nueva = await registro('nueva@prueba.test');
   const repetida = await registro('jefa@prueba.test');
   expect(repetida).toEqual(nueva);
-  expect(correos[1]).toMatchObject({ para: 'jefa@prueba.test', asunto: 'Ya tiene una cuenta en Caudal' });
+  expect(correos[1]).toMatchObject({ para: 'jefa@prueba.test', asunto: 'Ya tiene una cuenta en Quioro' });
   expect(correos[1]!.texto).not.toContain('#');
 });
 it('rechaza contraseñas distintas o débiles, nombres con enlaces y programas', async () => {

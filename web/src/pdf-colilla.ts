@@ -39,6 +39,6 @@ export function pdfColilla(s: Salario, nombre: string, perfil: Perfil, empresa: 
       { table: { widths: ['*', '*', ...partes.map(() => '*'), 128], body: [[pie('Salario bruto', s.bruto), pie('Deducciones', s.de_ley + s.voluntarias), ...partes.map(([rot, v]) => pie(rot, v)),
         { stack: [{ text: 'NETO A RECIBIR', fontSize: 8.5 }, { text: plata(s.neto), bold: true, fontSize: 16, margin: [0, 1, 0, 0] }], alignment: 'right', color: '#ffffff', fillColor: PRIMARIO, margin: [8, 6, 8, 6] }]] }, layout: linea },
       ...(s.nota ? [{ text: `Nota: ${s.nota}`, margin: [0, 10, 0, 0] } as Content] : []),
-      { text: 'Generada en Caudal con los datos registrados por la persona. No sustituye la colilla oficial del patrono.', color: SUAVE, fontSize: 8, margin: [0, 12, 0, 0] }] },
+      { text: 'Generada en Quioro con los datos registrados por la persona. No sustituye la colilla oficial del patrono.', color: SUAVE, fontSize: 8, margin: [0, 12, 0, 0] }] },
   ]);
 }

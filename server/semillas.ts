@@ -7,7 +7,7 @@ const CATEGORIAS: [string, string, number][] = [
   ['Compras', 'bolsa', 2], ['Suscripciones', 'repetir', 6], ['Otros', 'etiqueta', 0],
 ];
 
-/** Cada persona arma Caudal a su gusto: empieza en blanco, solo con lo que el sistema necesita para funcionar. */
+/** Cada persona arma Quioro a su gusto: empieza en blanco, solo con lo que el sistema necesita para funcionar. */
 export async function sembrarUsuario(q: Consultas, uid: number): Promise<void> {
   if (await q.uno('SELECT 1 x FROM cuentas WHERE user_id = ? LIMIT 1', [uid])) return;
   await insertar(q, 'cuentas', uid, { nombre: 'Efectivo', tipo: 'efectivo', color: 3 });

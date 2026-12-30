@@ -45,7 +45,7 @@ const enviarOFallar = async (envio: Promise<void>) => {
     throw new ErrorApi(502, 'El servidor de correo no aceptó el envío. Revise la dirección e intente de nuevo.');
   }
 };
-/** Topes para que nadie use Caudal para enviar correo masivo. */
+/** Topes para que nadie use Quioro para enviar correo masivo. */
 const limitarCorreos = async (uid: number, deudor: number) => { await limitar(`correo-deudor:${uid}:${deudor}`, 3, 600); await limitar(`correo-deudores:${uid}`, 40, 86_400); };
 const conCorreo = (d: Deudor) => {
   if (!correoListo()) throw new ErrorApi(409, 'Todavía no hay un correo configurado para enviar.');

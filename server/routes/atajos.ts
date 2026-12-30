@@ -39,7 +39,7 @@ v1.use('*', async (c, next) => {
     "SELECT t.id, t.user_id, u.nombre FROM tokens_api t JOIN usuarios u ON u.id = t.user_id WHERE t.token_hash = ? AND u.estado = 'activo'", [huella(llave)]) : null;
   if (!fila) {
     await limitar(`v1-mal:${ipDe(c)}`, 30, 900);
-    throw new ErrorApi(401, 'La llave no es válida. Cree una nueva en Caudal, en Apple Wallet.');
+    throw new ErrorApi(401, 'La llave no es válida. Cree una nueva en Quioro, en Apple Wallet.');
   }
   await limitar(`v1:${fila.id}`, 120, 60);
   c.set('uid', fila.user_id);
