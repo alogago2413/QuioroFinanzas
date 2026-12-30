@@ -25,6 +25,8 @@ const ComprasWallet = lazy(() => import('./pages/por-aprobar.tsx'));
 const Movimiento = lazy(() => import('./pages/movimiento.tsx'));
 const Tarjetas = lazy(() => import('./pages/tarjetas.tsx'));
 const Cuentas = lazy(() => import('./pages/cuentas.tsx'));
+const Extracto = lazy(() => import('./pages/extracto.tsx'));
+const PagosQueVienen = lazy(() => import('./pages/proximos.tsx'));
 const Listas = lazy(() => import('./pages/listas.tsx'));
 const Catalogos = lazy(() => import('./pages/catalogos.tsx'));
 const Salarios = lazy(() => import('./pages/salarios.tsx'));
@@ -64,6 +66,8 @@ function App() {
           <Route path="/por-aprobar" element={<ComprasWallet />} />
           <Route path="/movimientos/:id" element={<Movimiento />} />
           <Route path="/tarjetas/:id?" element={<Tarjetas />} />
+          <Route path="/pagos" element={<PagosQueVienen />} />
+          <Route path="/estado-de-cuenta" element={<Extracto />} />
           <Route path="/cuentas/:id?" element={<Cuentas />} />
           <Route path="/listas/:id?" element={<Listas />} />
           <Route path="/catalogos/:cual?" element={<Catalogos />} />

@@ -6,7 +6,8 @@ import { formatoDinero } from '../../shared/dinero.ts';
 import { MARCA, LOGO } from '../../shared/marca.ts';
 import { fechaCorta, fechaLarga, nombreMes } from '../../shared/fechas.ts';
 import { pendienteDe, type Partida } from '../../shared/presupuesto.ts';
-import { totalDe, type Articulo, type Lista } from './lista.ts';
+import { cuantoDe, totalDe, type Articulo, type Lista } from './lista.ts';
+import { SECCIONES } from '../../shared/compras.ts';
 import type { DatosMes } from './pages/plan.tsx';
 
 const TINTA = '#12262d', LINEA = '#d9e2e4';
@@ -45,11 +46,11 @@ export function pdfLista(l: Lista, articulos: Articulo[], destino: string, dispo
     { type: 'rect', x: 0, y: 1.5, w: 10, h: 10, r: 2, lineWidth: 0.9, lineColor: lleno ? PRIMARIO : SUAVE, ...(lleno ? { color: PRIMARIO } : {}) },
     ...(lleno ? [{ type: 'polyline' as const, lineWidth: 1.4, lineColor: '#ffffff', points: [{ x: 2.4, y: 6.8 }, { x: 4.4, y: 8.8 }, { x: 7.8, y: 4.4 }] }] : []),
   ] });
-  const cantidad = (a: Articulo): TableCell => ({ text: a.cantidad.toLocaleString('es-CR'), alignment: 'right' });
+  const cantidad = (a: Articulo): TableCell => ({ text: cuantoDe(a.cantidad, a.unidad), alignment: 'right' });
   const comprados = articulos.filter((a) => a.en_canasto);
   const faltan = articulos.filter((a) => !a.en_canasto);
   const total = comprados.reduce((t, a) => t + totalDe(a), 0);
-  const nombre = (a: Articulo): TableCell => ({ stack: [{ text: a.nombre }, ...(a.lugar ? [{ text: a.lugar, fontSize: 8, color: SUAVE }] : [])] });
+  const nombre = (a: Articulo): TableCell => ({ stack: [{ text: a.nombre }, ...(a.nota || a.lugar ? [{ text: [a.nota, a.lugar].filter(Boolean).join(', '), fontSize: 8, color: SUAVE }] : [])] });
   const dato = (rot: string, valor: string): Content => ({ stack: [{ text: rot, color: SUAVE, fontSize: 8.5 }, { text: valor.charAt(0).toUpperCase() + valor.slice(1), bold: true, fontSize: 11, margin: [0, 2, 0, 0] }] });
   const datos: Content[] = [
     dato('Dónde', l.lugar || 'Sin indicar'), dato(l.cerrada ? 'Fecha' : 'Mes', l.cerrada ? fechaLarga(l.cerrada) : nombreMes(l.periodo)), dato('Se carga a', destino),
@@ -61,7 +62,8 @@ export function pdfLista(l: Lista, articulos: Articulo[], destino: string, dispo
     // Antes de comprar, el precio va en blanco para escribirlo a mano en la tienda.
     contenido.push(subtitulo(l.cerrada ? `No se compró (${faltan.length})` : `Por comprar (${faltan.length})`), {
       table: { headerRows: 1, dontBreakRows: true, widths: l.cerrada ? [12, '*', 60] : [12, '*', 60, 90], body: [cabecera(['', 'Artículo'], l.cerrada ? ['Cantidad'] : ['Cantidad', 'Precio']),
-        ...faltan.map((a): TableCell[] => [casilla(false), nombre(a), cantidad(a), ...(l.cerrada ? [] : [{ text: '' }])])] }, layout: CUADRO, margin: [0, 0, 0, 16] });
+        // Por pasillo, para no devolverse en la tienda.
+        ...SECCIONES.flatMap((s) => { const suyos = faltan.filter((a) => a.seccion === s); const ancho = l.cerrada ? 3 : 4; return suyos.length ? [[{ text: s, bold: true, fontSize: 8.5, color: PRIMARIO, colSpan: ancho, margin: [0, 3, 0, 0] }, ...Array.from({ length: ancho - 1 }, () => ({ text: '' }))] as TableCell[], ...suyos.map((a): TableCell[] => [casilla(false), nombre(a), cantidad(a), ...(l.cerrada ? [] : [{ text: '' }])])] : []; })] }, layout: CUADRO, margin: [0, 0, 0, 16] });
   }
   if (comprados.length) {
     contenido.push(subtitulo(`${l.cerrada ? 'Comprado' : 'En el canasto'} (${comprados.length})`), {

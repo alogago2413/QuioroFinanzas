@@ -12,7 +12,7 @@ interface Datos {
   movimiento: Mov; partida: { id: number; nombre: string; mes: string } | null; lista: { id: number; nombre: string } | null;
   otras: { id: number; fecha: string; monto: number; moneda: Moneda; monto_crc: number }[]; historial: { veces: number; total: number } | null;
 }
-const ORIGEN = { manual: 'Anotado a mano', atajo: 'Llegó desde Apple Wallet', presupuesto: 'Registrado desde el presupuesto', importado: 'Importado de ControlMensual' } as const;
+const ORIGEN = { manual: 'Anotado a mano', atajo: 'Llegó desde Apple Wallet', presupuesto: 'Registrado desde el presupuesto', importado: 'Subido desde un archivo' } as const;
 
 /** Todo lo que se sabe de un movimiento, en su propia página. Se edita ahí mismo. */
 export default function Movimiento() {

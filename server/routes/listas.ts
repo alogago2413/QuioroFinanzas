@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { hoy, mesDe } from '../../shared/fechas.ts';
+import { mismoArticulo, SECCIONES, seccionDe, UNIDADES } from '../../shared/compras.ts';
+import { hoy, mesDe, sumarDias } from '../../shared/fechas.ts';
 import * as f from '../campos.ts';
 import { aprender } from '../comercios.ts';
 import { camposDestino, resolverDestino } from '../destino.ts';
@@ -57,18 +58,24 @@ listas.get('/lugares', async (c) => {
 listas.get('/:id', async (c) => {
   const uid = c.get('usuario').id;
   const id = idDe(c);
-  const [lista, articulos, conocidos, lugares] = await Promise.all([
+  const [lista, articulos, conocidos, lugares, precios, frecuentes] = await Promise.all([
     db.uno<FilaLista>(`${RESUMEN} WHERE l.user_id = ? AND l.id = ? GROUP BY l.id`, [uid, id]),
-    db.todos('SELECT id, nombre, cantidad, precio, costo, en_canasto, lugar FROM lista_articulos WHERE user_id = ? AND lista_id = ? ORDER BY id', [uid, id]),
+    db.todos('SELECT id, nombre, cantidad, precio, costo, en_canasto, lugar, seccion, unidad, nota FROM lista_articulos WHERE user_id = ? AND lista_id = ? ORDER BY id', [uid, id]),
     // Último precio de cada artículo y dónde se compró, para sugerirlo al volver a comprarlo.
-    db.todos(`SELECT a.nombre, a.precio, CASE WHEN a.lugar <> '' THEN a.lugar ELSE l.lugar END lugar, l.cerrada fecha FROM lista_articulos a JOIN listas l ON l.id = a.lista_id
+    db.todos(`SELECT a.nombre, a.precio, a.unidad, a.seccion, CASE WHEN a.lugar <> '' THEN a.lugar ELSE l.lugar END lugar, l.cerrada fecha FROM lista_articulos a JOIN listas l ON l.id = a.lista_id
       WHERE a.id IN (SELECT MAX(id) FROM lista_articulos WHERE user_id = ? AND precio > 0 AND en_canasto = 1 AND lista_id <> ? GROUP BY lower(nombre)) ORDER BY a.nombre COLLATE NOCASE LIMIT 500`, [uid, id]),
     lugaresDe(uid),
+    // El último precio en cada lugar, para decir dónde sale más barato. Uno de hace más de medio año ya no orienta.
+    db.todos(`SELECT a.nombre, a.unidad, CASE WHEN a.lugar <> '' THEN a.lugar ELSE l.lugar END lugar, a.precio, MAX(l.cerrada) fecha FROM lista_articulos a JOIN listas l ON l.id = a.lista_id
+      WHERE a.user_id = ? AND a.precio > 0 AND a.en_canasto = 1 AND l.cerrada >= ? AND a.lista_id <> ? AND (a.lugar <> '' OR l.lugar <> '') GROUP BY lower(a.nombre), a.unidad, lower(CASE WHEN a.lugar <> '' THEN a.lugar ELSE l.lugar END) LIMIT 1000`, [uid, sumarDias(hoy(), -180), id]),
+    // Lo que compra seguido: en dos listas o más de los últimos cuatro meses.
+    db.todos(`SELECT a.nombre, a.unidad, COUNT(DISTINCT a.lista_id) veces, MAX(l.cerrada) ultima, MAX(a.id) x FROM lista_articulos a JOIN listas l ON l.id = a.lista_id
+      WHERE a.user_id = ? AND a.en_canasto = 1 AND l.cerrada >= ? AND a.lista_id <> ? GROUP BY lower(a.nombre) HAVING veces >= 2 ORDER BY veces DESC, ultima DESC LIMIT 40`, [uid, sumarDias(hoy(), -120), id]),
   ]);
   if (!lista) throw new ErrorApi(404, 'No se encontró la lista.');
   const fila = lista.partida_id ? await db.uno<{ mes: string }>('SELECT mes FROM partidas WHERE id = ? AND user_id = ?', [lista.partida_id, uid]) : null;
   const partida = fila ? (await cargarMes(uid, fila.mes)).partidas.find((p) => p.id === lista.partida_id) : null;
-  return c.json({ lista, articulos, conocidos, lugares, partida: partida && fila ? { mes: fila.mes, nombre: partida.nombre, planeado: partida.planeado, real: partida.real } : null });
+  return c.json({ lista, articulos: (articulos as { nombre: string; seccion: string }[]).map((a) => ({ ...a, seccion: a.seccion || seccionDe(a.nombre) })), conocidos, lugares, precios, frecuentes, partida: partida && fila ? { mes: fila.mes, nombre: partida.nombre, planeado: partida.planeado, real: partida.real } : null });
 });
 
 const datosLista = z.object({ nombre: f.texto(80), lugar: f.opcional(80), periodo: f.mes.nullable().default(null), ...camposDestino, en_presupuesto: f.si.default(0) });
@@ -105,7 +112,36 @@ listas.delete('/:id', async (c) => {
   return c.json({ ok: true });
 });
 
-const datosArticulo = z.object({ nombre: f.texto(80), cantidad: z.number().positive('debe ser mayor que cero').max(100_000).default(1), precio: f.monto.default(0), costo: f.monto.nullable().default(null), en_canasto: f.si.default(0), lugar: f.opcional(80) });
+const datosArticulo = z.object({ nombre: f.texto(80), cantidad: z.number().positive('debe ser mayor que cero').max(100_000).default(1), precio: f.monto.default(0), costo: f.monto.nullable().default(null), en_canasto: f.si.default(0), lugar: f.opcional(80), seccion: z.enum(['', ...SECCIONES]).default(''), unidad: z.enum(UNIDADES).default(''), nota: f.opcional(120) });
+
+interface Pedido { nombre: string; cantidad: number; unidad: string; precio?: number }
+/** Agrega sin repetir: si ya está por comprar, suma la cantidad. El precio y el pasillo salen de la última vez. */
+async function agregarVarios(t: Consultas, uid: number, lista: number, pedidos: Pedido[]): Promise<{ agregados: number; sumados: number }> {
+  await abierta(t, uid, lista);
+  const hay = await t.todos<{ id: number; nombre: string; unidad: string; en_canasto: number }>('SELECT id, nombre, unidad, en_canasto FROM lista_articulos WHERE lista_id = ? AND user_id = ?', [lista, uid]);
+  const antes = await t.todos<{ nombre: string; precio: number; unidad: string; seccion: string }>('SELECT nombre, precio, unidad, seccion FROM lista_articulos WHERE id IN (SELECT MAX(id) FROM lista_articulos WHERE user_id = ? AND precio > 0 GROUP BY lower(nombre), unidad)', [uid]);
+  let sumados = 0;
+  const nuevos: (Pedido & { seccion: string })[] = [];
+  for (const p of pedidos) {
+    const ya = hay.find((a) => !a.en_canasto && a.unidad === p.unidad && mismoArticulo(a.nombre, p.nombre));
+    const otro = nuevos.find((a) => a.unidad === p.unidad && mismoArticulo(a.nombre, p.nombre));
+    if (ya) { await t.correr('UPDATE lista_articulos SET cantidad = cantidad + ?, costo = NULL WHERE id = ? AND user_id = ?', [p.cantidad, ya.id, uid]); sumados += 1; }
+    else if (otro) { otro.cantidad += p.cantidad; sumados += 1; }
+    else {
+      const x = antes.find((a) => mismoArticulo(a.nombre, p.nombre) && a.unidad === p.unidad);
+      nuevos.push({ ...p, precio: x?.precio ?? 0, seccion: x?.seccion ?? '' });
+    }
+  }
+  if (hay.length + nuevos.length > 300) throw new ErrorApi(409, 'La lista llegó a 300 artículos. Cree otra.');
+  if (nuevos.length) await t.correr(`INSERT INTO lista_articulos (user_id, lista_id, nombre, cantidad, unidad, precio, seccion) VALUES ${nuevos.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ')}`, nuevos.flatMap((p) => [uid, lista, p.nombre, p.cantidad, p.unidad, p.precio ?? 0, p.seccion]));
+  return { agregados: nuevos.length, sumados };
+}
+const datosVarios = z.object({ articulos: z.array(datosArticulo.pick({ nombre: true, cantidad: true, unidad: true })).min(1).max(100) });
+listas.post('/:id/varios', async (c) => {
+  const uid = c.get('usuario').id;
+  const d = await leerCuerpo(c, datosVarios);
+  return c.json(await transaccion((t) => agregarVarios(t, uid, idDe(c), d.articulos)), 201);
+});
 listas.post('/:id/articulos', async (c) => {
   const uid = c.get('usuario').id;
   const l = await abierta(db, uid, idDe(c));
@@ -135,8 +171,8 @@ listas.delete('/:id/articulos/:articulo', async (c) => {
 
 async function copiar(t: Consultas, uid: number, l: FilaLista, soloPendientes: boolean): Promise<number> {
   const id = await insertar(t, 'listas', uid, { nombre: l.nombre, lugar: soloPendientes ? '' : l.lugar, partida_id: l.partida_id, categoria_id: l.categoria_id, mes: l.mes, periodo: soloPendientes ? l.periodo : l.mes || mesDe(hoy()), creada: hoy() });
-  await t.correr(`INSERT INTO lista_articulos (user_id, lista_id, nombre, cantidad, precio)
-    SELECT user_id, ?, nombre, cantidad, precio FROM lista_articulos WHERE lista_id = ? AND user_id = ?${soloPendientes ? ' AND en_canasto = 0' : ''} ORDER BY id`, [id, l.id, uid]);
+  await t.correr(`INSERT INTO lista_articulos (user_id, lista_id, nombre, cantidad, precio, seccion, unidad, nota)
+    SELECT user_id, ?, nombre, cantidad, precio, seccion, unidad, nota FROM lista_articulos WHERE lista_id = ? AND user_id = ?${soloPendientes ? ' AND en_canasto = 0' : ''} ORDER BY id`, [id, l.id, uid]);
   return id;
 }
 listas.post('/:id/copiar', async (c) => {

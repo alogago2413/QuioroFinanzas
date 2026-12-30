@@ -281,6 +281,11 @@ export const MIGRACIONES: string[][] = [[
 ], [
   // Un gasto o ingreso previsto solo para ese mes. No se copia a otros.
   'ALTER TABLE partidas ADD COLUMN extra INTEGER NOT NULL DEFAULT 0',
+], [
+  // En qué pasillo está, en qué se mide y un detalle como la marca. Sin pasillo, la aplicación lo deduce del nombre.
+  "ALTER TABLE lista_articulos ADD COLUMN seccion TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE lista_articulos ADD COLUMN unidad TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE lista_articulos ADD COLUMN nota TEXT NOT NULL DEFAULT ''",
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */

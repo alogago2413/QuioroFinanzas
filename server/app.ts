@@ -20,6 +20,7 @@ import { tokens, v1 } from './routes/atajos.ts';
 import { categorias, cuentas, gastosFijos, ingresos } from './routes/catalogos.ts';
 import { deudas } from './routes/deudas.ts';
 import { listas } from './routes/listas.ts';
+import { extracto } from './routes/extracto.ts';
 import { meses, partidas } from './routes/meses.ts';
 import { movimientos } from './routes/movimientos.ts';
 import { perfil } from './routes/perfil.ts';
@@ -73,6 +74,7 @@ export function crearApp() {
   interna.use('*', exigirPersonal);
   interna.route('/categorias', categorias);
   interna.route('/cuentas', cuentas);
+  interna.route('/extracto', extracto);
   interna.route('/ingresos', ingresos);
   interna.route('/gastos-fijos', gastosFijos);
   interna.route('/meses', meses);

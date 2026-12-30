@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ArrowLeftRight, CreditCard, Link2, Pencil, Plus, Scale, Search, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, CreditCard, Link2, Pencil, Plus, Scale, Search, Trash2, FileSpreadsheet } from 'lucide-react';
 import { fechaCorta, fechaEnMes, hoy, nombreMes, sumarMeses } from '../../../shared/fechas.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Categoria, Cuenta, Movimiento } from '../tipos.ts';
@@ -85,7 +85,7 @@ export default function Tarjetas() {
   const pago: Partial<Movimiento> = c ? { tipo: 'transferencia', cuenta_destino_id: c.id, cuenta_id: desde?.id ?? null, moneda: desde?.moneda ?? c.moneda, monto: (desde?.moneda ?? c.moneda) === c.moneda ? Math.max(debe ?? 0, 0) : 0, comercio: `Pago de ${c.nombre}` } : {};
   return (
     <>
-      <Encabezado titulo="Tarjetas" bajada="Con qué paga. El dinero de sus bancos está en Cuentas."><MesNav mes={mes} ir={(m) => navegar(ruta(id, m), { replace: true })} hasta={hoy().slice(0, 7)} /><Link className="boton" to={`/movimientos?mes=${mes}${c ? `&cuenta=${c.id}` : '&tarjetas=1'}`}><Search size={17} aria-hidden />Buscar</Link><button type="button" className="boton primario" onClick={() => setAbrir('nueva')}><Plus size={17} aria-hidden />Agregar tarjeta</button></Encabezado>
+      <Encabezado titulo="Tarjetas" bajada="Con qué paga. El dinero de sus bancos está en Cuentas."><MesNav mes={mes} ir={(m) => navegar(ruta(id, m), { replace: true })} hasta={hoy().slice(0, 7)} /><Link className="boton" to={`/movimientos?mes=${mes}${c ? `&cuenta=${c.id}` : '&tarjetas=1'}`}><Search size={17} aria-hidden />Buscar</Link><Link className="boton" to={`/estado-de-cuenta${c ? `?cuenta=${c.id}` : ''}`}><FileSpreadsheet size={17} aria-hidden />Subir estado de cuenta</Link><button type="button" className="boton primario" onClick={() => setAbrir('nueva')}><Plus size={17} aria-hidden />Agregar tarjeta</button></Encabezado>
       <nav className="fichas-tarjeta" aria-label="Tarjetas">
         <Link to={ruta()} className="ficha-tarjeta" data-clara aria-current={!c || undefined}><span><b>Todas</b><CreditCard size={19} aria-hidden /></span><small>{tarjetas.length} {tarjetas.length === 1 ? 'tarjeta' : 'tarjetas'}</small><span className="sale"><Dinero v={gasto(undefined).gasto} /></span><small>{compras(gasto(undefined).cantidad)}</small>{!c && <Viendo />}</Link>
         {tarjetas.map(ficha)}

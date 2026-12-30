@@ -2,7 +2,7 @@ import { aplicarDepositos, calendarioAhorro, type Cuota, type Frecuencia } from 
 import type { Moneda } from '../shared/dinero.ts';
 import { diaDe, hoy, mesDe } from '../shared/fechas.ts';
 import { type FormaPago, type Pago, periodosDe, tocaEn } from '../shared/periodos.ts';
-import { resumirMes, type MovimientoMes, type MovimientoPlan, type Partida, type ResumenMes, type TipoPartida } from '../shared/presupuesto.ts';
+import { resumirMes, type MovimientoMes, type Pendiente, type MovimientoPlan, type Partida, type ResumenMes, type TipoPartida } from '../shared/presupuesto.ts';
 import { simple } from '../shared/trabajo.ts';
 import { db, type Consultas } from './db.ts';
 import { actualizar, insertar } from './crud.ts';
@@ -118,6 +118,14 @@ async function partidasDeCatalogo(q: Consultas, uid: number, mes: string): Promi
     }
   }
   return nuevas;
+}
+
+/** Lo que tocaría pagar y recibir en un mes que todavía no tiene presupuesto, según lo fijo. */
+export async function previstoDe(uid: number, mes: string, hoyIso = hoy()): Promise<Pendiente[]> {
+  const pago = await pagoDe(db, uid);
+  const { periodos, deLinea } = calendario(mes, pago);
+  const partidas = (await partidasDeCatalogo(db, uid, mes)).map((p, i): Partida => ({ ...p, id: -1 - i, sobre: Boolean(p.sobre), hecho: false, extra: false, real: 0, real_en: periodos.map(() => 0), registros: 0, periodo: deLinea(p) }));
+  return resumirMes(mes, hoyIso, partidas, [], false, 0, periodos).pendientes;
 }
 
 /** Agrega al mes lo que falte del catálogo. No toca lo que ya está. */

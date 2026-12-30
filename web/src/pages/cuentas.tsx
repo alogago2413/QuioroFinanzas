@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ArrowLeftRight, CircleHelp, CreditCard, Landmark, Pencil, Plus, Scale, Search, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, CircleHelp, CreditCard, Landmark, Pencil, Plus, Scale, Search, Trash2, FileSpreadsheet } from 'lucide-react';
 import { fechaCorta, hoy, nombreMes } from '../../../shared/fechas.ts';
 import { usar } from '../api.ts';
 import type { Cuenta, Tasa } from '../tipos.ts';
@@ -43,6 +43,7 @@ export default function Cuentas() {
       <Encabezado titulo="Cuentas" bajada={conSaldo.length > 0 ? <>Tiene <b><Dinero v={total} /></b> {conSaldo.length === 1 ? 'en la cuenta que lleva saldo' : `en ${conSaldo.length} cuentas que llevan saldo`}{conSaldo.some((x) => x.saldo !== 0 && !enColones(x.saldo!, x.moneda, tasas.data)) && <>, sin contar las que no tienen tipo de cambio. <Link to="/monedas">Definirlo</Link></>}</> : 'Dónde está su dinero: bancos, SINPE y efectivo.'}>
         {(c || sin) && <MesNav mes={mes} ir={(m) => navegar(ruta(c?.id ?? 'sin', m), { replace: true })} hasta={hoy().slice(0, 7)} />}
         <Link className="boton" to={`/movimientos?mes=${mes}${sin ? '&cuenta=sin' : c ? `&cuenta=${c.id}` : ''}`}><Search size={17} aria-hidden />Buscar</Link>
+        <Link className="boton" to={`/estado-de-cuenta${c && c.tipo !== 'efectivo' ? `?cuenta=${c.id}` : ''}`}><FileSpreadsheet size={17} aria-hidden />Subir estado de cuenta</Link>
         <button type="button" className="boton primario" onClick={() => setAbrir('nueva')}><Plus size={17} aria-hidden />Agregar cuenta</button>
       </Encabezado>
       <nav className="fichas-tarjeta" aria-label="Cuentas">{fichas.map((x) => { const I = ICONO_CUENTA[x.tipo]; const b = data.find((y) => y.id === x.banco_id); return (

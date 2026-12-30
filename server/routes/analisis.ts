@@ -14,8 +14,10 @@ import { actualizarTasas, actualizarTasasDespues, completarPendientes, listarTas
 import { prestamosDe, saldosPrestados } from '../prestamos.ts';
 import { avisosDe } from '../avisos.ts';
 import { patrimonio } from '../patrimonio.ts';
+import { proximosDe } from '../proximos.ts';
 
 export const analisis = new Hono<Entorno>();
+analisis.get('/proximos', async (c) => c.json(await proximosDe(c.get('usuario').id)));
 
 /** Las monedas de cada persona y a cuánto las cambia. El colón es la moneda en que se suman los totales. */
 analisis.get('/tasas', async (c) => {

@@ -85,7 +85,7 @@ export function Inicio({ nombre }: { nombre: string }) {
           {!recientes.data ? <Carga error={recientes.error} /> : recientes.data.filas.length === 0 ? <Vacio titulo="Todavía no hay movimientos" /> : <ul className="lista">{recientes.data.filas.slice(0, 7).map((m) => { const c = categorias.data?.find((x) => x.id === m.categoria_id); return (
             <li key={m.id}><IconoCategoria c={c} /><Link className="crece sin-estilo" to={`/movimientos/${m.id}`}><b>{m.comercio || 'Sin descripción'}</b><small>{[fechaCorta(m.fecha), m.tipo === 'gasto' ? c?.nombre ?? 'Sin categoría' : m.tipo === 'ingreso' ? 'Ingreso' : 'Transferencia', cuentas.data?.find((x) => x.id === m.cuenta_id)?.nombre].filter(Boolean).join(', ')}</small></Link><Dinero v={m.tipo === 'gasto' ? -m.monto : m.monto} m={m.moneda} signo={m.tipo !== 'transferencia'} tono={m.tipo === 'ingreso' ? 'positivo' : undefined} /></li>); })}</ul>}
         </section>
-        <section className="panel"><div className="panel-alto"><h2>Lo que sigue</h2>{existe && <Link to={`/plan/${mes}`}>Ver todo</Link>}</div>
+        <section className="panel"><div className="panel-alto"><h2>Lo que sigue</h2><Link to="/pagos">Ver todo</Link></div>
           {r.pendientes.length === 0 ? <Vacio titulo="Todo al día">No queda nada por recibir ni pagar.</Vacio> : <ul className="lista">{r.pendientes.slice(0, 7).map((p) => {
             const partida = partidas.find((x) => x.id === p.partida_id)!;
             return (
