@@ -54,7 +54,7 @@ export function Marco({ usuario, children }: { usuario: Usuario; children: React
       <nav className="abajo" aria-label="Accesos rápidos">
         {admin ? <>{ADMIN.map(enlace)}{enlace(['/cuenta', 'Mi perfil', CircleUserRound])}<button type="button" onClick={() => salir()}><LogOut size={19} aria-hidden /><span>Salir</span></button></> : <>
           {enlace(['/', 'Resumen', House])}{enlace(['/plan', 'Presupuesto', CalendarRange])}
-          <button type="button" className="mas" onClick={() => setNuevo(true)} aria-label="Anotar movimiento"><Plus size={26} /></button>
+          <button type="button" className="mas" onClick={() => setNuevo(true)} aria-label="Anotar movimiento"><i><Plus size={24} aria-hidden /></i><span>Anotar</span></button>
           {enlace(['/listas', 'Listas', ShoppingBasket])}
           <button type="button" onClick={() => setMenu(true)} aria-expanded={menu}><Menu size={19} aria-hidden /><span>Más</span>{porAprobar > 0 && <em className="contador" title="Compras por aprobar">{porAprobar}</em>}</button></>}
       </nav>
