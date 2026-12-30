@@ -265,6 +265,22 @@ describe('plan del mes', () => {
       expect(r[1]).toMatchObject({ ok: 1, comercio: 'Kiosco', tarjeta: 'Visa Oro 4321' });
       expect((await eva2.pedir('GET', '/llaves/recepciones')).datos).toEqual([]);
     });
+    it('un pago que el banco rechazó no se registra, aunque traiga monto y comercio', async () => {
+      const pendientes = async () => (await ana.pedir('GET', '/wallet')).datos.length;
+      const antes = await pendientes();
+      const compra = { monto: '₡8.000,00', comercio: 'Ferretería', tarjeta: 'Visa Oro 4321' };
+      for (const extra of [{ estado: 'Rechazada' }, { nombre: 'Pago declinado' }, { Status: 'Declined' }, { monto: 'Rechazado' }]) {
+        const r = await enviar({ ...compra, ...extra });
+        expect([r.estado, r.datos.rechazado]).toEqual([200, true]);
+      }
+      expect(await pendientes()).toBe(antes);
+      expect((await ana.pedir('GET', '/llaves/recepciones')).datos[0].detalle).toBe('Pago rechazado, no se registró: Ferretería');
+      // El intento que sí pasó entra normalmente, y se ve lo que mandó Wallet.
+      expect((await enviar({ ...compra, nombre: 'Ferretería Centro' })).estado).toBe(201);
+      expect((await ana.pedir('GET', '/llaves/recepciones')).datos[0].detalle).toContain('Wallet indicó: Ferretería Centro');
+      const [w] = (await ana.pedir('GET', '/wallet')).datos.filter((x: Json) => x.comercio === 'Ferretería');
+      await ana.pedir('POST', `/wallet/${w.id}/rechazar`);
+    });
     it('una cuenta bloqueada pierde la llave', async () => {
       const id = (await jefa.pedir('GET', '/admin')).datos.usuarios.find((u: Json) => u.nombre === 'Ana').id;
       await jefa.pedir('PUT', `/admin/usuarios/${id}`, { estado: 'bloqueado' });
