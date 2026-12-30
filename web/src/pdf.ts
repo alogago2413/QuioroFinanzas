@@ -3,7 +3,7 @@ import negrita from './fuentes/hanken-grotesk-700.ttf?url';
 import pdfMake from 'pdfmake/build/pdfmake.js';
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { formatoDinero } from '../../shared/dinero.ts';
-import { MARCA, TUCAN } from '../../shared/marca.ts';
+import { MARCA, LOGO } from '../../shared/marca.ts';
 import { fechaCorta, fechaLarga, nombreMes } from '../../shared/fechas.ts';
 import { pendienteDe, type Partida } from '../../shared/presupuesto.ts';
 import { totalDe, type Articulo, type Lista } from './lista.ts';
@@ -30,10 +30,10 @@ export function crear(titulo: string, bajada: string | null, content: Content[],
   const doc: TDocumentDefinitions = {
     ...(recibo ? { pageSize: { width: 260, height: 'auto' }, pageMargins: [14, 14, 14, 14] } : { pageSize: 'LETTER', pageMargins: [40, 62, 40, 44] }),
     info: { title: titulo }, defaultStyle: { font: 'Hanken', fontSize: recibo ? 8.7 : 9.5, color: TINTA },
-    header: recibo ? undefined : { columns: [{ svg: TUCAN, width: 22 }, { text: MARCA, bold: true, fontSize: 11, color: PRIMARIO, margin: [0, 4, 0, 0] }], columnGap: 7, margin: [40, 24, 40, 0] },
+    header: recibo ? undefined : { columns: [{ svg: LOGO, width: 32 }, { text: MARCA, bold: true, fontSize: 14, color: PRIMARIO, margin: [0, 8, 0, 0] }], columnGap: 7, margin: [40, 18, 40, 0] },
     footer: recibo ? undefined : (pagina, total) => ({ columns: [{ text: MARCA }, { text: `Página ${pagina} de ${total}`, alignment: 'right' }], margin: [40, 14, 40, 0], fontSize: 8, color: SUAVE }),
     content: recibo
-      ? [{ svg: TUCAN, width: 30, alignment: 'center', margin: [0, 0, 0, 6] }, { table: { widths: ['*'], body: [[{ stack: [{ text: titulo.toUpperCase(), bold: true, fontSize: 12 }, { text: bajada ?? '', fontSize: 8.5, color: '#dfeeee' }], alignment: 'center', color: '#ffffff', fillColor: OSCURO, margin: [0, 5, 0, 5] }]] }, layout: 'noBorders', margin: [0, 0, 0, 7] }, ...content]
+      ? [{ svg: LOGO, width: 46, alignment: 'center', margin: [0, 0, 0, 6] }, { table: { widths: ['*'], body: [[{ stack: [{ text: titulo.toUpperCase(), bold: true, fontSize: 12 }, { text: bajada ?? '', fontSize: 8.5, color: '#dfeeee' }], alignment: 'center', color: '#ffffff', fillColor: OSCURO, margin: [0, 5, 0, 5] }]] }, layout: 'noBorders', margin: [0, 0, 0, 7] }, ...content]
       : bajada === null ? content : [{ text: titulo, bold: true, fontSize: 20 }, { text: bajada, color: SUAVE, margin: [0, 3, 0, 14] }, ...content],
   };
   return pdfMake.createPdf(doc).getBlob();
