@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { calendarioAhorro, aplicarDepositos } from '../shared/ahorros.ts';
 import { formatoDinero, leerMonto } from '../shared/dinero.ts';
 import { esFecha, fechaEnMes, hoy, sumarMeses } from '../shared/fechas.ts';
-import { pagosDeSalario, periodosDe } from '../shared/periodos.ts';
+import { pagosDeSalario, periodosDe, proximoMes, tocaEn } from '../shared/periodos.ts';
 import { estadoPartida, resumirMes, type Partida } from '../shared/presupuesto.ts';
 
 describe('montos', () => {
@@ -117,5 +117,17 @@ describe('cómo le pagan', () => {
     expect(r.periodos.map((p) => p.plan.gastos)).toEqual([10000, 10000, 10000, 10000]);
     expect(r.periodos.at(-1)!.acumulado).toBe(r.al_cierre);
     expect(r.al_cierre).toBe(50000);
+  });
+});
+
+describe('gastos cada varios meses', () => {
+  it('toca cada tantos meses desde el indicado, también al cambiar de año', () => {
+    const anual = { cada_meses: 12, desde: '2026-12' };
+    expect(['2025-12', '2026-11', '2026-12', '2027-06', '2027-12'].map((m) => tocaEn(anual, m))).toEqual([false, false, true, false, true]);
+    expect(['2026-11', '2027-01', '2027-02', '2027-03'].map((m) => tocaEn({ cada_meses: 2, desde: '2026-11' }, m))).toEqual([true, true, false, true]);
+    expect(tocaEn({ cada_meses: 1, desde: '' }, '2026-05')).toBe(true);
+  });
+  it('dice cuál es el próximo', () => {
+    expect(['2026-10', '2026-11', '2026-12', '2027-03'].map((m) => proximoMes({ cada_meses: 3, desde: '2026-11' }, m))).toEqual(['2026-11', '2026-11', '2027-02', '2027-05']);
   });
 });

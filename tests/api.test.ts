@@ -678,6 +678,33 @@ it('un gasto fijo se divide en las dos quincenas y el cambio llega a los presupu
   for (const m of [a, b, c]) await ana.pedir('DELETE', `/meses/${m}`);
 });
 
+it('un gasto fijo cada varios meses entra solo en los meses que le toca', async () => {
+  const [a, b, c, d] = [0, 1, 2, 3].map((n) => sumarMeses(hoy().slice(0, 7), 40 + n)) as [string, string, string, string];
+  const cuerpo = { nombre: 'Póliza', categoria_id: null, sobre: false, monto: 9000000, quincena: 1, dia: 5, activo: true };
+  expect((await ana.pedir('POST', '/gastos-fijos', { ...cuerpo, cada_meses: 3 })).estado).toBe(422); // falta un mes en que toca
+  expect((await ana.pedir('POST', '/gastos-fijos', { ...cuerpo, cada_meses: 5, desde: a })).estado).toBe(422);
+  const id = (await ana.pedir('POST', '/gastos-fijos', { ...cuerpo, cada_meses: 3, desde: a })).datos.id;
+  await ana.pedir('POST', '/meses', { mes: a });
+  for (const m of [b, c, d]) await ana.pedir('POST', '/meses', { mes: m, copiar_de: a }); // al copiar tampoco se cuela
+  const ver = async (m: string) => (await ana.pedir('GET', `/meses/${m}`)).datos.partidas.filter((p: Json) => p.nombre === 'Póliza').length;
+  const todos = async () => [await ver(a), await ver(b), await ver(c), await ver(d)];
+  expect(await todos()).toEqual([1, 0, 0, 1]);
+  // Al cambiar cada cuánto se paga, los presupuestos abiertos se ajustan: sale de unos y entra en otros.
+  expect((await ana.pedir('PUT', `/gastos-fijos/${id}?aplicar=1`, { ...cuerpo, cada_meses: 2, desde: a })).datos.meses).toBe(3);
+  expect(await todos()).toEqual([1, 0, 1, 0]);
+  await ana.pedir('PUT', `/gastos-fijos/${id}?aplicar=1`, { ...cuerpo, cada_meses: 12, desde: b });
+  expect(await todos()).toEqual([0, 1, 0, 0]);
+  await ana.pedir('PUT', `/gastos-fijos/${id}?aplicar=1`, cuerpo);
+  expect(await todos()).toEqual([1, 1, 1, 1]);
+  expect((await ana.pedir('GET', '/gastos-fijos')).datos.find((g: Json) => g.id === id)).toMatchObject({ cada_meses: 1, desde: '' });
+  // Desde el presupuesto también se puede dejar repetido cada varios meses.
+  await ana.pedir('POST', `/meses/${a}/partidas`, { tipo: 'gasto', nombre: 'Fumigar', categoria_id: null, sobre: false, planeado: 5000, quincena: 1, dia: 3, repetir: true, cada_meses: 6 });
+  const fumigar = (await ana.pedir('GET', '/gastos-fijos')).datos.find((g: Json) => g.nombre === 'Fumigar');
+  expect(fumigar).toMatchObject({ cada_meses: 6, desde: a });
+  for (const x of [id, fumigar.id]) await ana.pedir('DELETE', `/gastos-fijos/${x}`);
+  for (const m of [a, b, c, d]) await ana.pedir('DELETE', `/meses/${m}`);
+});
+
 it('el presupuesto se divide según cómo le pagan a cada persona', async () => {
   const poner = (forma: string, fecha = '') => ana.pedir('PUT', '/perfil/pago', { forma, fecha });
   expect((await ana.pedir('GET', '/perfil')).datos.pago).toEqual({ forma: 'quincenal', fecha: '' });
