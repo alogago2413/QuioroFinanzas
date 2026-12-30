@@ -12,7 +12,7 @@ import { CompartirPdf } from '../ui/compartir-pdf.tsx';
 import { Barra, CampoMonto, Carga, Confirmar, diaMandaQuincena, Dinero, Encabezado, formasDePago, Formulario, IconoCategoria, MesNav, opcionesCategoria, Pestanas, Vacio, Ventana, type Campo, type Valores } from '../ui/base.tsx';
 import { CampoFecha } from '../ui/fecha.tsx';
 import { Cauce } from '../ui/graficos.tsx';
-import { Bloque, BorrarMovimiento, Fila, FilaExtra, HECHO, porCategoria, QuitarLinea, Tipo, VERBO, type Contexto, type Edicion } from './plan-lineas.tsx';
+import { Bloque, BorrarMovimiento, CuentaReal, Fila, FilaExtra, HECHO, porCategoria, QuitarLinea, Tipo, VERBO, type Contexto, type Edicion } from './plan-lineas.tsx';
 
 const suma = <T,>(l: T[], f: (x: T) => number) => l.reduce((t, x) => t + f(x), 0);
 
@@ -225,10 +225,11 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
       </div>
       <div className="kpis" data-impar>
         <div data-tono="heroe"><span className="rot">{q ? `${q.nombre}: ${queda >= 0 ? 'le quedan' : 'le faltan'}` : cerrado ? 'Cerró el mes con' : queda >= 0 ? 'Le quedarán al cierre' : 'Le faltarán al cierre'}</span><span className="valor"><Dinero v={cerrado && !q ? queda : Math.abs(queda)} tono={queda < 0 ? 'negativo' : undefined} /></span><small>{q ? <>Al {fechaCorta(finDe(mes, q))}, con lo que traía: <Dinero v={q.acumulado} /></> : falta ? <>Hoy tiene <Dinero v={r.en_mano} /></> : <>Lo presupuestado era <Dinero v={r.inicial + r.plan.resultado} /></>}</small></div>
-        {kpi(falta ? 'Falta recibir' : 'Ingresos', falta ? porTipo('ingreso') : real.ingresos, plan.ingresos, 'positivo', 'entra')}
-        {kpi(falta ? 'Falta pagar' : 'Gastos', falta ? porTipo('gasto', 'deuda') : real.gastos, plan.gastos, !falta && real.gastos > plan.gastos ? 'negativo' : 'primario', 'sale')}
-        {kpi(falta ? 'Falta ahorrar' : 'Ahorros', falta ? porTipo('ahorro') : real.ahorros, plan.ahorros, 'primario', 'ahorro')}
+        {kpi(falta ? 'Falta recibir' : 'Ha recibido', falta ? porTipo('ingreso') : real.ingresos, plan.ingresos, 'positivo', 'entra')}
+        {kpi(falta ? 'Falta pagar' : 'Ha pagado', falta ? porTipo('gasto', 'deuda') : real.gastos, plan.gastos, !falta && real.gastos > plan.gastos ? 'negativo' : 'primario', 'sale')}
+        {kpi(falta ? 'Falta ahorrar' : 'Ha ahorrado', falta ? porTipo('ahorro') : real.ahorros, plan.ahorros, 'primario', 'ahorro')}
       </div>
+      {!q && !vacio && <CuentaReal r={r} cerrado={cerrado} />}
       {vacio && <section className="panel"><Vacio titulo={vista === 'pendiente' ? 'No queda nada pendiente' : 'Todavía no hay líneas aquí'}>{vista === 'todo' && !cerrado ? 'Agregue sus ingresos y gastos con los botones de arriba.' : undefined}</Vacio></section>}
       {bloque('Ingresos', 'entra', ingresos, ingresos.map((p) => fila(p)))}
       {bloqueExtra('ingreso')}

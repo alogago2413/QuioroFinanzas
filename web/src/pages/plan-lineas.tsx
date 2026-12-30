@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Check, ChevronRight, Pencil, ShoppingBasket, Trash2, Undo2 } from 'lucide-react';
 import { formatoDinero, type Moneda } from '../../../shared/dinero.ts';
 import { diaDe, diasDelMes, fechaCorta, fechaLarga, hoy } from '../../../shared/fechas.ts';
-import { estadoPartida, pendienteDe, type MovimientoPlan, type Partida } from '../../../shared/presupuesto.ts';
+import { estadoPartida, pendienteDe, type MovimientoPlan, type Partida, type ResumenMes } from '../../../shared/presupuesto.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Categoria, Movimiento } from '../tipos.ts';
 import { Acciones, Barra, CampoMonto, Carga, Confirmar, Dinero, IconoCategoria, Ventana } from '../ui/base.tsx';
@@ -37,6 +37,7 @@ export interface Contexto { mes: string; cerrado: boolean; cuenta: (id: number |
 
 /** Una línea del presupuesto. Al tocarla se abre ahí mismo lo que lleva registrado. */
 export function Fila({ p, ver: parte, movs, x, icono, abierta }: { p: Partida; ver?: Partida; movs: MovimientoPlan[]; x: Contexto; icono?: ReactNode; abierta: boolean }) {
+  const accion = usarAccion();
   const v = parte ?? p; // con el filtro por quincena o semana, lo que toca de un gasto variable
   const [ver, setVer] = useState(abierta);
   const caja = useRef<HTMLDivElement>(null);
@@ -69,7 +70,9 @@ export function Fila({ p, ver: parte, movs, x, icono, abierta }: { p: Partida; v
           {!x.cerrado && <button type="button" className="icono texto-peligro" onClick={() => x.borrarMov(m)} aria-label={`Borrar ${m.nombre || p.nombre}`} title="Borrar"><Trash2 size={14} /></button>}</li>)}</ul>
           : <p className="suave">{p.sobre ? 'Todavía no hay compras de esta categoría.' : `Todavía no hay nada registrado. Está previsto para el día ${p.dia}.`}</p>}
         {p.sobre && !parte && !x.cerrado && falta > 0 && hoy().startsWith(x.mes) && <p className="suave">Le queda <b><Dinero v={falta} /></b>: alcanza para <Dinero v={Math.floor(falta / dias / 100) * 100} /> por día.</p>}
+        {!x.cerrado && !p.sobre && p.registros > 0 && p.real < p.planeado && <p className="suave">{p.hecho ? <>Fueron <Dinero v={p.planeado - p.real} /> menos de lo presupuestado. Se toma en cuenta lo real.</> : <>Faltan <Dinero v={falta} /> para lo presupuestado. Si ya no {p.tipo === 'ingreso' ? 'los espera' : 'los va a pagar'}, márquelo completo y se toma en cuenta solo lo real.</>}</p>}
         <div className="acciones">
+          {!x.cerrado && !p.sobre && p.registros > 0 && p.real < p.planeado && <button type="button" className="boton chico" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/partidas/${p.id}/completo`, metodo: 'PUT', cuerpo: { completo: !p.hecho }, listo: p.hecho ? 'Queda pendiente el resto' : 'Se toma en cuenta lo real' })}><Check size={14} aria-hidden />{p.hecho ? 'Todavía falta el resto' : 'Ya está completo'}</button>}
           {!x.cerrado && !p.sobre && p.registros > 0 && <button type="button" className="boton chico" onClick={() => x.deshacer(p)}><Undo2 size={14} aria-hidden />Deshacer</button>}
           {!x.cerrado && p.sobre && <Link className="boton chico" to={`/listas?nueva=${p.id}`}><ShoppingBasket size={14} aria-hidden />Hacer lista de compras</Link>}
           {p.ref_id && p.tipo === 'deuda' && <Link className="boton chico" to={`/deudas/${p.ref_id}`}>Ver la deuda</Link>}
@@ -92,6 +95,23 @@ export function FilaExtra({ m, x }: { m: MovimientoPlan; x: Contexto }) {
       <span className="lin-dif num" />
       <span className="lin-accion">{!x.cerrado && m.tipo !== 'ahorro' && <button type="button" className="icono" onClick={() => x.ponerEdicion({ que: 'mov', id: m.id })} aria-label={`Editar ${m.nombre || 'gasto extra'}`} title="Editar o pasar a una línea del presupuesto"><Pencil size={15} /></button>}{!x.cerrado && <button type="button" className="icono texto-peligro" onClick={() => x.borrarMov(m)} aria-label={`Borrar ${m.nombre || 'gasto extra'}`} title="Borrar"><Trash2 size={15} /></button>}</span>
     </div>
+  );
+}
+
+/** De dónde sale el resultado: primero lo que ya pasó de verdad y después lo que falta según el presupuesto. */
+export function CuentaReal({ r, cerrado }: { r: ResumenMes; cerrado: boolean }) {
+  const linea = (signo: string, t: string, v: number) => <div><dt><span aria-hidden>{signo}</span>{t}</dt><dd><Dinero v={v} /></dd></div>;
+  const total = (t: string, v: number) => <div className="total"><dt>{t}</dt><dd><Dinero v={v} tono={v < 0 ? 'negativo' : undefined} /></dd></div>;
+  const apartar = suma(r.pendientes.filter((p) => p.tipo === 'ahorro'), (p) => p.monto);
+  const cambio = r.al_cierre - (r.inicial + r.plan.resultado);
+  return (
+    <section className="panel cuenta-real"><h2>Cómo va de verdad</h2>
+      <div className="dos iguales">
+        <dl><h3>Lo que ya pasó</h3>{linea('', 'Empezó con', r.inicial)}{linea('+', 'Ha recibido', r.real.ingresos)}{linea('−', 'Ha pagado', r.real.gastos)}{r.real.ahorros !== 0 && linea('−', 'Ha ahorrado', r.real.ahorros)}{total(cerrado ? 'Cerró con' : 'Tiene hoy', r.en_mano)}</dl>
+        {!cerrado && <dl><h3>Lo que falta, según el presupuesto</h3>{linea('', 'Tiene hoy', r.en_mano)}{linea('+', 'Por recibir', r.por_recibir)}{linea('−', 'Por pagar', r.por_pagar - apartar)}{apartar > 0 && linea('−', 'Por ahorrar', apartar)}{total(r.al_cierre < 0 ? 'Le faltarán al cierre' : 'Le quedarán al cierre', r.al_cierre)}</dl>}
+      </div>
+      {cambio !== 0 && <p className="suave">Son <b><Dinero v={Math.abs(cambio)} /></b> {cambio > 0 ? 'más' : 'menos'} de lo que había presupuestado, por lo que de verdad ha recibido y pagado.</p>}
+    </section>
   );
 }
 

@@ -124,6 +124,8 @@ movimientos.put('/:id', async (c) => {
     if (datos.monto_destino && d.cuenta_destino_id === previo.cuenta_destino_id) datos.monto_destino = previo.monto_destino ?? datos.monto_destino;
   }
   await actualizar(db, 'movimientos', uid, previo.id, datos);
+  // Si salió de una línea y la dejó sin nada, esa línea vuelve a estar pendiente.
+  if (previo.partida_id && datos.partida_id !== previo.partida_id) await db.correr('UPDATE partidas SET hecho = 0 WHERE id = ? AND user_id = ? AND NOT EXISTS (SELECT 1 FROM movimientos m WHERE m.partida_id = partidas.id AND m.user_id = partidas.user_id)', [previo.partida_id, uid]);
   if (d.recordar && datos.categoria_id) await aprender(db, uid, d.comercio, datos.categoria_id);
   return c.json({ ok: true });
 });

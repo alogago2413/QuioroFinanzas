@@ -238,6 +238,18 @@ partidas.post('/:id/registro', async (c) => {
   return c.json({ ok: true }, 201);
 });
 
+/** Llegó o se pagó distinto de lo previsto y ya no se espera el resto, o al revés: todavía falta. Manda lo real. */
+partidas.put('/:id/completo', async (c) => {
+  const uid = c.get('usuario').id;
+  const p = await obtener<FilaPartida>(db, 'partidas', uid, idDe(c));
+  await exigirAbierto(db, uid, p.mes);
+  const { completo } = await leerCuerpo(c, z.object({ completo: z.boolean() }));
+  if (p.sobre) throw new ErrorApi(422, 'Un gasto variable no se marca como completo.');
+  if (completo && !await db.uno('SELECT 1 x FROM movimientos WHERE partida_id = ? AND user_id = ? UNION ALL SELECT 1 x FROM ahorro_movimientos WHERE partida_id = ? AND user_id = ? LIMIT 1', [p.id, uid, p.id, uid])) throw new ErrorApi(422, 'Registre primero cuánto fue.');
+  await db.correr('UPDATE partidas SET hecho = ? WHERE id = ? AND user_id = ?', [completo ? 1 : 0, p.id, uid]);
+  return c.json({ ok: true });
+});
+
 partidas.delete('/:id/registro', async (c) => {
   const uid = c.get('usuario').id;
   const p = await obtener<FilaPartida>(db, 'partidas', uid, idDe(c));
