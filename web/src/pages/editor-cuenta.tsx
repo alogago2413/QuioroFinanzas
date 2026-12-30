@@ -30,9 +30,9 @@ export function EditorCuenta({ clase, c, inicial, cerrar }: { clase: 'tarjeta' |
   const conSaldo = (v: Valores) => !c && !usaBanco(v as { tipo: string });
   const campos: Campo[] = [
     { n: 'tipo', e: 'Tipo', t: c ? 'lista' : 'segmento', op: tipos, ayuda: c ? 'Si la registró como tarjeta y en realidad es una cuenta, o al revés, cámbielo aquí.' : undefined },
-    { n: 'nombre', e: clase === 'tarjeta' ? 'Nombre de la tarjeta' : 'Nombre de la cuenta', t: 'texto', max: 60, ayuda: clase === 'tarjeta' ? 'Como usted la reconoce, por ejemplo Visa dorada.' : 'Como usted la reconoce, por ejemplo Ahorros en colones. No escriba el número.' },
+    { n: 'nombre', e: clase === 'tarjeta' ? 'Nombre de la tarjeta' : 'Nombre de la cuenta', t: 'texto', max: 60, ayuda: clase === 'tarjeta' ? 'Como usted la reconoce, por ejemplo Visa dorada.' : 'Como usted la reconoce, por ejemplo Ahorros en colones. No escriba el número completo.' },
     { n: 'institucion', e: 'Banco', t: 'texto', opcional: true, max: 60, media: true },
-    { n: 'ultimos4', e: 'Últimos 4 dígitos', t: 'texto', opcional: true, max: 4, media: true, si: tarjeta, ayuda: 'Solo esos cuatro.' },
+    { n: 'ultimos4', e: 'Últimos 4 dígitos', t: 'texto', opcional: true, max: 4, media: true, si: (v) => tarjeta(v) || v.tipo === 'cuenta', ayuda: (v) => (tarjeta(v) ? 'Solo esos cuatro.' : 'De la cuenta IBAN, solo esos cuatro.') },
     { n: 'banco_id', e: '¿Está ligada a una cuenta?', t: 'lista', opcional: true, si: (v) => v.tipo !== 'cuenta' && bancos.length > 0, op: [['', 'No está ligada'], ...bancos.map((x): [number, string] => [x.id, x.nombre])],
       ayuda: (v) => (debe(v.tipo) ? 'Es la cuenta desde la que la paga. Las compras no la rebajan hasta que pague la tarjeta.' : 'Lo que pague así se rebaja de esa cuenta.') },
     { n: 'moneda', e: 'Moneda', t: 'lista', op: monedas, si: (v) => monedas.length > 1 && !usaBanco(v as { tipo: string }) },
@@ -60,14 +60,15 @@ export function EditorCuenta({ clase, c, inicial, cerrar }: { clase: 'tarjeta' |
 export function AjustarSaldo({ c, cerrar }: { c: Cuenta; cerrar: () => void }) {
   const accion = usarAccion();
   const credito = debe(c.tipo);
-  const guardar = (saldo: number | null, listo: string) => accion.mutate({ ruta: `/cuentas/${c.id}/saldo`, metodo: 'PUT', cuerpo: { saldo }, listo }, { onSuccess: cerrar });
+  const guardar = (saldo: number | null, listo: string, v?: Valores) => accion.mutate({ ruta: `/cuentas/${c.id}/saldo`, metodo: 'PUT', cuerpo: { saldo, ...(v && credito ? { credito: { limite: v.limite, dia_corte: v.dia_corte, dia_pago: v.dia_pago } } : {}) }, listo }, { onSuccess: cerrar });
   return (
-    <Ventana titulo={`Saldo de ${c.nombre}`} cerrar={cerrar}>
-      <Formulario boton="Guardar saldo" cerrar={cerrar} ocupado={accion.isPending} inicial={{ moneda: c.moneda, favor: !credito && (c.saldo ?? 0) < 0 ? -1 : 1, monto: Math.abs(c.saldo ?? 0) }}
+    <Ventana titulo={`${credito ? 'Límite y saldo' : 'Saldo'} de ${c.nombre}`} cerrar={cerrar}>
+      <Formulario boton={credito ? 'Guardar' : 'Guardar saldo'} cerrar={cerrar} ocupado={accion.isPending} inicial={{ moneda: c.moneda, favor: !credito && (c.saldo ?? 0) < 0 ? -1 : 1, monto: Math.abs(c.saldo ?? 0), limite: c.limite, dia_corte: c.dia_corte, dia_pago: c.dia_pago }}
         campos={[{ n: 'monto', e: credito ? 'Cuánto debe hoy en esta tarjeta' : 'Cuánto hay hoy en esta cuenta', t: 'monto', grande: true, opcional: true, ayuda: `En ${MONEDAS[c.moneda][0].toLowerCase()}. Escriba el que muestra su banco ahora: desde aquí se suma y se resta con cada movimiento.` },
-          { n: 'favor', e: 'Ese monto es', t: 'segmento', op: credito ? [[1, 'Lo que debo'], [-1, 'Saldo a favor']] : [[1, 'Disponible'], [-1, 'Sobregiro']] }]}
+          { n: 'favor', e: 'Ese monto es', t: 'segmento', op: credito ? [[1, 'Lo que debo'], [-1, 'Saldo a favor']] : [[1, 'Disponible'], [-1, 'Sobregiro']] },
+          ...(credito ? [{ n: 'limite', e: 'Límite de crédito', t: 'monto', opcional: true, ayuda: 'El máximo que le da el banco. Con esto se calcula cuánto le queda.' }, { n: 'dia_corte', e: 'Día de corte', t: 'dia', opcional: true, media: true }, { n: 'dia_pago', e: 'Día de pago', t: 'dia', opcional: true, media: true }] satisfies Campo[] : [])]}
         extra={() => (c.saldo == null ? null : <button type="button" className="enlace" onClick={() => guardar(null, 'Ya no se lleva el saldo')}>Dejar de llevar el saldo</button>)}
-        guardar={(v) => guardar(Number(v.monto) * Number(v.favor) * (credito ? -1 : 1) || 0, 'Saldo guardado')} />
+        guardar={(v) => guardar(Number(v.monto) * Number(v.favor) * (credito ? -1 : 1) || 0, 'Saldo guardado', v)} />
     </Ventana>
   );
 }

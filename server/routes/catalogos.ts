@@ -61,7 +61,7 @@ async function prepararCuenta(d: Record<string, InValue>, uid: number, id?: numb
     if (d.tipo !== 'cuenta') await db.correr('UPDATE cuentas SET banco_id = NULL WHERE banco_id = ? AND user_id = ?', [id, uid]);
   }
   return {
-    ...datos, moneda, banco_id: banco?.id ?? null, ultimos4: tarjeta ? d.ultimos4! : '', alias_wallet: tarjeta ? d.alias_wallet! : '',
+    ...datos, moneda, banco_id: banco?.id ?? null, ultimos4: tarjeta || d.tipo === 'cuenta' ? d.ultimos4! : '', alias_wallet: tarjeta ? d.alias_wallet! : '',
     alias_norm: tarjeta ? normalizar(String(d.alias_wallet || d.nombre)) : '',
     ...(usaBanco ? { saldo_ref: null } : !id && saldo != null ? { saldo_ref: saldo, ...await desdeHoy(uid) } : {}),
   };
@@ -76,13 +76,14 @@ cuentas.route('/', crud('cuentas', z.object({
   preparar: prepararCuenta, despues: (uid) => ligarPendientes(db, uid),
 }));
 
-/** Declarar el saldo de hoy (o dejar de llevarlo). Lo ya registrado se da por incluido. */
+/** Declarar el saldo de hoy (o dejar de llevarlo). Lo ya registrado se da por incluido. En una de crédito también van su límite y sus fechas. */
 cuentas.put('/:id/saldo', async (c) => {
   const uid = c.get('usuario').id;
-  const { saldo } = await leerCuerpo(c, z.object({ saldo: SALDO_DECLARADO }));
+  const { saldo, credito } = await leerCuerpo(c, z.object({ saldo: SALDO_DECLARADO, credito: z.object({ limite: f.monto, dia_corte: f.dia0, dia_pago: f.dia0 }).optional() }));
   const x = await obtener<FilaCuenta>(db, 'cuentas', uid, idDe(c));
   if (saldo != null && x.banco_id && x.tipo !== 'credito') throw new ErrorApi(409, 'Usa el saldo de la cuenta a la que está ligada. Defínalo en esa cuenta.');
-  await actualizar(db, 'cuentas', uid, idDe(c), { saldo_ref: saldo, ...await desdeHoy(uid) });
+  if (credito && x.tipo !== 'credito') throw new ErrorApi(422, 'Solo una tarjeta de crédito tiene límite.');
+  await actualizar(db, 'cuentas', uid, idDe(c), { saldo_ref: saldo, ...await desdeHoy(uid), ...credito });
   return c.json({ ok: true });
 });
 

@@ -65,8 +65,11 @@ export async function reconocerTarjeta(q: Consultas, uid: number, texto: string)
   const tarjetas = await q.todos<TarjetaVista & { alias_norm: string; ultimos4: string }>("SELECT id, nombre, alias_norm, ultimos4 FROM cuentas WHERE user_id = ? AND tipo IN ('credito','debito') ORDER BY activo DESC, id", [uid]);
   const exacta = tarjetas.find((x) => x.alias_norm === alias) ?? tarjetas.find((x) => normalizar(x.nombre) === alias);
   if (exacta) return exacta;
-  const porDigitos = tarjetas.filter((x) => x.ultimos4 && alias.split(' ').includes(x.ultimos4));
-  return porDigitos.length === 1 ? porDigitos[0]! : null; // con dos iguales decide la persona
+  const conDigitos = (l: { ultimos4: string }[]) => l.filter((x) => x.ultimos4 && alias.split(' ').includes(x.ultimos4)) as typeof tarjetas;
+  const porDigitos = conDigitos(tarjetas);
+  // Si ninguna tarjeta los tiene, pueden ser los de una cuenta.
+  const suyas = porDigitos.length ? porDigitos : conDigitos(await q.todos<TarjetaVista & { alias_norm: string; ultimos4: string }>("SELECT id, nombre, alias_norm, ultimos4 FROM cuentas WHERE user_id = ? AND tipo = 'cuenta' AND ultimos4 <> '' AND activo = 1 ORDER BY id", [uid]));
+  return suyas.length === 1 ? suyas[0]! : null; // con dos iguales decide la persona
 }
 /** Al registrar o corregir una tarjeta, las compras que la esperaban la encuentran solas. */
 export async function ligarPendientes(q: Consultas, uid: number): Promise<void> {
