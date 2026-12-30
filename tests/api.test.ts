@@ -770,6 +770,33 @@ it('la línea y su pago se editan juntos', async () => {
     expect(await ver()).toMatchObject({ p: { real: 0, hecho: false }, movs: [] });
     await ana.pedir('DELETE', `/meses/${mes}`);
   });
+  it('límite de una de crédito, débito que se liga después y movimientos sin cuenta', async () => {
+    const crear = async (d: Json) => (await ana.pedir('POST', '/cuentas', { activo: true, ...d })).datos.id as number;
+    const una = async (x: number) => (await ana.pedir('GET', '/cuentas')).datos.find((c: Json) => c.id === x);
+    const mover = async (d: Json) => (await ana.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: hoy(), en_presupuesto: false, ...d })).datos.id as number;
+    const banco = await crear({ nombre: 'Cuenta Prueba', tipo: 'cuenta', ultimos4: '7788', saldo: 1000_00 });
+    const debito = await crear({ nombre: 'Débito suelta', tipo: 'debito', ultimos4: '7799' });
+    const credito = await crear({ nombre: 'Crédito Prueba', tipo: 'credito' });
+    expect((await una(banco)).ultimos4).toBe('7788');
+
+    const datos = { limite: 5000_00, dia_corte: 18, dia_pago: 3 };
+    expect((await ana.pedir('PUT', `/cuentas/${credito}/saldo`, { saldo: -300_00, credito: datos })).estado).toBe(200);
+    expect((await ana.pedir('PUT', `/cuentas/${banco}/saldo`, { saldo: 1000_00, credito: datos })).estado).toBe(422);
+    const ids = [await mover({ monto: 200_00, cuenta_id: credito }), await mover({ monto: 100_00, cuenta_id: debito })];
+    expect(await una(credito)).toMatchObject({ ...datos, saldo: -500_00 });
+
+    // Al ligarla, lo que ya se pagó con ella también se rebaja de la cuenta.
+    expect((await una(banco)).saldo).toBe(1000_00);
+    expect((await ana.pedir('PUT', `/cuentas/${debito}`, { nombre: 'Débito suelta', tipo: 'debito', ultimos4: '7799', banco_id: banco, activo: true })).estado).toBe(200);
+    expect((await una(banco)).saldo).toBe(900_00);
+
+    ids.push(await mover({ monto: 50_00, comercio: 'Sin forma de pago' }));
+    const sin = (await ana.pedir('GET', '/movimientos?cuenta=sin')).datos.filas as Json[];
+    expect(sin.some((m) => m.id === ids[2])).toBe(true);
+    expect(sin.every((m) => !m.cuenta_id && !m.cuenta_destino_id)).toBe(true);
+    await ana.pedir('POST', '/movimientos/borrar', { ids });
+    for (const x of [debito, credito, banco]) expect((await ana.pedir('DELETE', `/cuentas/${x}`)).estado).toBe(200);
+  });
   it('si llega menos de lo previsto, se marca completo y manda lo real', async () => {
     const mes = '2033-05';
     await ana.pedir('POST', '/meses', { mes, vacio: true });
