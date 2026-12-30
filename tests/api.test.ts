@@ -973,6 +973,26 @@ it('inicio, tarjetas, reportes y exportación responden', async () => {
   expect((await ana.pedir('GET', '/exportar/movimientos.csv')).datos).toContain(`"'=HYPERLINK(""x"")"`);
 });
 
+it('reportes por fechas: solo cuenta esos días, compara con los anteriores y halla lo que se repite', async () => {
+  const eli = new Persona();
+  await registrar(eli, 'Eli Rojas', 'eli@prueba.test');
+  await eli.pedir('POST', '/acceso/entrar', { correo: 'eli@prueba.test', clave });
+  const gasto = async (fecha: string, monto: number, comercio: string, en_presupuesto = true) => expect((await eli.pedir('POST', '/movimientos', { tipo: 'gasto', fecha, monto, comercio, en_presupuesto })).estado).toBe(201);
+  const dia = sumarDias(hoy(), -1);
+  await gasto(dia, 9000, 'Súper');
+  await gasto(dia, 2000, 'Soda');
+  await gasto(dia, 7000, 'Aparte', false);
+  await gasto(sumarDias(dia, -1), 4000, 'Antes');
+  for (const m of [0, -1, -2]) await gasto(m ? `${sumarMeses(mes, m)}-05` : hoy(), 3500, 'Películas en línea');
+  const r = (await eli.pedir('GET', `/reportes?desde=${dia}&hasta=${dia}`)).datos;
+  expect([r.total.gastos, r.anterior.gastos]).toEqual([11_000, 4000]);
+  expect(r.mayores.map((m: Json) => m.comercio)).toEqual(['Súper', 'Soda']);
+  expect(r.repetidos).toMatchObject([{ comercio: 'Películas en línea', meses: 3, total: 3500 }]);
+  expect(r.historia.reduce((t: number, h: Json) => t + h.total, 0)).toBe(9000 + 2000 + 4000 + 3500 * 3);
+  expect((await eli.pedir('GET', `/reportes?desde=${hoy()}&hasta=${dia}`)).estado).toBe(422);
+  expect((await eli.pedir('GET', `/reportes?desde=${dia}&hasta=${mes}`)).estado).toBe(422);
+});
+
 it('cambiar la clave con enlace de un solo uso y borrar la cuenta', async () => {
   const id = (await jefa.pedir('GET', '/admin')).datos.usuarios.find((u: Json) => u.nombre === 'Ana').id;
   const { token } = (await jefa.pedir('POST', `/admin/usuarios/${id}/enlace`)).datos;
