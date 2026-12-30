@@ -65,7 +65,7 @@ El mes se ve por tipos: ingresos, gastos fijos separados por categoría, gastos 
 
 **Cómo va de verdad** separa lo que ya recibió y pagó de lo que falta según el presupuesto. El resultado al cierre siempre usa lo real donde ya lo hay. Si algo llegó o se pagó por menos de lo previsto, al tocar la línea se marca **Ya está completo** y el resto deja de esperarse.
 
-Con el botón **PDF** el presupuesto se descarga o se comparte, como PDF o como imagen, desde el menú del teléfono (WhatsApp, correo u otra aplicación).
+Con el botón **PDF** el presupuesto se descarga o se comparte, como PDF, desde el menú del teléfono (WhatsApp, correo u otra aplicación).
 
 ## Movimientos y compras de Wallet
 
@@ -75,9 +75,20 @@ Con el botón **PDF** el presupuesto se descarga o se comparte, como PDF o como 
 - Al aprobar, o al anotar uno a mano, usted escoge en cuál presupuesto cuenta, aunque sea de otro mes, y a qué línea pertenece o si es un gasto extra. Si no escoge nada, queda sin presupuesto y sin categoría, solo para llevar el control.
 - Un mes cerrado no recibe movimientos nuevos.
 
+## Pagos que vienen
+
+Calendario de tres meses con lo que falta pagar y recibir, y cuánto le va quedando después de cada pago. Sale de sus presupuestos; en un mes que aún no lo tiene, de sus ingresos y gastos fijos. También cuenta las deudas que paga aparte. El pago de una tarjeta aparece sin restarse, porque sus compras ya se restaron.
+
+## Estado de cuenta del banco
+
+En **Cuentas → Subir estado de cuenta** se escoge el archivo de Excel (`.xlsx`) o CSV que entrega el banco. Quioro reconoce las columnas, propone la categoría y separa lo que quizá ya estaba anotado. Nada se guarda hasta que usted lo revise, y subir el mismo archivo otra vez no repite nada. El archivo se lee en su equipo. No se leen PDF ni el formato `.xls` antiguo.
+
 ## Listas de compras
 
-- Arme la lista solo con el artículo y la cantidad. El precio se pone en la tienda; Quioro propone el último que pagó.
+- Escriba como habla: `2 kg de arroz, leche x6, pan`. También puede pegar una lista completa. Lo que ya estaba por comprar suma su cantidad.
+- Los artículos se ordenan **por pasillo**. Si alguno queda en el que no es, se cambia y Quioro lo recuerda.
+- Muestra lo que suele comprar, cuánto saldría toda la lista según lo que pagó antes y dónde ha encontrado más barato cada artículo.
+- El precio se pone en la tienda; Quioro propone el último que pagó.
 - En la tienda, marque lo que compró y anote cuánto llevó y cuánto le costó, por unidad o por el total. Arriba ve cuánto lleva y cuánto le queda del presupuesto.
 - Al terminar, el total queda como gasto de una línea del presupuesto del mes que escoja, como **gasto extra** o sin presupuesto. Si la compra ya llegó desde Wallet, elíjala para no contarla dos veces.
 - Anote **dónde compró**: un lugar para toda la lista y, si algo lo compró en otro lado, se cambia en ese artículo, incluso después de pagar. En cada mes ve cuánto se fue en cada lugar.
@@ -92,7 +103,7 @@ Cada persona agrega las que usa. Todas tienen **compra** y **venta** en colones:
 
 - Registre a la persona, con su correo y teléfono, y lo que le prestó. Con tasa 0 no se calcula ni se menciona ningún interés; si cobra intereses, define la tasa anual y, si quiere, otra por atraso.
 - La **forma de pago** puede ser sin fecha fija, un solo pago, cada semana, quincena o mes, o cada cierta cantidad de días. De ahí salen las fechas y lo atrasado.
-- Al registrar un abono se abre su **comprobante**: se comparte como PDF o como imagen, se descarga o se envía por correo con el PDF adjunto. En el teléfono, **Compartir** abre el menú donde se escoge WhatsApp u otra aplicación; en la computadora se descarga y se adjunta.
+- Al registrar un abono se abre su **comprobante**: se comparte como imagen, se descarga o se envía por correo con el PDF adjunto. En el teléfono, **Compartir** abre el menú donde se escoge WhatsApp u otra aplicación; en la computadora se descarga y se adjunta.
 - Si activa los recordatorios de un préstamo, Quioro le escribe a la persona según su forma de pago: vea [docs/RECORDATORIOS.md](docs/RECORDATORIOS.md#a-quien-le-debe).
 - **Enviar estado de cuenta** manda un correo con el detalle y el PDF adjunto: cada préstamo con sus movimientos, su saldo y los pagos que faltan. Los recordatorios automáticos llevan el detalle en el correo, sin PDF.
 - Los PDF se abren dentro de Quioro, con botones para enviar, compartir o descargar.
