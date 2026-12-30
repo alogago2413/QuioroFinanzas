@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { consultas, pedir } from '../api.ts';
 import { Logo } from '../marco.tsx';
-import { Muestra } from './acceso-muestra.tsx';
 import type { Estado } from '../tipos.ts';
 import { Formulario, type Campo, type Valores } from '../ui/base.tsx';
 import { MOTIVO } from '../ui/inactividad.tsx';
@@ -46,7 +45,7 @@ export function Acceso({ estado }: { estado: Estado }) {
       <section className="acceso-arte" aria-hidden>
         <Logo grande />
         <p>Sus finanzas claras, en un solo lugar.</p>
-        <Muestra />
+        <small>Presupuesto, tarjetas, ahorros y deudas.</small>
       </section>
       <section className="acceso-forma">
         <div>
