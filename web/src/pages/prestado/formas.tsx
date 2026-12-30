@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Mail, MessageCircle, Paperclip } from 'lucide-react';
 import { diaDe, fechaLarga, diasDelMes, hoy, mesDe } from '../../../../shared/fechas.ts';
 import { formatoDinero, type Moneda } from '../../../../shared/dinero.ts';
-import { aBase64, CompartirPdf } from '../../ui/compartir-pdf.tsx';
-import { FORMAS, armarCuotas, avisoTope, describirAbono, describirForma, estadoPrestamo, paraCubrir, primeraSugerida, revisarCondiciones, type Condiciones, type Forma } from '../../../../shared/prestamos.ts';
+import { aBase64, CompartirPdf, enTelefono } from '../../ui/compartir-pdf.tsx';
+import { FORMAS, armarCuotas, avisoTope, describirForma, estadoPrestamo, paraCubrir, primeraSugerida, revisarCondiciones, type Condiciones, type Forma } from '../../../../shared/prestamos.ts';
 import { pedir, usar, usarAccion } from '../../api.ts';
 import { usarMoneda } from '../../cobro.ts';
 import type { Tasa } from '../../tipos.ts';
@@ -205,29 +205,23 @@ export function EnviarCorreo({ d, prestamos, elegido, yo, tipo: inicial = 'recor
         {fallo ? <p className="nota-aviso">{fallo}</p> : vista && (medio === 'correo'
           ? <div className="vista-correo"><small>Para {d.correo}</small><b>{vista.asunto}</b>{tipo === 'estado' && <button type="button" className="boton chico" onClick={() => setVerPdf(true)}><Paperclip size={14} aria-hidden />Ver el PDF que va adjunto</button>}<iframe title="Así se verá el correo" sandbox="" srcDoc={vista.html} /></div>
           : <div className="vista-correo"><p>{vista.mensaje.split('*').map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t))}</p></div>)}
-        {medio === 'whatsapp' && tipo === 'estado' && <small>WhatsApp no deja adjuntar el PDF desde aquí. <button type="button" className="enlace" onClick={() => setVerPdf(true)}>Abra el PDF</button> y use Compartir.</small>}
+        {medio === 'whatsapp' && tipo === 'estado' && vista && !fallo && <small>Se envía el documento. Si prefiere, <a href={enlaceWhatsApp(d.telefono, vista.mensaje)} target="_blank" rel="noreferrer">envíe solo este mensaje</a>.</small>}
       </div>
-      <footer><button type="button" className="boton" onClick={cerrar}>Cancelar</button>{medio === 'whatsapp' ? vista && !fallo && <a className="boton primario" href={enlaceWhatsApp(d.telefono, vista.mensaje)} target="_blank" rel="noreferrer"><MessageCircle size={16} aria-hidden />Abrir WhatsApp</a>
+      <footer><button type="button" className="boton" onClick={cerrar}>Cancelar</button>{medio === 'whatsapp' ? tipo === 'estado' ? <button type="button" className="boton primario" onClick={() => setVerPdf(true)}><Paperclip size={16} aria-hidden />Ver y compartir el PDF</button> : vista && !fallo && <a className="boton primario" href={enlaceWhatsApp(d.telefono, vista.mensaje)} target="_blank" rel="noreferrer"><MessageCircle size={16} aria-hidden />Abrir WhatsApp</a>
         : <button type="button" className="boton primario" disabled={accion.isPending || preparando || !vista || Boolean(fallo)} onClick={() => void enviar()}><Mail size={16} aria-hidden />{accion.isPending || preparando ? 'Enviando…' : 'Enviar por correo'}</button>}</footer>
     </Ventana>
   );
 }
 
-/** Comprobante de un abono: se ve aquí y se envía por correo con el PDF adjunto, por WhatsApp o descargado. */
+/** Comprobante de un abono: se ve aquí y se comparte como PDF o como imagen, se descarga o se envía por correo con el PDF adjunto. */
 export function Comprobante({ p, a, d, yo, correoListo, cerrar }: { p: Prestamo; a: Abono; d: Deudor; yo: string; correoListo: boolean; cerrar: () => void }) {
   const accion = usarAccion();
   const [enviado, setEnviado] = useState(false);
-  const m = (v: number) => formatoDinero(v, p.moneda);
   const r = p.estado.reparto[a.id]!;
-  const intereses = r.interes + r.mora;
-  const mensaje = [`Hola, ${d.nombre.split(' ')[0]}. Ya recibí su abono de *${m(a.monto)}*. ¡Muchas gracias!`, '', `Fecha: ${fechaLarga(a.fecha)}`, `Préstamo: ${p.concepto}`, ...(r.destino === 'libre' ? [] : [`Corresponde a: ${describirAbono(p.estado, a.id)}`]), ...(intereses ? [`A intereses: ${m(intereses)}. A la deuda: ${m(r.capital)}`] : []), r.saldo ? `Le queda por pagar: *${m(r.saldo)}*` : 'Con este abono terminó de pagar.', '', yo].join('\n');
   const enviar = async (archivo: File) => accion.mutate({ ruta: `/prestamos/abonos/${a.id}/correo`, cuerpo: { pdf: await aBase64(archivo) }, listo: `Comprobante enviado a ${d.correo}` }, { onSuccess: () => setEnviado(true) });
   return (
     <CompartirPdf titulo={`Comprobante ${a.id} de ${d.nombre}`} ventana={`Comprobante n.º ${a.id}`} cerrar={cerrar} preparar={async () => (await import('../../pdf-prestamos.ts')).pdfComprobante(p, a, d, yo)}
-      arriba={<p>{d.nombre} le pagó <b><Dinero v={a.monto} m={p.moneda} /></b> el {fechaLarga(a.fecha)}. {r.saldo ? <>Quedó debiendo <b><Dinero v={r.saldo} m={p.moneda} /></b>.</> : 'Terminó de pagar.'}{correoListo && !d.correo && ' Para enviarlo por correo, agregue la dirección en los datos de la persona.'}</p>}
-      botones={(archivo) => <>
-        <a className="boton" href={enlaceWhatsApp(d.telefono, mensaje)} target="_blank" rel="noreferrer"><MessageCircle size={16} aria-hidden />WhatsApp</a>
-        {correoListo && d.correo && <button type="button" className="boton primario" title={`Enviar a ${d.correo}`} disabled={accion.isPending || enviado} onClick={() => void enviar(archivo)}><Mail size={16} aria-hidden />{accion.isPending ? 'Enviando…' : enviado ? 'Enviado' : 'Enviar por correo'}</button>}
-      </>} />
+      arriba={<p>{d.nombre} le pagó <b><Dinero v={a.monto} m={p.moneda} /></b> el {fechaLarga(a.fecha)}. {r.saldo ? <>Quedó debiendo <b><Dinero v={r.saldo} m={p.moneda} /></b>.</> : 'Terminó de pagar.'} Para enviarlo por WhatsApp, {enTelefono() ? 'toque Compartir y escoja WhatsApp' : 'descargue la imagen o el PDF y adjúntelo en el chat'}.{correoListo && !d.correo && ' Para enviarlo por correo, agregue la dirección en los datos de la persona.'}</p>}
+      botones={(archivo) => correoListo && d.correo && <button type="button" className="boton" title={`Enviar a ${d.correo}`} disabled={accion.isPending || enviado} onClick={() => void enviar(archivo)}><Mail size={16} aria-hidden />{accion.isPending ? 'Enviando…' : enviado ? 'Enviado' : 'Enviar por correo'}</button>} />
   );
 }

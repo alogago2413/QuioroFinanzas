@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
-import trabajador from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import { abrirPdf, type Pagina } from '../pdf-imagen.ts';
 import { Carga } from './base.tsx';
-
-pdfjs.GlobalWorkerOptions.workerSrc = trabajador;
-type Pagina = pdfjs.PDFPageProxy;
 
 /** Cada hoja se dibuja a la medida de la pantalla. Los teléfonos no muestran un PDF dentro de una página, por eso no se usa el visor del navegador. */
 function Hoja({ pagina, ancho, n, total }: { pagina: Pagina; ancho: number; n: number; total: number }) {
@@ -30,16 +26,9 @@ export default function VisorPdf({ archivo, zoom }: { archivo: Blob; zoom: numbe
   const [medida, setMedida] = useState(0);
   useEffect(() => {
     let vivo = true;
-    let tarea: pdfjs.PDFDocumentLoadingTask | undefined;
-    (async () => {
-      const data = new Uint8Array(await archivo.arrayBuffer());
-      if (!vivo) return;
-      tarea = pdfjs.getDocument({ data });
-      const doc = await tarea.promise;
-      const lista = await Promise.all(Array.from({ length: doc.numPages }, (_, i) => doc.getPage(i + 1)));
-      if (vivo) setPaginas(lista);
-    })().catch((e: unknown) => { if (vivo) { console.error(e); setFallo(true); } });
-    return () => { vivo = false; void tarea?.destroy(); };
+    let cerrar: (() => void) | undefined;
+    abrirPdf(archivo).then((doc) => { if (!vivo) return doc.cerrar(); cerrar = doc.cerrar; setPaginas(doc.paginas); }).catch((e: unknown) => { if (vivo) { console.error(e); setFallo(true); } });
+    return () => { vivo = false; cerrar?.(); };
   }, [archivo]);
   useEffect(() => {
     const o = new ResizeObserver(([e]) => setMedida(Math.floor(e!.contentRect.width)));
