@@ -21,10 +21,10 @@ En el plan gratuito de Render el servicio se duerme tras 15 minutos sin uso, tar
 | Variable | Valor |
 | --- | --- |
 | `NODE_ENV` | `production` |
-| `PUBLIC_URL` | Dirección pública, por ejemplo `https://caudal.ejemplo.com`. Obligatoria y con HTTPS |
+| `PUBLIC_URL` | Dirección pública, por ejemplo `https://quioro.ejemplo.com`. Obligatoria y con HTTPS |
 | `HOST` | `0.0.0.0` en un servicio administrado; `127.0.0.1` detrás de un proxy en el mismo servidor |
 | `PORT` | El que indique el servicio; por defecto 8780 |
-| `DATABASE_URL` | `file:./data/caudal.db`, o la dirección `libsql://…` de Turso |
+| `DATABASE_URL` | `file:./data/quioro.db`, o la dirección `libsql://…` de Turso |
 | `DATABASE_AUTH_TOKEN` | Solo con Turso. Es un secreto: guárdelo en las variables del servicio |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Opcionales, para los [recordatorios por correo](RECORDATORIOS.md). `SMTP_PASS` es un secreto |
 | `TRUST_PROXY` | `1` solo si Quioro está detrás de un proxy que usted controla o el del servicio |
@@ -34,7 +34,7 @@ En el plan gratuito de Render el servicio se duerme tras 15 minutos sin uso, tar
 `vercel.json` indica cómo compilar, tanto desde GitHub como desde este equipo. `data/` y `.env` nunca se suben. Desde la carpeta del proyecto:
 
 1. `npx vercel login` y `npx vercel link`, para entrar y crear el proyecto.
-2. `npx vercel integration add tursocloud --name caudal-db --billing-plan starter --meta region=iad1 -e production --no-env-pull`, para crear la base gratuita. Define en el proyecto `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN`.
+2. `npx vercel integration add tursocloud --name quioro-db --billing-plan starter --meta region=iad1 -e production --no-env-pull`, para crear la base gratuita. Define en el proyecto `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN`.
 3. En las variables de **Production** agregue `PUBLIC_URL` con la dirección del sitio y `CRON_SECRET`, un texto aleatorio de 32 letras y números que protege la tarea diaria. Para los recordatorios, también las `SMTP_*`.
 4. `npx vercel env run -e production -- npm run subir`, para copiar los datos locales. Solo funciona con la base vacía y comprueba que los totales coincidan.
 5. `npx vercel deploy --prod`, para publicar.
@@ -65,7 +65,7 @@ Ejecute **una sola instancia** si la base es un archivo.
 
 ## Llevar sus datos actuales
 
-- **Servidor propio:** haga `npm run respaldo` y copie el archivo creado como `data/caudal.db`, con Quioro detenido en el destino.
+- **Servidor propio:** haga `npm run respaldo` y copie el archivo creado como `data/quioro.db`, con Quioro detenido en el destino.
 - **Turso:** `npm run subir`, con la dirección y el token de la base definidos en el entorno.
 
 ## Actualizar
