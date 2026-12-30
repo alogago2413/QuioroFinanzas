@@ -59,7 +59,7 @@ En **Salarios → Empresas** se agregan una o varias. Cada una lleva sus rebajos
 
 ## Cómo se crea un presupuesto
 
-En **Presupuesto → Nuevo presupuesto** elija el mes y con qué empezar: sus ingresos y gastos fijos, una copia de otro mes o en blanco. Después agregue, cambie o quite líneas. Si el mes ya existe, el mismo botón ofrece abrirlo o empezarlo de nuevo. Al rehacerlo, lo ya pagado o recibido vuelve a la línea que se llame igual; lo que no tenga línea queda como gasto extra.
+En **Presupuesto → Nuevo presupuesto** elija el mes y con qué empezar: sus ingresos y gastos fijos, una copia de otro mes o en blanco. Después agregue, cambie o quite líneas. Al agregar un gasto o ingreso se escoge si es **extra**, solo de ese mes, o **fijo**, que entra también en los presupuestos siguientes y en los nuevos. Si el mes ya existe, el mismo botón ofrece abrirlo o empezarlo de nuevo. Al rehacerlo, lo ya pagado o recibido vuelve a la línea que se llame igual; lo que no tenga línea queda como gasto extra.
 
 El mes se ve por tipos: ingresos, gastos fijos separados por categoría, gastos del día a día, deudas y ahorros. Al tocar una línea se abre ahí mismo lo que lleva registrado. Un movimiento cargado al presupuesto que no corresponde a ninguna línea aparece solo en **Gastos extra**, y con el lápiz se puede pasar a una línea. Con el basurero se borra un movimiento, y **Quitar del presupuesto** saca la línea solo de ese mes.
 
@@ -131,7 +131,7 @@ Cada persona escoge en **Mi perfil** su moneda principal: con ella empieza cada 
 
 ## Personas y permisos
 
-Para registrarse, la persona escribe su nombre, su correo y su contraseña dos veces. Le llega un enlace que vence en 24 horas; al abrirlo confirma con esa contraseña y se crea la cuenta. Luego espera la aprobación de un superadministrador, y entra con la contraseña que registró.
+Para registrarse, la persona escribe su nombre, su correo y su contraseña dos veces. Le llega un enlace que vence en 24 horas; al abrirlo confirma con esa contraseña y se crea la cuenta, y entra de una vez. Nadie tiene que aprobarla.
 
 - **¿Olvidó su contraseña?** envía un enlace de un solo uso que vence en 1 hora. Al cambiarla se cierran las sesiones abiertas.
 - La contraseña lleva al menos 10 caracteres, con minúscula, mayúscula, número y símbolo. La pantalla marca lo que ya cumple y dice si es débil, regular o fuerte. Las que ya existían siguen sirviendo.
@@ -140,7 +140,7 @@ Para registrarse, la persona escribe su nombre, su correo y su contraseña dos v
 - Hay topes de intentos y de correos: 5 registros por hora desde una misma conexión, 3 al día por dirección y 60 al día en total. Los correos de registro no llevan texto escrito por quien llenó el formulario.
 - Sin correo de salida configurado ([docs/RECORDATORIOS.md](docs/RECORDATORIOS.md)), el registro y el olvido no se ofrecen: el superadministrador crea las cuentas y entrega el enlace.
 
-El superadministrador aprueba, crea, corrige, bloquea o borra cuentas y genera enlaces para poner la contraseña. No tiene presupuesto propio ni puede ver montos ni movimientos ajenos desde la aplicación. Una cuenta nueva empieza en blanco. Quien administre el servidor sí tiene acceso al archivo de la base.
+El superadministrador crea, corrige, bloquea o borra cuentas, genera enlaces para poner la contraseña y puede cerrar el registro para que nadie más se inscriba. No tiene presupuesto propio ni puede ver montos ni movimientos ajenos desde la aplicación. Una cuenta nueva empieza en blanco. Quien administre el servidor sí tiene acceso al archivo de la base.
 
 En **Accesos** queda cada intento de entrar durante 180 días: persona, fecha, IP, lugar aproximado, equipo y resultado. El lugar lo deduce Vercel de la IP; en una instalación propia no se conoce. En **Bitácora** queda lo que se hace en la administración.
 
