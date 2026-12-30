@@ -10,6 +10,8 @@ export interface Partida {
   /** Parte del mes en que cae, y lo registrado en cada una según su fecha. */
   periodo: number; real_en: number[];
   registros: number; hecho: boolean;
+  /** Previsto solo para este mes: se ve aparte de lo fijo. */
+  extra?: boolean;
 }
 export type EstadoPartida = 'hecho' | 'parcial' | 'atrasado' | 'pendiente' | 'excedido';
 export interface SaldoDia { dia: number; saldo: number; proyectado: boolean }

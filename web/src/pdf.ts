@@ -97,7 +97,7 @@ export function pdfPresupuesto(d: DatosMes, nombre: string, categoria: (id: numb
         dato('Gastos', r.real.gastos, `de ${plata(r.plan.gastos)}`, r.real.gastos > r.plan.gastos ? ROJO : TINTA), dato('Ahorros', r.real.ahorros, `de ${plata(r.plan.ahorros)}`)], columnGap: 14, margin: [0, 0, 0, 16] },
       { table: { headerRows: 1, dontBreakRows: true, widths: ['*', 76, 76, 76, 76], body: [
         encabezados(['Concepto', 'Cuándo'], ['Presupuesto', 'Real', 'Falta']),
-        ...filas('Ingresos', de('ingreso')), ...filas('Gastos fijos', porTipo(de('gasto').filter((p) => !p.sobre))), ...filas('Gastos del día a día', de('gasto').filter((p) => p.sobre)), ...filas('Deudas', de('deuda')), ...filas('Ahorros', de('ahorro')),
+        ...filas('Ingresos', de('ingreso').filter((p) => !p.extra)), ...filas('Ingresos extra previstos', de('ingreso').filter((p) => p.extra)), ...filas('Gastos fijos', porTipo(de('gasto').filter((p) => !p.sobre && !p.extra))), ...filas('Gastos del día a día', de('gasto').filter((p) => p.sobre)), ...filas('Gastos extra previstos', porTipo(de('gasto').filter((p) => p.extra && !p.sobre))), ...filas('Deudas', de('deuda')), ...filas('Ahorros', de('ahorro')),
       ] }, layout: LINEAS },
       { columns: [
         ...(extras.length ? [{ stack: [subtitulo('Gastos extra'), { table: { dontBreakRows: true, widths: [34, '*', 66], body: [

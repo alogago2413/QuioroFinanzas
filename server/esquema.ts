@@ -278,6 +278,9 @@ export const MIGRACIONES: string[][] = [[
   // Un gasto fijo puede pagarse cada 1, 2, 3, 6 o 12 meses. `desde` es un mes en que toca; los mensuales no lo usan.
   'ALTER TABLE gastos_fijos ADD COLUMN cada_meses INTEGER NOT NULL DEFAULT 1 CHECK (cada_meses IN (1,2,3,6,12))',
   "ALTER TABLE gastos_fijos ADD COLUMN desde TEXT NOT NULL DEFAULT ''",
+], [
+  // Un gasto o ingreso previsto solo para ese mes. No se copia a otros.
+  'ALTER TABLE partidas ADD COLUMN extra INTEGER NOT NULL DEFAULT 0',
 ]];
 
 /** Tablas con datos de la persona, en orden seguro para borrar. */

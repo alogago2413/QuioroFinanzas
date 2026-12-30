@@ -25,8 +25,8 @@ export async function listarAhorros(q: Consultas, uid: number): Promise<AhorroCo
   });
 }
 
-export interface FilaPartida { id: number; mes: string; tipo: TipoPartida; ref_id: number | null; sobre: number; nombre: string; categoria_id: number | null; planeado: number; quincena: 1 | 2; dia: number; hecho: number }
-type Nueva = Omit<FilaPartida, 'id' | 'mes' | 'hecho'>;
+export interface FilaPartida { id: number; mes: string; tipo: TipoPartida; ref_id: number | null; sobre: number; nombre: string; categoria_id: number | null; planeado: number; quincena: 1 | 2; dia: number; hecho: number; extra: number }
+type Nueva = Omit<FilaPartida, 'id' | 'mes' | 'hecho' | 'extra'>;
 
 interface Fijo { id: number; nombre: string; categoria_id?: number | null; sobre?: number; monto: number; quincena: 1 | 2; dia: number; monto2?: number; dia2?: number; cada_pago?: number; cada_meses?: number; activo?: number; desde?: string; hasta?: string | null }
 const quincenaDel = (dia: number): 1 | 2 => (dia <= 15 ? 1 : 2);
@@ -75,6 +75,20 @@ export async function cambiarEnPresupuestos(q: Consultas, uid: number, tipo: 'in
     }
   }
   return cantidad;
+}
+
+/** Un ingreso o gasto fijo recién creado desde un mes entra también en los presupuestos abiertos que siguen.
+ *  Si en alguno ya hay una línea que se llama igual, ese se deja como está. */
+export async function llevarALosSiguientes(q: Consultas, uid: number, tipo: 'ingreso' | 'gasto', id: number, mes: string): Promise<void> {
+  const fijo = await q.uno<Fijo>(`SELECT * FROM ${tipo === 'ingreso' ? 'ingresos' : 'gastos_fijos'} WHERE id = ? AND user_id = ?`, [id, uid]);
+  if (!fijo) return;
+  const pago = await pagoDe(q, uid);
+  const siguientes = await q.todos<{ mes: string }>('SELECT mes FROM meses WHERE user_id = ? AND cerrado = 0 AND mes > ? ORDER BY mes', [uid, mes]);
+  for (const { mes: otro } of siguientes) {
+    const lineas = await q.todos<{ nombre: string }>('SELECT nombre FROM partidas WHERE user_id = ? AND mes = ? AND tipo = ?', [uid, otro, tipo]);
+    if (lineas.some((l) => simple(l.nombre) === simple(fijo.nombre))) continue;
+    for (const parte of partesDe(fijo, otro, pago)) await insertar(q, 'partidas', uid, { mes: otro, tipo, ref_id: id, nombre: fijo.nombre, categoria_id: fijo.categoria_id ?? null, sobre: fijo.sobre ?? 0, ...parte });
+  }
 }
 
 /** Partidas que corresponden al mes según los catálogos. */
@@ -172,7 +186,7 @@ export async function cargarMes(uid: number, mes: string, hoyIso = hoy()): Promi
   const { periodos, deLinea, deFecha } = calendario(mes, pago);
   const partidas = new Map<number, Partida>(filas.map((f) => [f.id, {
     id: f.id, tipo: f.tipo, sobre: Boolean(f.sobre), nombre: f.nombre, categoria_id: f.categoria_id, ref_id: f.ref_id,
-    planeado: f.planeado, quincena: f.quincena, dia: f.dia, hecho: Boolean(f.hecho), real: 0, periodo: deLinea(f), real_en: periodos.map(() => 0), registros: 0,
+    planeado: f.planeado, quincena: f.quincena, dia: f.dia, hecho: Boolean(f.hecho), extra: Boolean(f.extra), real: 0, periodo: deLinea(f), real_en: periodos.map(() => 0), registros: 0,
   }]));
   const sobres = new Map<number, Partida>();
   for (const p of partidas.values()) if (p.sobre && p.categoria_id && !sobres.has(p.categoria_id)) sobres.set(p.categoria_id, p);

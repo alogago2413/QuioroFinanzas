@@ -2,14 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ChevronLeft, Ellipsis, FileText, Lock, Plus } from 'lucide-react';
 import { formatoDinero } from '../../../shared/dinero.ts';
-import { fechaCorta, fechaEnMes, hoy, nombreMes, sumarMeses } from '../../../shared/fechas.ts';
+import { diaDe, fechaCorta, fechaEnMes, hoy, nombreMes, sumarMeses } from '../../../shared/fechas.ts';
 import { CADA_MESES, finDe, periodoDeFecha, type FormaPago } from '../../../shared/periodos.ts';
 import { parteDelPlan, pendienteDe, type MovimientoPlan, type Partida, type ResumenMes } from '../../../shared/presupuesto.ts';
 import { usar, usarAccion } from '../api.ts';
 import type { Categoria, Cuenta, Estado } from '../tipos.ts';
 import { alDividir, camposCuando, partes, usarPago } from '../dividir.ts';
 import { CompartirPdf } from '../ui/compartir-pdf.tsx';
-import { Barra, CampoMonto, Carga, Confirmar, diaMandaQuincena, Dinero, Encabezado, formasDePago, Formulario, IconoCategoria, MesNav, opcionesCategoria, Pestanas, Vacio, Ventana } from '../ui/base.tsx';
+import { Barra, CampoMonto, Carga, Confirmar, diaMandaQuincena, Dinero, Encabezado, formasDePago, Formulario, IconoCategoria, MesNav, opcionesCategoria, Pestanas, Vacio, Ventana, type Campo, type Valores } from '../ui/base.tsx';
 import { CampoFecha } from '../ui/fecha.tsx';
 import { Cauce } from '../ui/graficos.tsx';
 import { Bloque, BorrarMovimiento, Fila, FilaExtra, HECHO, porCategoria, QuitarLinea, Tipo, VERBO, type Contexto, type Edicion } from './plan-lineas.tsx';
@@ -39,28 +39,50 @@ export function RegistrarPartida({ p, mes, cerrar }: { p: Partida; mes: string; 
   );
 }
 
-/** Agregar una línea. Las que ya están se editan en su mismo lugar. */
-function AgregarLinea({ mes, tipo, cerrar }: { mes: string; tipo: 'ingreso' | 'gasto'; cerrar: () => void }) {
+/** Agregar un ingreso o gasto: extra, solo de este mes, o fijo, que sigue saliendo en los demás. */
+function AgregarLinea({ mes, tipo, sobres, cerrar }: { mes: string; tipo: 'ingreso' | 'gasto'; sobres: Partida[]; cerrar: () => void }) {
   const categorias = usar<Categoria[]>('/categorias');
+  const cuentas = usar<Cuenta[]>('/cuentas');
   const accion = usarAccion();
   const pago = usarPago();
-  const conCategoria = tipo === 'gasto';
+  const gasto = tipo === 'gasto';
+  const titulo = gasto ? 'Agregar gasto' : 'Agregar ingreso';
+  if (!categorias.data || !cuentas.data) return <Ventana titulo={titulo} cerrar={cerrar}><Carga error={categorias.error ?? cuentas.error} /></Ventana>;
+  const esteMes = hoy().slice(0, 7);
+  const extra = (v: Valores) => v.cuando === 'extra';
+  const listo = (v: Valores) => extra(v) && Boolean(v.hecho); // ya se pagó o se recibió: queda como movimiento
+  const conLinea = new Set(sobres.map((p) => p.categoria_id));
+  const dia = mes === esteMes ? diaDe(hoy()) : 1;
+  const cambiar = (antes: Valores, n: string): Valores => {
+    const v = gasto ? alDividir('planeado')(antes, n) : diaMandaQuincena(antes, n);
+    return n === 'cuando' && extra(v) ? { ...v, sobre: false, categoria_id: conLinea.has(v.categoria_id as number) ? null : v.categoria_id } : v;
+  };
   return (
-    <Ventana titulo={tipo === 'ingreso' ? 'Agregar ingreso' : 'Agregar gasto'} cerrar={cerrar}>
-      <Formulario boton="Guardar" cerrar={cerrar} ocupado={accion.isPending} alCambiar={conCategoria ? alDividir('planeado') : diaMandaQuincena}
-        inicial={{ nombre: '', categoria_id: null, sobre: false, planeado: 0, quincena: 1, dia: 1, repetir: false, cada_meses: 1, dia2: 30 }}
+    <Ventana titulo={titulo} cerrar={cerrar}>
+      <Formulario boton="Guardar" cerrar={cerrar} ocupado={accion.isPending} alCambiar={cambiar}
+        inicial={{ cuando: 'extra', hecho: mes <= esteMes, nombre: '', categoria_id: null, sobre: false, planeado: 0, fecha: mes < esteMes ? fechaEnMes(mes, 31) : hoy(), cuenta_id: null, quincena: dia <= 15 ? 1 : 2, dia, cada_meses: 1, dia2: 30 }}
         campos={[
-          { n: 'planeado', e: 'Monto', t: 'monto', grande: true }, { n: 'nombre', e: 'Nombre', t: 'texto' },
-          { n: 'categoria_id', e: 'Categoría', t: 'lista', opcional: true, op: opcionesCategoria(categorias.data), si: () => conCategoria },
-          { n: 'sobre', e: 'Es un gasto variable', t: 'si', ayuda: 'Las compras de esta categoría se suman solas, como en el súper o la gasolina.', si: () => conCategoria },
-          ...camposCuando(pago, conCategoria ? 'gasto' : 'ingreso', pago.forma === 'quincenal' && conCategoria),
-          { n: 'repetir', e: conCategoria ? 'Se repite' : 'Repetir todos los meses', t: 'si', ayuda: 'Se agrega también a sus ingresos y gastos fijos, y saldrá en los presupuestos nuevos.' },
-          { n: 'cada_meses', e: '¿Cada cuánto se paga?', t: 'lista', op: CADA_MESES, si: (v) => conCategoria && Boolean(v.repetir), ayuda: (v) => (Number(v.cada_meses) > 1 ? `Después de este mes, le vuelve a tocar en ${nombreMes(sumarMeses(mes, Number(v.cada_meses)))}.` : undefined) },
+          { n: 'planeado', e: 'Monto', t: 'monto', grande: true },
+          { n: 'cuando', e: '¿Es solo de este mes?', t: 'segmento', op: [['extra', `Extra, solo ${nombreMes(mes, false)}`], ['fijo', 'Fijo, para todos los meses']],
+            ayuda: (v) => (extra(v) ? `Queda en ${gasto ? 'Gastos' : 'Ingresos'} extra y no sale en otros meses.` : `Entra a este presupuesto, a los siguientes que ya tenga y a los nuevos. Queda en sus ${gasto ? 'gastos' : 'ingresos'} fijos.`) },
+          { n: 'nombre', e: 'Nombre', t: 'texto' },
+          { n: 'categoria_id', e: 'Categoría', t: 'lista', opcional: true, op: (v) => opcionesCategoria(categorias.data.filter((c) => !extra(v) || !conLinea.has(c.id))), si: () => gasto,
+            ayuda: (v) => (extra(v) && conLinea.size > 0 ? `Lo de ${sobres.map((p) => p.nombre).join(', ')} se anota como movimiento y se suma en su línea.` : undefined) },
+          { n: 'hecho', e: gasto ? 'Ya lo pagué' : 'Ya lo recibí', t: 'si', ayuda: (v) => (v.hecho ? undefined : 'Queda pendiente hasta que lo registre.'), si: extra },
+          { n: 'fecha', e: 'Fecha', t: 'fecha', media: true, si: listo },
+          { n: 'cuenta_id', e: gasto ? 'Pagado con' : 'Entró a', t: 'lista', opcional: true, media: true, op: formasDePago(cuentas.data), si: listo },
+          { n: 'sobre', e: 'Es un gasto variable', t: 'si', ayuda: 'Las compras de esta categoría se suman solas, como en el súper o la gasolina.', si: (v) => gasto && !extra(v) },
+          ...camposCuando(pago, tipo, pago.forma === 'quincenal' && gasto).map((c): Campo => ({ ...c, si: (v) => !listo(v) && (c.si?.(v) ?? true) })),
+          { n: 'cada_meses', e: '¿Cada cuánto se paga?', t: 'lista', op: CADA_MESES, si: (v) => gasto && !extra(v), ayuda: (v) => (Number(v.cada_meses) > 1 ? `Después de este mes, le vuelve a tocar en ${nombreMes(sumarMeses(mes, Number(v.cada_meses)))}.` : undefined) },
         ]}
         guardar={(v) => {
+          const hecho = { listo: `${extra(v) ? (gasto ? 'Gasto extra' : 'Ingreso extra') : gasto ? 'Gasto fijo' : 'Ingreso fijo'} agregado` };
+          if (listo(v)) {
+            accion.mutate({ ...hecho, ruta: '/movimientos', cuerpo: { tipo, fecha: v.fecha, monto: v.planeado, moneda: 'CRC', cuenta_id: v.cuenta_id, cuenta_destino_id: null, comercio: v.nombre, presupuesto: mes, en_presupuesto: true, partida_id: null, categoria_id: gasto ? v.categoria_id : null } }, { onSuccess: cerrar });
+            return;
+          }
           const x = partes(v, 'planeado');
-          const cuerpo = { nombre: v.nombre, categoria_id: v.categoria_id, sobre: Boolean(v.sobre), planeado: x.monto, quincena: x.quincena, dia: x.dia, segunda: x.monto2 ? { planeado: x.monto2, dia: x.dia2 } : null, tipo, repetir: Boolean(v.repetir), cada_meses: v.repetir && conCategoria ? v.cada_meses : 1 };
-          accion.mutate({ ruta: `/meses/${mes}/partidas`, cuerpo, listo: 'Presupuesto actualizado' }, { onSuccess: cerrar });
+          accion.mutate({ ...hecho, ruta: `/meses/${mes}/partidas`, cuerpo: { nombre: v.nombre, categoria_id: v.categoria_id, sobre: Boolean(v.sobre), planeado: x.monto, quincena: x.quincena, dia: x.dia, segunda: x.monto2 ? { planeado: x.monto2, dia: x.dia2 } : null, tipo, extra: extra(v), repetir: !extra(v), cada_meses: gasto && !extra(v) ? v.cada_meses : 1 } }, { onSuccess: cerrar });
         }} />
     </Ventana>
   );
@@ -167,13 +189,21 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
   const enParte = (p: Partida): Partida => (q ? { ...p, planeado: parteDelPlan(p, q.n, r.periodos.length), real: p.real_en[q.n - 1] ?? 0 } : p);
   const visibles = data.partidas.filter((p) => !p.sobre && (vista === 'todo' || (q ? p.periodo === q.n : pendienteDe(p) > 0)));
   const extras = data.movimientos.filter((m) => !m.partida_id && enVista(m.fecha));
-  const gastosExtra = extras.filter((m) => m.tipo === 'gasto');
   const x: Contexto = { mes, cerrado, cuenta: (id) => cuentas.data?.find((c) => c.id === id)?.nombre, enEdicion, ponerEdicion: setEnEdicion, dividida: (p) => data.partidas.some((o) => o.id !== p.id && o.tipo === p.tipo && o.nombre === p.nombre), borrarMov: setBorrarMov, quitar: setQuitar, registrar: setRegistrar, deshacer: setDeshacer };
   const fila = (p: Partida, icono?: ReactNode) => <Fila key={p.id} p={p} ver={p.sobre && q ? enParte(p) : undefined} movs={data.movimientos.filter((m) => m.partida_id === p.id && (!p.sobre || !q || enVista(m.fecha)))} x={x} icono={icono} abierta={p.id === linea} />;
   /** Un bloque con sus líneas. Lo que llegó sin estar previsto va al final, marcado como extra. */
   const bloque = (titulo: string, tono: string, lista: Partida[], cuerpo: ReactNode, nota?: string, otros: MovimientoPlan[] = []) => lista.length + otros.length > 0 && (
     <Bloque titulo={titulo} nota={nota} tono={tono} plan={suma(lista, (p) => p.planeado)} real={suma(lista, (p) => p.real) + suma(otros, (m) => m.monto)} falta={suma(lista, pendienteDe)}>{cuerpo}{otros.map((m) => <FilaExtra key={m.id} m={m} x={x} />)}</Bloque>);
-  const [ingresos, fijos, deudas, ahorros] = (['ingreso', 'gasto', 'deuda', 'ahorro'] as const).map((tipo) => visibles.filter((p) => p.tipo === tipo)) as [Partida[], Partida[], Partida[], Partida[]];
+  const [ingresos, fijos, deudas, ahorros] = (['ingreso', 'gasto', 'deuda', 'ahorro'] as const).map((tipo) => visibles.filter((p) => p.tipo === tipo && !p.extra)) as [Partida[], Partida[], Partida[], Partida[]];
+  /** Lo que es solo de este mes: lo previsto que falta pagar o recibir y lo que ya se anotó. */
+  const bloqueExtra = (tipo: 'ingreso' | 'gasto') => {
+    const previstos = visibles.filter((p) => p.extra && p.tipo === tipo);
+    const anotados = extras.filter((m) => m.tipo === tipo);
+    if (previstos.length + anotados.length === 0) return null;
+    const lineas = [...previstos.map((p) => ({ categoria_id: p.categoria_id, monto: p.real || p.planeado, ver: fila(p) })), ...anotados.map((m) => ({ categoria_id: m.categoria_id, monto: m.monto, ver: <FilaExtra key={`m${m.id}`} m={m} x={x} /> }))];
+    return <Bloque titulo={tipo === 'gasto' ? 'Gastos extra' : 'Ingresos extra'} nota="Solo de este mes" tono={tipo === 'gasto' ? 'extra' : 'entra'} plan={null} real={suma(previstos, (p) => p.real) + suma(anotados, (m) => m.monto)}>
+      {tipo === 'ingreso' ? lineas.map((l) => l.ver) : porCategoria(lineas, (l) => l.monto).map(([id, l]) => <Tipo key={id ?? 0} c={de(id)} total={suma(l, (y) => y.monto)} extra>{l.map((y) => y.ver)}</Tipo>)}</Bloque>;
+  };
   const vacio = visibles.length + sobres.length + extras.length === 0;
   // Los totales siguen al filtro: todo el mes, lo que falta o una parte del mes.
   const falta = vista === 'pendiente';
@@ -200,10 +230,11 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
         {kpi(falta ? 'Falta ahorrar' : 'Ahorros', falta ? porTipo('ahorro') : real.ahorros, plan.ahorros, 'primario', 'ahorro')}
       </div>
       {vacio && <section className="panel"><Vacio titulo={vista === 'pendiente' ? 'No queda nada pendiente' : 'Todavía no hay líneas aquí'}>{vista === 'todo' && !cerrado ? 'Agregue sus ingresos y gastos con los botones de arriba.' : undefined}</Vacio></section>}
-      {bloque('Ingresos', 'entra', ingresos, ingresos.map((p) => fila(p)), undefined, extras.filter((m) => m.tipo === 'ingreso'))}
+      {bloque('Ingresos', 'entra', ingresos, ingresos.map((p) => fila(p)))}
+      {bloqueExtra('ingreso')}
       {bloque('Gastos fijos', 'sale', fijos, porCategoria(fijos, (p) => p.planeado).map(([id, l]) => <Tipo key={id ?? 0} c={de(id)} total={suma(l, (p) => p.planeado)}>{l.map((p) => fila(p))}</Tipo>))}
       {bloque('Gastos del día a día', 'info', sobres.map(enParte), sobres.map((p) => fila(p, <IconoCategoria c={de(p.categoria_id)} />)), q ? `Lo que toca del ${q.desde} al ${q.hasta}, repartiendo parejo el límite del mes` : 'Se suman solos con cada compra')}
-      {gastosExtra.length > 0 && <Bloque titulo="Gastos extra" nota="No estaban en el presupuesto" tono="extra" plan={null} real={suma(gastosExtra, (m) => m.monto)}>{porCategoria(gastosExtra, (m) => m.monto).map(([id, l]) => <Tipo key={id ?? 0} c={de(id)} total={suma(l, (m) => m.monto)} extra>{l.map((m) => <FilaExtra key={m.id} m={m} x={x} />)}</Tipo>)}</Bloque>}
+      {bloqueExtra('gasto')}
       {bloque('Deudas', 'sale', deudas, deudas.map((p) => fila(p)))}
       {bloque('Ahorros', 'ahorro', ahorros, ahorros.map((p) => fila(p)), undefined, extras.filter((m) => m.tipo === 'ahorro'))}
       <div className={r.periodos.length > 1 ? 'dos' : undefined}>
@@ -217,7 +248,7 @@ function PlanMes({ mes, linea }: { mes: string; linea: number }) {
       {pdf && <PdfMes d={data} cerrar={() => setPdf(false)} />}
       {inicial && <EditorInicial mes={mes} actual={r.inicial} cerrar={() => setInicial(false)} />}
       {registrar && <RegistrarPartida p={registrar} mes={mes} cerrar={() => setRegistrar(null)} />}
-      {agregar && <AgregarLinea tipo={agregar} mes={mes} cerrar={() => setAgregar(null)} />}
+      {agregar && <AgregarLinea sobres={data.partidas.filter((p) => p.sobre)} tipo={agregar} mes={mes} cerrar={() => setAgregar(null)} />}
       {deshacer && <Confirmar titulo="Deshacer registro" boton="Deshacer" cerrar={() => setDeshacer(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/partidas/${deshacer.id}/registro`, metodo: 'DELETE', listo: 'Registro deshecho' }, { onSuccess: () => setDeshacer(null) })}><p>“{deshacer.nombre}” volverá a quedar pendiente y se borrará lo que registró desde el presupuesto.</p></Confirmar>}
       {confirmar === 'cerrar' && <Confirmar titulo="Cerrar el mes" boton="Cerrar el mes" cerrar={() => setConfirmar(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/meses/${mes}`, metodo: 'PATCH', cuerpo: { cerrado: true }, listo: 'Mes cerrado' }, { onSuccess: () => setConfirmar(null) })}><p>El resultado mostrará solo lo que de verdad entró y salió. {r.pendientes.length > 0 && `Hay ${r.pendientes.length} pendientes que dejarán de contar.`} Puede volver a abrirlo cuando quiera.</p></Confirmar>}
       {confirmar === 'borrar' && <Confirmar titulo="Borrar el presupuesto" boton="Borrar" cerrar={() => setConfirmar(null)} ocupado={accion.isPending} aceptar={() => accion.mutate({ ruta: `/meses/${mes}`, metodo: 'DELETE', listo: 'Presupuesto borrado' }, { onSuccess: () => setConfirmar(null) })}><p>Se borra el presupuesto de {nombreMes(mes)}. Los pagos e ingresos ya registrados se conservan como movimientos y, si lo crea de nuevo, vuelven a la línea que se llame igual.</p></Confirmar>}
