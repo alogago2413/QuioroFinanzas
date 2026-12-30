@@ -993,6 +993,27 @@ it('reportes por fechas: solo cuenta esos días, compara con los anteriores y ha
   expect((await eli.pedir('GET', `/reportes?desde=${dia}&hasta=${mes}`)).estado).toBe(422);
 });
 
+it('lo que tiene menos lo que debe: suma hoy y reconstruye los meses anteriores', async () => {
+  const leo = new Persona();
+  await registrar(leo, 'Leo Rojas', 'patri@prueba.test');
+  await leo.pedir('POST', '/acceso/entrar', { correo: 'patri@prueba.test', clave });
+  const crear = async (ruta: string, x: Json) => { const r = await leo.pedir('POST', ruta, x); expect(r.estado, `${ruta}: ${JSON.stringify(r.datos)}`).toBe(201); return r.datos.id; };
+  const antes = `${sumarMeses(mes, -1)}-10`;
+  const banco = await crear('/cuentas', { nombre: 'Banco', tipo: 'cuenta', saldo: 100_000, activo: true });
+  const tarjeta = await crear('/cuentas', { nombre: 'Crédito', tipo: 'credito', saldo: -30_000, activo: true });
+  const debito = await crear('/cuentas', { nombre: 'Débito', tipo: 'debito', banco_id: banco, activo: true });
+  await crear('/movimientos', { tipo: 'gasto', fecha: antes, monto: 7_000, comercio: 'Viejo', cuenta_id: banco }); // anterior al saldo: ya venía incluido
+  await crear('/movimientos', { tipo: 'gasto', fecha: hoy(), monto: 10_000, comercio: 'Súper', cuenta_id: debito });
+  await crear('/movimientos', { tipo: 'transferencia', fecha: hoy(), monto: 5_000, comercio: 'Pago', cuenta_id: banco, cuenta_destino_id: tarjeta });
+  await crear('/fondos', { nombre: 'Caja', activo: true, inicial: 20_000, fecha: antes });
+  const deuda = await crear('/deudas', { nombre: 'Préstamo', moneda: 'CRC', monto_inicial: 50_000, saldo: 50_000, tasa: 0, cuota: 0, dia: 1, inicio: antes, en_presupuesto: false, activo: true });
+  await leo.pedir('POST', `/deudas/${deuda}/pagos`, { fecha: hoy(), monto: 8_000, interes: 0 });
+  const d = (await leo.pedir('GET', '/patrimonio')).datos;
+  expect(d.map((p: Json) => p.mes)).toEqual([sumarMeses(mes, -1), mes]);
+  expect(d[1]).toMatchObject({ cuentas: 85_000, tarjetas: -25_000, guardado: 20_000, deudas: -42_000, total: 38_000 });
+  expect(d[0]).toMatchObject({ cuentas: 100_000, tarjetas: -30_000, guardado: 20_000, deudas: -50_000, total: 40_000 });
+});
+
 it('cambiar la clave con enlace de un solo uso y borrar la cuenta', async () => {
   const id = (await jefa.pedir('GET', '/admin')).datos.usuarios.find((u: Json) => u.nombre === 'Ana').id;
   const { token } = (await jefa.pedir('POST', `/admin/usuarios/${id}/enlace`)).datos;
