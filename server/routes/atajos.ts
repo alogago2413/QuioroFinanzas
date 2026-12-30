@@ -62,12 +62,14 @@ v1.get('/prueba', async (c) => {
 
 const suelto = z.union([z.string(), z.number()]).nullish().transform((v) => (v == null ? '' : String(v).trim().slice(0, 200)));
 /** Acepta los nombres de campo en español o como los llama Apple en inglés, con o sin mayúsculas. */
-const NOMBRES: Record<string, string> = { amount: 'monto', importe: 'monto', cantidad: 'monto', merchant: 'comercio', comerciante: 'comercio', 'tarjeta o pase': 'tarjeta', card: 'tarjeta', pass: 'tarjeta', 'card or pass': 'tarjeta', name: 'nombre', currency: 'moneda', date: 'fecha' };
+const NOMBRES: Record<string, string> = { amount: 'monto', importe: 'monto', cantidad: 'monto', merchant: 'comercio', comerciante: 'comercio', 'tarjeta o pase': 'tarjeta', card: 'tarjeta', pass: 'tarjeta', 'card or pass': 'tarjeta', name: 'nombre', currency: 'moneda', date: 'fecha', status: 'estado' };
 const traducir = (v: unknown): unknown => (v && typeof v === 'object' && !Array.isArray(v)
   ? Object.fromEntries(Object.entries(v).map(([k, x]) => { const n = k.trim().toLowerCase(); return [Object.hasOwn(NOMBRES, n) ? NOMBRES[n]! : n, x]; })) : v);
 const entrada = z.preprocess(traducir, z.object({
-  monto: z.union([z.string().max(60), z.number()]).nullish().transform((v) => v ?? ''), comercio: suelto, tarjeta: suelto, nombre: suelto, moneda: suelto, fecha: suelto, id: suelto,
+  monto: z.union([z.string().max(60), z.number()]).nullish().transform((v) => v ?? ''), comercio: suelto, tarjeta: suelto, nombre: suelto, moneda: suelto, fecha: suelto, id: suelto, estado: suelto,
 }));
+/** Apple no documenta un dato de "pago rechazado": se reconoce por el texto, venga en el campo que venga. */
+const RECHAZADO = /\b(rechazad[oa]|declinad[oa]|denegad[oa]|declined|rejected|no aprobad[oa]|not approved)\b/i;
 
 v1.post('/transacciones', async (c) => {
   try { return await registrarCompra(c); } catch (e) {
@@ -85,6 +87,12 @@ async function registrarCompra(c: Context<EntornoV1>) {
   if (String(d.monto).trim() === '' && !d.comercio && !d.tarjeta && !d.nombre) {
     await anotarRecepcion(uid, true, 'Prueba del atajo, sin ninguna compra');
     return c.json({ ok: true, mensaje: 'El atajo está conectado. Falta probarlo con un pago.' });
+  }
+  // El banco no lo cobró: queda anotado como recibido, pero no es una compra.
+  if ([d.estado, d.nombre, d.comercio, String(d.monto)].some((t) => RECHAZADO.test(t))) {
+    const mensaje = `Pago rechazado, no se registró${d.comercio ? `: ${d.comercio.slice(0, 80)}` : ''}`;
+    await anotarRecepcion(uid, true, mensaje, d);
+    return c.json({ ok: true, rechazado: true, mensaje });
   }
   const leido = leerMonto(d.monto);
   if (!leido || leido.centimos === 0) throw new ErrorApi(422, `No se pudo leer el monto "${String(d.monto)}".`);
@@ -129,6 +137,8 @@ async function registrarCompra(c: Context<EntornoV1>) {
   });
   const detalle = `${formatoDinero(monto, moneda)} en ${comercio}`;
   const mensaje = resultado.repetido ? `Ya estaba registrado: ${detalle}` : `${detalle} · por aprobar`;
-  await anotarRecepcion(uid, true, mensaje, d);
+  // Lo que Wallet mande de más se deja a la vista: así se puede reconocer un pago rechazado que venga con otras palabras.
+  const extra = [d.nombre !== d.comercio && d.nombre, d.estado].filter(Boolean).join(', ');
+  await anotarRecepcion(uid, true, extra ? `${mensaje} · Wallet indicó: ${sinNumero(extra)}` : mensaje, d);
   return c.json({ ok: true, repetido: resultado.repetido, categoria: resultado.categoria, tarjeta: resultado.cuenta, mensaje }, resultado.repetido ? 200 : 201);
 }

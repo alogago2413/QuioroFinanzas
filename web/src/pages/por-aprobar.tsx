@@ -16,6 +16,10 @@ function tarjetaDe(texto: string): Partial<Cuenta> {
   return { nombre: texto.replace(ultimos4, '').replace(/[\s•·*.()-]+$/, '').trim().slice(0, 60) || texto.slice(0, 60), ultimos4, alias_wallet: texto };
 }
 
+const minutos = (hora: string) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
+/** Otro intento por lo mismo hace poco: suele pasar cuando el banco rechaza el primero y se vuelve a acercar el teléfono. */
+const otroIntento = (w: CompraWallet, lista: CompraWallet[]) => (w.hora ? lista.find((x) => x.id !== w.id && x.hora && x.tipo === w.tipo && x.monto === w.monto && x.moneda === w.moneda && x.comercio === w.comercio && x.fecha === w.fecha && Math.abs(minutos(x.hora) - minutos(w.hora)) <= 30) : undefined);
+
 function Aprobar({ w, destinos, cerrar }: { w: CompraWallet; destinos: Destino[]; cerrar: () => void }) {
   const categorias = usar<Categoria[]>('/categorias');
   const cuentas = usar<Cuenta[]>('/cuentas');
@@ -76,7 +80,7 @@ export default function ComprasWallet() {
             <section key={fecha}><div className="mov-dia"><h3>{fecha === hoy() ? 'Hoy' : fechaLarga(fecha)}</h3></div>
               <ul className="compras">{lista.map((w) => (
                 <li key={w.id}><IconoCategoria c={categorias.data?.find((c) => c.id === w.categoria_id)} />
-                  <span className="crece"><b>{w.comercio}</b><small>{[w.tipo === 'ingreso' && 'Devolución', w.hora, cuentas.data?.find((c) => c.id === w.cuenta_id)?.nombre ?? w.tarjeta].filter(Boolean).join(', ')}</small>{estado === 'pendiente' && (w.tarjeta && !w.cuenta_id || !w.moneda_indicada) && <small className="revisar">{[w.tarjeta && !w.cuenta_id && 'Tarjeta sin reconocer', !w.moneda_indicada && 'Revise la moneda'].filter(Boolean).join('. ')}</small>}</span>
+                  <span className="crece"><b>{w.comercio}</b><small>{[w.tipo === 'ingreso' && 'Devolución', w.hora, cuentas.data?.find((c) => c.id === w.cuenta_id)?.nombre ?? w.tarjeta].filter(Boolean).join(', ')}</small>{estado === 'pendiente' && (w.tarjeta && !w.cuenta_id || !w.moneda_indicada) && <small className="revisar">{[w.tarjeta && !w.cuenta_id && 'Tarjeta sin reconocer', !w.moneda_indicada && 'Revise la moneda'].filter(Boolean).join('. ')}</small>}{estado === 'pendiente' && otroIntento(w, lista) && <small className="revisar">Hay otra igual a las {otroIntento(w, lista)!.hora}. Si el banco rechazó un intento, rechácelo aquí también.</small>}</span>
                   <b><Dinero v={w.tipo === 'gasto' ? -w.monto : w.monto} m={w.moneda} signo tono={w.tipo === 'ingreso' ? 'positivo' : undefined} /></b>
                   <span className="acciones">{estado === 'rechazada'
                     ? <button type="button" className="boton chico" disabled={accion.isPending} onClick={() => accion.mutate({ ruta: `/wallet/${w.id}/recuperar`, listo: 'Vuelve a estar por aprobar' })}><Undo2 size={15} aria-hidden />Recuperar</button>
