@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { Correo } from '../server/correo.ts';
 
-process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'caudal-acceso-')), 'prueba.db')}`;
+process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'quioro-acceso-')), 'prueba.db')}`;
 const { crearApp } = await import('../server/app.ts');
 const { cliente, migrar } = await import('../server/db.ts');
 const { sustituirEnvio } = await import('../server/correo.ts');
@@ -19,7 +19,7 @@ let correos: Correo[] = [];
 const sesion = () => {
   let cookie = '';
   return async (metodo: string, ruta: string, cuerpo?: unknown): Promise<{ estado: number; datos: Json }> => {
-    const r = await app.request(`/api${ruta}`, { method: metodo, headers: { 'content-type': 'application/json', 'x-caudal': '1', cookie }, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo) });
+    const r = await app.request(`/api${ruta}`, { method: metodo, headers: { 'content-type': 'application/json', 'x-quioro': '1', cookie }, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo) });
     cookie = r.headers.get('set-cookie')?.split(';')[0] ?? cookie;
     return { estado: r.status, datos: await r.json() };
   };

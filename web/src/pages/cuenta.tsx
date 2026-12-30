@@ -77,10 +77,10 @@ function MonedaPrincipal() {
 
 type Tema = 'auto' | 'claro' | 'oscuro';
 function Apariencia() {
-  const [tema, setTema] = useState<Tema>((localStorage.getItem('caudal-tema') as Tema | null) ?? 'auto');
+  const [tema, setTema] = useState<Tema>((localStorage.getItem('quioro-tema') as Tema | null) ?? 'auto');
   const cambiar = (t: Tema) => {
     setTema(t);
-    if (t === 'auto') { localStorage.removeItem('caudal-tema'); delete document.documentElement.dataset.tema; } else { localStorage.setItem('caudal-tema', t); document.documentElement.dataset.tema = t; }
+    if (t === 'auto') { localStorage.removeItem('quioro-tema'); delete document.documentElement.dataset.tema; } else { localStorage.setItem('quioro-tema', t); document.documentElement.dataset.tema = t; }
   };
   return <section className="panel"><h2>Apariencia</h2><p className="suave">Automático sigue los colores de su equipo.</p><Pestanas etiqueta="Tema" valor={tema} cambiar={cambiar} opciones={[['auto', 'Automático'], ['claro', 'Claro'], ['oscuro', 'Oscuro']]} /></section>;
 }

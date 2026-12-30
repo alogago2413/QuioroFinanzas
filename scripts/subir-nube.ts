@@ -8,11 +8,11 @@ import { config, RAIZ } from '../server/config.ts';
 import { cliente, db, migrar } from '../server/db.ts';
 import { MIGRACIONES, TABLAS_USUARIO } from '../server/esquema.ts';
 
-const origen = join(RAIZ, 'data', 'caudal.db');
+const origen = join(RAIZ, 'data', 'quioro.db');
 if (config.baseDatos.startsWith('file:')) { console.error('Falta la dirección de la base en la nube (DATABASE_URL o TURSO_DATABASE_URL).'); process.exit(1); }
-if (!existsSync(origen)) { console.error('No existe data/caudal.db.'); process.exit(1); }
+if (!existsSync(origen)) { console.error('No existe data/quioro.db.'); process.exit(1); }
 
-const carpeta = mkdtempSync(join(tmpdir(), 'caudal-nube-'));
+const carpeta = mkdtempSync(join(tmpdir(), 'quioro-nube-'));
 const copia = join(carpeta, 'copia.db');
 const local = new DatabaseSync(origen, { readOnly: true });
 local.prepare('VACUUM INTO ?').run(copia);

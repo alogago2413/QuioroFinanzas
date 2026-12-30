@@ -3,8 +3,8 @@ import { AVISO, INACTIVIDAD } from '../../../shared/sesion.ts';
 import { pedir } from '../api.ts';
 import { Ventana } from './base.tsx';
 
-const USO = 'caudal-uso'; // compartido entre pestañas: usar una mantiene abiertas las demás
-export const MOTIVO = 'caudal-cierre';
+const USO = 'quioro-uso'; // compartido entre pestañas: usar una mantiene abiertas las demás
+export const MOTIVO = 'quioro-cierre';
 const usadoEn = () => Number(localStorage.getItem(USO)) || Date.now();
 export const salir = (porInactividad = false) => {
   if (porInactividad) sessionStorage.setItem(MOTIVO, 'inactividad');

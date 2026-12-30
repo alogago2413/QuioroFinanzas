@@ -28,8 +28,8 @@ const Burbuja = ({ children }: { children: ReactNode }) => <em className="tel-bu
 
 const DATOS = [['monto', 'Monto', 'o Cantidad, o Importe'], ['comercio', 'Comercio', 'o Comerciante'], ['tarjeta', 'Tarjeta o pase', ''], ['nombre', 'Nombre', '']] as const;
 
-const guardado = () => { try { return Number(localStorage.getItem('caudal-iphone-paso')) || 0; } catch { return 0; } };
-const guardar = (n: number) => { try { localStorage.setItem('caudal-iphone-paso', String(n)); } catch { /* sin almacenamiento, solo se pierde el lugar */ } };
+const guardado = () => { try { return Number(localStorage.getItem('quioro-iphone-paso')) || 0; } catch { return 0; } };
+const guardar = (n: number) => { try { localStorage.setItem('quioro-iphone-paso', String(n)); } catch { /* sin almacenamiento, solo se pierde el lugar */ } };
 
 /** El manual para conectar el iPhone: un paso a la vez, con dibujo. Recuerda en cuál iba al volver de la app Atajos. */
 export function GuiaIphone({ nueva, ponerNueva, recepciones }: { nueva: string; ponerNueva: (t: string) => void; recepciones: Recepcion[] }) {

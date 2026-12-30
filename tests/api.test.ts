@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hoy, sumarDias, sumarMeses } from '../shared/fechas.ts';
 
-process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'caudal-')), 'prueba.db')}`;
+process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'quioro-')), 'prueba.db')}`;
 const { crearApp } = await import('../server/app.ts');
 const { cliente, migrar } = await import('../server/db.ts');
 const { sustituirEnvio } = await import('../server/correo.ts');
@@ -19,7 +19,7 @@ class Persona {
   cookie = '';
   async pedir(metodo: string, ruta: string, cuerpo?: unknown, extra: Record<string, string> = {}): Promise<{ estado: number; datos: Json; r: Response }> {
     const r = await app.request(`/api${ruta}`, {
-      method: metodo, headers: { 'content-type': 'application/json', 'x-caudal': '1', cookie: this.cookie, ...extra }, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+      method: metodo, headers: { 'content-type': 'application/json', 'x-quioro': '1', cookie: this.cookie, ...extra }, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
     });
     const nueva = r.headers.get('set-cookie');
     if (nueva) this.cookie = nueva.split(';')[0]!;
@@ -75,7 +75,7 @@ describe('acceso', () => {
     expect((await ana.pedir('PUT', `/admin/usuarios/${id}`, { rol: 'superadmin' })).estado).toBe(403);
   });
   it('protege contra CSRF', async () => {
-    expect((await ana.pedir('POST', '/categorias', { nombre: 'X', activo: true }, { 'x-caudal': '' })).estado).toBe(403);
+    expect((await ana.pedir('POST', '/categorias', { nombre: 'X', activo: true }, { 'x-quioro': '' })).estado).toBe(403);
     expect((await ana.pedir('POST', '/categorias', { nombre: 'X', activo: true }, { origin: 'https://malo.test', host: 'localhost' })).estado).toBe(403);
   });
   it('limita los intentos de entrada', async () => {

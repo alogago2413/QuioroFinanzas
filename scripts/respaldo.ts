@@ -7,7 +7,7 @@ import { config, RAIZ } from '../server/config.ts';
 import { cliente } from '../server/db.ts';
 
 const enArchivo = config.baseDatos.startsWith('file:');
-const prefijo = enArchivo ? 'caudal' : 'nube';
+const prefijo = enArchivo ? 'quioro' : 'nube';
 const carpeta = join(RAIZ, 'data', 'respaldos');
 mkdirSync(carpeta, { recursive: true });
 const archivo = join(carpeta, `${prefijo}-${new Date().toISOString().replace(/[:.]/g, '-')}.db`);

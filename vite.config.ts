@@ -12,7 +12,7 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5180,
     strictPort: true,
-    proxy: { '/api': { target: `http://127.0.0.1:${process.env.CAUDAL_API ?? 8780}`, changeOrigin: false } },
+    proxy: { '/api': { target: `http://127.0.0.1:${process.env.QUIORO_API ?? 8780}`, changeOrigin: false } },
   },
   build: { outDir: '../dist', emptyOutDir: true },
   test: { root: '.', include: ['tests/**/*.test.ts'], testTimeout: 20000 },

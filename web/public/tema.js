@@ -1,5 +1,5 @@
 // Aplica el tema guardado antes de pintar.
-try { var t = localStorage.getItem('caudal-tema'); if (t === 'claro' || t === 'oscuro') document.documentElement.dataset.tema = t; } catch (e) { /* sin almacenamiento */ }
+try { var t = localStorage.getItem('quioro-tema'); if (t === 'claro' || t === 'oscuro') document.documentElement.dataset.tema = t; } catch (e) { /* sin almacenamiento */ }
 // Si el navegador guardó un error al pedir la aplicación mientras se publicaba, se pide de nuevo sin caché y se recarga una vez.
 addEventListener('error', function (e) {
   var s = e.target;

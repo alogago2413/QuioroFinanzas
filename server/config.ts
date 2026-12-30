@@ -12,7 +12,7 @@ export const config = {
   puerto: Number(env.PORT) || 8780,
   enVercel,
   produccion: enVercel || env.NODE_ENV === 'production',
-  baseDatos: env.DATABASE_URL || env.TURSO_DATABASE_URL || 'file:./data/caudal.db',
+  baseDatos: env.DATABASE_URL || env.TURSO_DATABASE_URL || 'file:./data/quioro.db',
   tokenBase: env.DATABASE_AUTH_TOKEN || env.TURSO_AUTH_TOKEN || undefined,
   urlPublica: (env.PUBLIC_URL || (enVercel && env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/+$/, ''),
   confiarProxy: enVercel || env.TRUST_PROXY === '1',
