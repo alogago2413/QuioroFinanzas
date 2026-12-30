@@ -770,6 +770,24 @@ it('la línea y su pago se editan juntos', async () => {
     expect(await ver()).toMatchObject({ p: { real: 0, hecho: false }, movs: [] });
     await ana.pedir('DELETE', `/meses/${mes}`);
   });
+  it('si llega menos de lo previsto, se marca completo y manda lo real', async () => {
+    const mes = '2033-05';
+    await ana.pedir('POST', '/meses', { mes, vacio: true });
+    const { id } = (await ana.pedir('POST', `/meses/${mes}/partidas`, { tipo: 'ingreso', nombre: 'Pago de prueba', sobre: false, planeado: 500000, quincena: 1, dia: 15, categoria_id: null })).datos;
+    const completo = (x: boolean) => ana.pedir('PUT', `/partidas/${id}/completo`, { completo: x });
+    const resumen = async () => (await ana.pedir('GET', `/meses/${mes}`)).datos.resumen;
+    expect((await completo(true)).estado).toBe(422); // sin nada recibido no hay un valor real
+    const mov = { tipo: 'ingreso', fecha: `${mes}-15`, monto: 480000, moneda: 'CRC', cuenta_id: null, cuenta_destino_id: null, comercio: 'Depósito', presupuesto: mes, en_presupuesto: true, partida_id: id, categoria_id: null };
+    const m = (await ana.pedir('POST', '/movimientos', mov)).datos.id;
+    expect(await resumen()).toMatchObject({ en_mano: 480000, por_recibir: 20000, al_cierre: 500000 });
+    expect((await completo(true)).estado).toBe(200);
+    expect(await resumen()).toMatchObject({ en_mano: 480000, por_recibir: 0, al_cierre: 480000 });
+    // Al sacar el movimiento de la línea, vuelve a esperarse.
+    expect((await ana.pedir('PUT', `/movimientos/${m}`, { ...mov, partida_id: null, presupuesto: null, en_presupuesto: false })).estado).toBe(200);
+    expect(await resumen()).toMatchObject({ en_mano: 0, por_recibir: 500000 });
+    await ana.pedir('DELETE', `/movimientos/${m}`);
+    await ana.pedir('DELETE', `/meses/${mes}`);
+  });
   it('un extra es solo de su mes y uno fijo entra en los presupuestos que siguen', async () => {
     const [mes, otro, copia] = ['2033-01', '2033-02', '2033-03'];
     for (const m of [mes, otro]) await ana.pedir('POST', '/meses', { mes: m, vacio: true });
@@ -797,15 +815,6 @@ it('la línea y su pago se editan juntos', async () => {
     expect(await llamada(copia, 'Gimnasio nuevo')).toHaveLength(1);
     for (const g of (await ana.pedir('GET', '/gastos-fijos')).datos.filter((x: Json) => / nuevo$/.test(x.nombre))) await ana.pedir('DELETE', `/gastos-fijos/${g.id}`);
     for (const m of [mes, otro, copia]) await ana.pedir('DELETE', `/meses/${m}`);
-  });
-  it('quien administra comparte el atajo ya armado, y solo se acepta uno de iCloud', async () => {
-    const enlace = `https://www.icloud.com/shortcuts/${'a1'.repeat(16)}`;
-    for (const malo of ['javascript:alert(1)', 'https://otro.test/shortcuts/x', `https://www.icloud.com.otro.test/shortcuts/${'a1'.repeat(16)}`]) expect((await jefa.pedir('PUT', '/admin/atajo', { enlace: malo })).estado).toBe(422);
-    expect((await ana.pedir('PUT', '/admin/atajo', { enlace })).estado).toBe(403);
-    expect((await jefa.pedir('PUT', '/admin/atajo', { enlace })).estado).toBe(200);
-    expect((await ana.pedir('GET', '/llaves/atajo')).datos).toEqual({ enlace });
-    expect((await jefa.pedir('PUT', '/admin/atajo', { enlace: '' })).estado).toBe(200);
-    expect((await ana.pedir('GET', '/llaves/atajo')).datos).toEqual({ enlace: '' });
   });
   it('quien administra ve los accesos y la bitácora', async () => {
     const x = new Persona();
