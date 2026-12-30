@@ -63,6 +63,8 @@ En **Presupuesto → Nuevo presupuesto** elija el mes y con qué empezar: sus in
 
 El mes se ve por tipos: ingresos, gastos fijos separados por categoría, gastos del día a día, deudas y ahorros. Al tocar una línea se abre ahí mismo lo que lleva registrado. Un movimiento cargado al presupuesto que no corresponde a ninguna línea aparece solo en **Gastos extra**, y con el lápiz se puede pasar a una línea. Con el basurero se borra un movimiento, y **Quitar del presupuesto** saca la línea solo de ese mes.
 
+**Cómo va de verdad** separa lo que ya recibió y pagó de lo que falta según el presupuesto. El resultado al cierre siempre usa lo real donde ya lo hay. Si algo llegó o se pagó por menos de lo previsto, al tocar la línea se marca **Ya está completo** y el resto deja de esperarse.
+
 Con el botón **PDF** el presupuesto se descarga o se comparte, como PDF o como imagen, desde el menú del teléfono (WhatsApp, correo u otra aplicación).
 
 ## Movimientos y compras de Wallet

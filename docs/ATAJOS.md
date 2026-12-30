@@ -6,7 +6,7 @@ Cada pago con Apple Pay puede llegar solo a Caudal mediante una automatización 
 
 ## Crear la automatización
 
-Los pasos completos, con botones para copiar, están en Caudal en **Conectar iPhone**. Ábralos en el mismo iPhone.
+Los pasos completos, uno a la vez, con dibujos y botones para copiar, están en Caudal en **Conectar iPhone**. Ábralos en el mismo iPhone.
 
 En **iOS 27** la automatización va dentro del atajo; ya no se crea desde una pestaña aparte:
 
@@ -28,25 +28,6 @@ En **iOS 27** la automatización va dentro del atajo; ya no se crea desde una pe
 En **iOS 26 o anterior** se crea en la pestaña **Automatización**, con el tipo **Wallet** (**Transacción** hasta iOS 18) y **Ejecutar inmediatamente**. Los campos salen de la variable **Entrada del atajo**.
 
 Para comprobarlo sin comprar nada, ejecute el atajo a mano: llega sin datos de compra y Caudal lo anota como prueba. También responde a un `GET` en `/api/v1/prueba` con el mismo encabezado.
-
-## Compartir el atajo ya armado
-
-Para que las demás personas no tengan que armarlo, quien administra lo prepara una sola vez en su iPhone con iOS 27 y Caudal lo ofrece con el botón **Agregar el atajo**.
-
-1. Duplique el atajo que ya le funciona. Trabaje sobre la copia.
-2. Debajo del primer bloque agregue una acción **Texto**, vacía. En el encabezado `Authorization` deje `Bearer ` y, después del espacio, la variable de ese **Texto** en lugar de su llave.
-3. En los ajustes del atajo abra **Configuración** (Setup) y agregue una pregunta para el campo de ese **Texto**: «Pegue su llave de Caudal». Deje vacía la respuesta por defecto.
-4. Revise que su llave no quede escrita en ninguna parte. Quien la tenga puede anotar compras en su cuenta.
-5. Toque **Compartir** y **Copiar enlace de iCloud**.
-6. En Caudal, con la cuenta de administración, péguelo en **Personas > Atajo para iPhone**.
-
-Quien lo recibe crea su llave, toca **Agregar el atajo**, lo ejecuta una vez, pega la llave y enciende la automatización. Eso último no se puede hacer por la persona: el iPhone lo recibe apagado.
-
-Lo que se sabe y lo que falta comprobar:
-
-- Apple documenta las [preguntas de importación](https://support.apple.com/guide/shortcuts/add-import-questions-to-shared-shortcuts-apdf330fd3a0/ios): el dato no se comparte y se le pide a quien lo recibe.
-- Que el atajo compartido lleve su automatización, y que llegue apagada, sale de [guías de terceros](https://calpaper.app/guides/shortcuts-automation-not-running/) para iOS 27. Con el disparador de Cartera no está comprobado: pruébelo con otro iPhone antes de compartirlo.
-- En iOS 26 o anterior la automatización se crea a mano. Caudal muestra ahí los pasos completos.
 
 ## Qué hace Caudal
 
