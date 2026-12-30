@@ -614,6 +614,66 @@ it('varios movimientos a la vez: categoría, cuenta y borrado, solo los propios'
   await ana.pedir('DELETE', `/movimientos/${otro}`);
 });
 
+it('listas: junta lo repetido, recuerda precios y compara lugares', async () => {
+  const nueva = async (lugar: string) => (await ana.pedir('POST', '/listas', { nombre: 'Comparar', lugar })).datos.id;
+  for (const [lugar, precio] of [['Caro', 200_00], ['Barato', 150_00]] as const) {
+    const id = await nueva(lugar);
+    await ana.pedir('POST', `/listas/${id}/articulos`, { nombre: 'Avena', cantidad: 1, unidad: 'kg', precio, en_canasto: true });
+    expect((await ana.pedir('POST', `/listas/${id}/pagar`, { monto: precio, comercio: lugar, fecha: hoy(), en_presupuesto: false })).estado).toBe(200);
+  }
+  const id = await nueva('Caro');
+  const varios = (articulos: Json[]) => ana.pedir('POST', `/listas/${id}/varios`, { articulos });
+  expect((await varios([{ nombre: 'avena', cantidad: 2, unidad: 'kg' }, { nombre: 'Jabón de lavar' }, { nombre: 'AVENA', cantidad: 1, unidad: 'kg' }])).datos).toEqual({ agregados: 2, sumados: 1 });
+  expect((await varios([{ nombre: 'Avena', cantidad: 1, unidad: 'kg' }])).datos).toEqual({ agregados: 0, sumados: 1 });
+  const d = (await ana.pedir('GET', `/listas/${id}`)).datos;
+  expect(d.articulos.map((a: Json) => [a.nombre, a.cantidad, a.unidad, a.precio, a.seccion])).toEqual([['avena', 4, 'kg', 150_00, 'Abarrotes'], ['Jabón de lavar', 1, '', 0, 'Limpieza']]);
+  expect(d.precios.filter((p: Json) => p.nombre === 'Avena').map((p: Json) => [p.lugar, p.precio]).sort()).toEqual([['Barato', 150_00], ['Caro', 200_00]]);
+  expect(d.frecuentes).toContainEqual(expect.objectContaining({ nombre: 'Avena', veces: 2 }));
+  expect((await eva2.pedir('POST', `/listas/${id}/varios`, { articulos: [{ nombre: 'x' }] })).estado).toBe(404);
+  const a = d.articulos[1];
+  expect((await ana.pedir('PUT', `/listas/${id}/articulos/${a.id}`, { nombre: a.nombre, cantidad: 1, precio: 0, seccion: 'Otros', nota: 'El azul' })).estado).toBe(200);
+  const copia = (await ana.pedir('POST', `/listas/${id}/copiar`)).datos.id;
+  expect((await ana.pedir('GET', `/listas/${copia}`)).datos.articulos[1]).toMatchObject({ seccion: 'Otros', nota: 'El azul' });
+  for (const l of (await ana.pedir('GET', '/listas')).datos.filter((x: Json) => x.nombre.startsWith('Comparar'))) { if (l.cerrada) await ana.pedir('POST', `/listas/${l.id}/abrir`); await ana.pedir('DELETE', `/listas/${l.id}`); }
+});
+
+it('estado de cuenta: propone, avisa lo parecido y no repite al subirlo otra vez', async () => {
+  const cuenta_id = (await ana.pedir('POST', '/cuentas', { nombre: 'Banco de prueba', tipo: 'cuenta', activo: true })).datos.id;
+  const comida = (await ana.pedir('GET', '/categorias')).datos[0].id;
+  const fila = (fecha: string, monto: number, comercio: string, tipo = 'gasto', categoria_id: number | null = null) => ({ fecha, monto, comercio, tipo, categoria_id });
+  const anotado = (await ana.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: '2025-03-04', monto: 4321_00, comercio: 'Lo anoté yo' })).datos.id;
+  const filas = [fila('2025-03-05', 4321_00, 'COMERCIO X'), fila('2025-03-06', 900_00, 'BUS'), fila('2025-03-06', 900_00, 'BUS'), fila('2025-03-15', 5000_00, 'SALARIO', 'ingreso'), fila('2025-03-20', 777_00, 'PANADERIA', 'gasto', comida)];
+  const revisar = async () => (await ana.pedir('POST', '/extracto/revisar', { cuenta_id, filas })).datos.map((x: Json) => x.estado);
+  expect(await revisar()).toEqual(['parecido', 'nuevo', 'nuevo', 'nuevo', 'nuevo']);
+  // Se deja fuera la primera de las dos iguales: solo la segunda queda como subida.
+  expect((await ana.pedir('POST', '/extracto', { cuenta_id, filas, escogidas: [2, 3, 4] })).datos).toEqual({ guardados: 3, repetidos: 0, cerrados: 0 });
+  expect(await revisar()).toEqual(['parecido', 'nuevo', 'subido', 'subido', 'subido']);
+  expect((await ana.pedir('POST', '/extracto', { cuenta_id, filas, escogidas: [1, 2, 3, 4] })).datos).toEqual({ guardados: 1, repetidos: 3, cerrados: 0 });
+  const suyos = (await ana.pedir('GET', `/movimientos?cuenta=${cuenta_id}`)).datos.filas;
+  expect(suyos.map((m: Json) => [m.monto, m.mes, m.origen, m.en_presupuesto]).sort()).toEqual([[5000_00, '2025-03', 'importado', 0], [777_00, '2025-03', 'importado', 0], [900_00, '2025-03', 'importado', 0], [900_00, '2025-03', 'importado', 0]].sort());
+  // Aprende la categoría para la próxima.
+  expect((await ana.pedir('POST', '/extracto/revisar', { cuenta_id, filas: [fila('2025-04-20', 1_00, 'PANADERIA')] })).datos[0]).toEqual({ estado: 'nuevo', con: null, categoria_id: comida });
+  expect((await eva2.pedir('POST', '/extracto', { cuenta_id, filas, escogidas: [0] })).estado).toBe(404);
+  expect((await eva2.pedir('POST', '/extracto/revisar', { cuenta_id, filas })).estado).toBe(404);
+  expect((await ana.pedir('POST', '/extracto', { cuenta_id, filas, escogidas: [9] })).estado).toBe(422);
+  for (const m of suyos) await ana.pedir('DELETE', `/movimientos/${m.id}`);
+  await ana.pedir('DELETE', `/movimientos/${anotado}`);
+  expect((await ana.pedir('DELETE', `/cuentas/${cuenta_id}`)).estado).toBe(200);
+});
+
+it('pagos que vienen: tres meses con lo que va quedando', async () => {
+  const d = (await ana.pedir('GET', '/proximos')).datos;
+  const m = (await ana.pedir('GET', `/meses/${mes}`)).datos;
+  expect(d.meses).toHaveLength(3);
+  expect(d.en_mano).toBe(m.resumen.en_mano);
+  expect(d.pagos.filter((p: Json) => p.partida_id && p.fecha.startsWith(mes))).toHaveLength(m.resumen.pendientes.length);
+  let saldo = d.en_mano;
+  for (const p of d.pagos) { saldo += p.monto ?? 0; expect(p.saldo).toBe(saldo); }
+  expect(d.pagos.some((p: Json) => p.previsto)).toBe(true);
+  const otro = (await eva2.pedir('GET', '/proximos')).datos;
+  expect(otro.pagos.every((p: Json) => !d.pagos.some((x: Json) => x.ruta && x.ruta === p.ruta))).toBe(true);
+});
+
 it('listas de compras: se arman, se pagan contra el presupuesto y se reabren', async () => {
   const partidaDe = async () => (await ana.pedir('GET', `/meses/${mes}`)).datos.partidas.find((p: Json) => p.sobre);
   const antes = await partidaDe();
