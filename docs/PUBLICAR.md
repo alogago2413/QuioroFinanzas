@@ -1,8 +1,8 @@
-# Publicar Caudal
+# Publicar Quioro
 
 Es un solo proceso de Node.js con una base SQLite. Sirve en cualquier servidor que ofrezca **Node.js 24 o superior** y **HTTPS**.
 
-> El modo de producción se probó en este equipo. Ningún servicio de esta guía se ha probado todavía con Caudal.
+> El modo de producción se probó en este equipo. Ningún servicio de esta guía se ha probado todavía con Quioro.
 
 ## Cuál escoger
 
@@ -27,7 +27,7 @@ En el plan gratuito de Render el servicio se duerme tras 15 minutos sin uso, tar
 | `DATABASE_URL` | `file:./data/caudal.db`, o la dirección `libsql://…` de Turso |
 | `DATABASE_AUTH_TOKEN` | Solo con Turso. Es un secreto: guárdelo en las variables del servicio |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Opcionales, para los [recordatorios por correo](RECORDATORIOS.md). `SMTP_PASS` es un secreto |
-| `TRUST_PROXY` | `1` solo si Caudal está detrás de un proxy que usted controla o el del servicio |
+| `TRUST_PROXY` | `1` solo si Quioro está detrás de un proxy que usted controla o el del servicio |
 
 ## Vercel con Turso
 
@@ -65,7 +65,7 @@ Ejecute **una sola instancia** si la base es un archivo.
 
 ## Llevar sus datos actuales
 
-- **Servidor propio:** haga `npm run respaldo` y copie el archivo creado como `data/caudal.db`, con Caudal detenido en el destino.
+- **Servidor propio:** haga `npm run respaldo` y copie el archivo creado como `data/caudal.db`, con Quioro detenido en el destino.
 - **Turso:** `npm run subir`, con la dirección y el token de la base definidos en el entorno.
 
 ## Actualizar

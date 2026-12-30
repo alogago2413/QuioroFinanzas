@@ -1,18 +1,18 @@
 # Recordatorios de pago por correo
 
-Caudal manda un correo unos días antes de cada pago y otro el día que vence. Incluye los gastos fijos, las cuotas de deudas y los aportes de ahorro que siguen pendientes en un presupuesto abierto, y el pago de las tarjetas de crédito que tengan **día de pago**. Lo que ya se registró como pagado no se recuerda.
+Quioro manda un correo unos días antes de cada pago y otro el día que vence. Incluye los gastos fijos, las cuotas de deudas y los aportes de ahorro que siguen pendientes en un presupuesto abierto, y el pago de las tarjetas de crédito que tengan **día de pago**. Lo que ya se registró como pagado no se recuerda.
 
 Cada persona elige en **Mi perfil** si los recibe y con cuántos días de anticipación (3 si no lo cambia).
 
 ## A quien le debe
 
-En **Dinero prestado**, cada préstamo tiene su propio interruptor de recordatorios. Viene apagado y necesita el correo de la persona y una forma de pago con fechas. Caudal le escribe los días antes que usted escoja, el día del pago y, si se atrasa, cada cierto tiempo hasta que pague. También puede enviarle un recordatorio o un estado de cuenta cuando quiera, y ver antes lo que va a recibir.
+En **Dinero prestado**, cada préstamo tiene su propio interruptor de recordatorios. Viene apagado y necesita el correo de la persona y una forma de pago con fechas. Quioro le escribe los días antes que usted escoja, el día del pago y, si se atrasa, cada cierto tiempo hasta que pague. También puede enviarle un recordatorio o un estado de cuenta cuando quiera, y ver antes lo que va a recibir.
 
 El mensaje sale desde la cuenta del sistema con el nombre de usted, y la respuesta le llega a su correo. En **Mi perfil** se escribe cómo pagarle.
 
 ## Activarlos
 
-Caudal necesita un servidor SMTP que envíe los correos. Defina estas variables, en `.env` si lo usa en su equipo o en el proyecto si está en Vercel. Mientras falten, Caudal no ofrece los recordatorios, el registro de personas ni el olvido de contraseña.
+Quioro necesita un servidor SMTP que envíe los correos. Defina estas variables, en `.env` si lo usa en su equipo o en el proyecto si está en Vercel. Mientras falten, Quioro no ofrece los recordatorios, el registro de personas ni el olvido de contraseña.
 
 | Variable | Valor |
 | --- | --- |
@@ -36,7 +36,7 @@ Para comprobarlo, use **Mi perfil → Recordatorios de pago → Enviar una prueb
 
 ## Cuándo se envían
 
-- En Vercel se revisa una vez al día, entre 7 y 8 a. m. En los demás casos, Caudal revisa al iniciar y cada 30 minutos, desde las 7 a. m. (hora de Costa Rica).
+- En Vercel se revisa una vez al día, entre 7 y 8 a. m. En los demás casos, Quioro revisa al iniciar y cada 30 minutos, desde las 7 a. m. (hora de Costa Rica).
 - Solo envía mientras está encendido. En su equipo, los avisos salen cuando lo abre; un pago vencido se sigue recordando hasta una semana después si no se avisó antes.
 - Si el servicio donde lo publica se duerme por inactividad, los avisos esperan hasta la siguiente visita.
 - Si el servidor de correo falla, se intenta de nuevo en la siguiente revisión.

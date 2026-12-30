@@ -1,4 +1,4 @@
-# Caudal Finanzas
+# Quioro Finanzas
 
 Finanzas personales para varias personas: presupuesto mensual, cuentas con su saldo, compras por tarjeta desde el iPhone, salarios, ahorros, dinero guardado, dinero prestado, deudas y reportes. Cada persona ve solo lo suyo.
 
@@ -6,7 +6,7 @@ Finanzas personales para varias personas: presupuesto mensual, cuentas con su sa
 
 Requiere Node.js 24 o superior.
 
-1. Abra `Iniciar Caudal.cmd` (o ejecute `npm ci`, `npm run build` y `npm start`).
+1. Abra `Iniciar Quioro.cmd` (o ejecute `npm ci`, `npm run build` y `npm start`).
 2. La primera vez, la ventana muestra un enlace que termina en `/iniciar#…`. Ábralo y escriba su nombre, correo y contraseña. Esa cuenta es la de superadministrador: gestiona personas y no lleva finanzas. Desde ahí cree su cuenta personal.
 3. Después entre siempre en <http://127.0.0.1:8780>.
 
@@ -77,7 +77,7 @@ Con el botón **PDF** el presupuesto se descarga o se comparte, como PDF o como 
 
 ## Listas de compras
 
-- Arme la lista solo con el artículo y la cantidad. El precio se pone en la tienda; Caudal propone el último que pagó.
+- Arme la lista solo con el artículo y la cantidad. El precio se pone en la tienda; Quioro propone el último que pagó.
 - En la tienda, marque lo que compró y anote cuánto llevó y cuánto le costó, por unidad o por el total. Arriba ve cuánto lleva y cuánto le queda del presupuesto.
 - Al terminar, el total queda como gasto de una línea del presupuesto del mes que escoja, como **gasto extra** o sin presupuesto. Si la compra ya llegó desde Wallet, elíjala para no contarla dos veces.
 - Anote **dónde compró**: un lugar para toda la lista y, si algo lo compró en otro lado, se cambia en ese artículo, incluso después de pagar. En cada mes ve cuánto se fue en cada lugar.
@@ -93,15 +93,15 @@ Cada persona agrega las que usa. Todas tienen **compra** y **venta** en colones:
 - Registre a la persona, con su correo y teléfono, y lo que le prestó. Con tasa 0 no se calcula ni se menciona ningún interés; si cobra intereses, define la tasa anual y, si quiere, otra por atraso.
 - La **forma de pago** puede ser sin fecha fija, un solo pago, cada semana, quincena o mes, o cada cierta cantidad de días. De ahí salen las fechas y lo atrasado.
 - Al registrar un abono se abre su **comprobante**: se comparte como PDF o como imagen, se descarga o se envía por correo con el PDF adjunto. En el teléfono, **Compartir** abre el menú donde se escoge WhatsApp u otra aplicación; en la computadora se descarga y se adjunta.
-- Si activa los recordatorios de un préstamo, Caudal le escribe a la persona según su forma de pago: vea [docs/RECORDATORIOS.md](docs/RECORDATORIOS.md#a-quien-le-debe).
+- Si activa los recordatorios de un préstamo, Quioro le escribe a la persona según su forma de pago: vea [docs/RECORDATORIOS.md](docs/RECORDATORIOS.md#a-quien-le-debe).
 - **Enviar estado de cuenta** manda un correo con el detalle y el PDF adjunto: cada préstamo con sus movimientos, su saldo y los pagos que faltan. Los recordatorios automáticos llevan el detalle en el correo, sin PDF.
-- Los PDF se abren dentro de Caudal, con botones para enviar, compartir o descargar.
+- Los PDF se abren dentro de Quioro, con botones para enviar, compartir o descargar.
 - El estado de cuenta, el pagaré y el contrato se generan en PDF. Los dos últimos son modelos generales: pida a un abogado que los revise.
 - Los abonos no crean movimientos. Si quiere ver ese dinero en una cuenta, anote el ingreso aparte.
 
 ## Recordatorios por correo
 
-Caudal avisa antes de cada pago y el día que vence. Hay que indicarle qué correo los envía: vea [docs/RECORDATORIOS.md](docs/RECORDATORIOS.md).
+Quioro avisa antes de cada pago y el día que vence. Hay que indicarle qué correo los envía: vea [docs/RECORDATORIOS.md](docs/RECORDATORIOS.md).
 
 ## Cuentas y tarjetas
 
@@ -110,7 +110,7 @@ Caudal avisa antes de cada pago y el día que vence. Hay que indicarle qué corr
 - No se guardan números completos. De la tarjeta y de la cuenta, solo los últimos 4 dígitos.
 - Una de débito sin cuenta pregunta de cuál sale. Al ligarla, sus compras se rebajan de esa cuenta, también las que ya había anotado después de definir su saldo.
 - Una de **crédito** muestra su límite, lo usado y lo disponible. Se definen en **Límite y saldo** y cambian solos con cada compra y cada pago.
-- Al crearla, Caudal pregunta si quiere **llevar el saldo**. Si dice que sí, suma y resta con cada movimiento; si no, solo guarda los movimientos. Se puede cambiar después o corregir si se desfasa.
+- Al crearla, Quioro pregunta si quiere **llevar el saldo**. Si dice que sí, suma y resta con cada movimiento; si no, solo guarda los movimientos. Se puede cambiar después o corregir si se desfasa.
 - Lo registrado antes de definir el saldo se da por incluido, y lo de fecha anterior no lo cambia.
 - Pagar la tarjeta es una **transferencia** desde su cuenta: baja la deuda y no cuenta como gasto, porque las compras ya se sumaron.
 - El **efectivo** siempre existe, no lleva saldo y sirve para saber cuánto pagó así.
