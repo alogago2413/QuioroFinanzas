@@ -64,12 +64,10 @@ describe('acceso', () => {
     expect((await new Persona().pedir('GET', '/movimientos')).estado).toBe(401);
     expect((await new Persona().pedir('GET', '/admin')).estado).toBe(401);
   });
-  it('registro con aprobación', async () => {
+  it('registro: confirmado el correo ya puede entrar', async () => {
     await registrar(ana, 'Ana', 'Ana@Prueba.test');
-    expect((await ana.pedir('POST', '/acceso/entrar', { correo: 'ana@prueba.test', clave })).estado).toBe(403);
     const { datos: panel } = await jefa.pedir('GET', '/admin');
     const id = panel.usuarios.find((u: Json) => u.correo === 'ana@prueba.test').id;
-    expect((await jefa.pedir('PUT', `/admin/usuarios/${id}`, { estado: 'activo' })).estado).toBe(200);
     const entrada = await ana.pedir('POST', '/acceso/entrar', { correo: 'ana@prueba.test', clave });
     expect(entrada.estado).toBe(200);
     expect(entrada.r.headers.get('set-cookie')).toMatch(/HttpOnly.*SameSite=Lax/i);
@@ -772,6 +770,43 @@ it('la línea y su pago se editan juntos', async () => {
     expect(await ver()).toMatchObject({ p: { real: 0, hecho: false }, movs: [] });
     await ana.pedir('DELETE', `/meses/${mes}`);
   });
+  it('un extra es solo de su mes y uno fijo entra en los presupuestos que siguen', async () => {
+    const [mes, otro, copia] = ['2033-01', '2033-02', '2033-03'];
+    for (const m of [mes, otro]) await ana.pedir('POST', '/meses', { mes: m, vacio: true });
+    const agregar = (x: Json) => ana.pedir('POST', `/meses/${mes}/partidas`, { tipo: 'gasto', sobre: false, planeado: 300000, quincena: 1, dia: 10, categoria_id: null, ...x });
+    const lineas = async (m: string) => (await ana.pedir('GET', `/meses/${m}`)).datos.partidas as Json[];
+    const llamada = async (m: string, nombre: string) => (await lineas(m)).filter((p) => p.nombre === nombre);
+
+    expect((await agregar({ nombre: 'Regalo', extra: true })).estado).toBe(201);
+    expect((await agregar({ nombre: 'Regalo', extra: true, repetir: true })).estado).toBe(422);
+    expect(await llamada(mes, 'Regalo')).toMatchObject([{ extra: true, ref_id: null }]);
+    expect(await llamada(otro, 'Regalo')).toHaveLength(0);
+
+    // Lo ya pagado queda como movimiento de ese mes, sin línea.
+    expect((await ana.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: `${mes}-05`, monto: 150000, moneda: 'CRC', cuenta_id: null, cuenta_destino_id: null, comercio: 'Llanta', presupuesto: mes, en_presupuesto: true, partida_id: null, categoria_id: null })).estado).toBe(201);
+    const { datos } = await ana.pedir('GET', `/meses/${mes}`);
+    expect(datos.movimientos.find((m: Json) => m.nombre === 'Llanta')).toMatchObject({ partida_id: null, monto: 150000 });
+
+    expect((await agregar({ nombre: 'Gimnasio nuevo', repetir: true })).estado).toBe(201);
+    expect((await agregar({ nombre: 'Marchamo nuevo', repetir: true, cada_meses: 12 })).estado).toBe(201);
+    expect(await llamada(otro, 'Gimnasio nuevo')).toMatchObject([{ extra: false, planeado: 300000 }]);
+    expect(await llamada(otro, 'Marchamo nuevo')).toHaveLength(0);
+
+    await ana.pedir('POST', '/meses', { mes: copia, copiar_de: mes });
+    expect(await llamada(copia, 'Regalo')).toHaveLength(0);
+    expect(await llamada(copia, 'Gimnasio nuevo')).toHaveLength(1);
+    for (const g of (await ana.pedir('GET', '/gastos-fijos')).datos.filter((x: Json) => / nuevo$/.test(x.nombre))) await ana.pedir('DELETE', `/gastos-fijos/${g.id}`);
+    for (const m of [mes, otro, copia]) await ana.pedir('DELETE', `/meses/${m}`);
+  });
+  it('quien administra comparte el atajo ya armado, y solo se acepta uno de iCloud', async () => {
+    const enlace = `https://www.icloud.com/shortcuts/${'a1'.repeat(16)}`;
+    for (const malo of ['javascript:alert(1)', 'https://otro.test/shortcuts/x', `https://www.icloud.com.otro.test/shortcuts/${'a1'.repeat(16)}`]) expect((await jefa.pedir('PUT', '/admin/atajo', { enlace: malo })).estado).toBe(422);
+    expect((await ana.pedir('PUT', '/admin/atajo', { enlace })).estado).toBe(403);
+    expect((await jefa.pedir('PUT', '/admin/atajo', { enlace })).estado).toBe(200);
+    expect((await ana.pedir('GET', '/llaves/atajo')).datos).toEqual({ enlace });
+    expect((await jefa.pedir('PUT', '/admin/atajo', { enlace: '' })).estado).toBe(200);
+    expect((await ana.pedir('GET', '/llaves/atajo')).datos).toEqual({ enlace: '' });
+  });
   it('quien administra ve los accesos y la bitácora', async () => {
     const x = new Persona();
     await x.pedir('POST', '/acceso/entrar', { correo: 'fantasma@prueba.test', clave: 'mala' });
@@ -919,8 +954,6 @@ describe('recordatorios', () => {
     const { revisarRecordatorios } = await import('../server/recordatorios.ts');
     const eva = new Persona();
     await registrar(eva, 'Eva Mora', 'eva@prueba.test');
-    const u = (await jefa.pedir('GET', '/admin')).datos.usuarios.find((x: Json) => x.correo === 'eva@prueba.test');
-    await jefa.pedir('PUT', `/admin/usuarios/${u.id}`, { estado: 'activo' });
     expect((await eva.pedir('POST', '/acceso/entrar', { correo: 'eva@prueba.test', clave })).estado).toBe(200);
     expect((await eva.pedir('POST', '/meses', { mes: '2031-05', vacio: true })).estado).toBe(201);
     const crear = (nombre: string, dia: number, sobre = false, categoria_id: number | null = null) => eva.pedir('POST', '/meses/2031-05/partidas', { tipo: 'gasto', nombre, planeado: 500000, dia, quincena: 1, sobre, categoria_id });

@@ -32,8 +32,6 @@ const entrar = (correo: string, c = clave, p = sesion()) => p('POST', '/acceso/e
 async function cuentaLista(correo: string) {
   await registro(correo);
   await sesion()('POST', '/acceso/confirmar', { token: enlace(), clave });
-  const id = (await jefa('GET', '/admin')).datos.usuarios.find((u: Json) => u.correo === correo).id;
-  await jefa('PUT', `/admin/usuarios/${id}`, { estado: 'activo' });
   correos = [];
 }
 
@@ -46,7 +44,7 @@ beforeAll(async () => {
 beforeEach(async () => { correos = []; await cliente.execute('DELETE FROM limites'); });
 afterAll(() => { sustituirEnvio(); cliente.close(); });
 
-it('la cuenta nace al confirmar el correo y entra tras la aprobación', async () => {
+it('la cuenta nace al confirmar el correo y entra de una vez, sin aprobación', async () => {
   const r = await registro('ana@prueba.test');
   expect(r.estado).toBe(202);
   expect(correos.map((c) => c.para)).toEqual(['ana@prueba.test']);
@@ -55,14 +53,35 @@ it('la cuenta nace al confirmar el correo y entra tras la aprobación', async ()
   expect((await entrar('ana@prueba.test')).estado).toBe(401);
   const token = enlace();
   expect((await sesion()('POST', '/acceso/confirmar', { token, clave: 'no-es-la-clave' })).estado).toBe(403);
-  expect((await sesion()('POST', '/acceso/confirmar', { token, clave })).estado).toBe(201);
+  const ana = sesion();
+  expect((await ana('POST', '/acceso/confirmar', { token, clave })).estado).toBe(201);
+  expect((await ana('GET', '/movimientos')).estado).toBe(200); // quedó adentro
+  expect((await ana('GET', '/cuentas')).datos.some((x: Json) => x.tipo === 'efectivo')).toBe(true);
   expect((await sesion()('POST', '/acceso/confirmar', { token, clave })).estado).toBe(403);
-  expect(correos.at(-1)).toMatchObject({ para: 'jefa@prueba.test', asunto: 'Hay una cuenta por aprobar en Caudal' });
-  expect((await entrar('ana@prueba.test')).estado).toBe(403);
-  const id = (await jefa('GET', '/admin')).datos.usuarios.find((u: Json) => u.correo === 'ana@prueba.test').id;
-  await jefa('PUT', `/admin/usuarios/${id}`, { estado: 'activo' });
-  expect(correos.at(-1)).toMatchObject({ para: 'ana@prueba.test', asunto: 'Su cuenta de Caudal está lista' });
+  expect(correos).toHaveLength(1); // a quien administra no se le pide nada
   expect((await entrar('ana@prueba.test')).estado).toBe(200);
+});
+it('las cuentas que esperaban aprobación entran solas si el correo ya estaba confirmado', async () => {
+  await cuentaLista('paula@prueba.test');
+  const esperar = () => cliente.execute("UPDATE usuarios SET estado = 'pendiente' WHERE correo = 'paula@prueba.test'");
+  await esperar();
+  expect((await entrar('paula@prueba.test')).estado).toBe(403); // sin constancia de haber confirmado
+  await sesion()('POST', '/acceso/olvido', { correo: 'paula@prueba.test' });
+  expect((await sesion()('POST', '/acceso/restablecer', { token: enlace(), clave: otra, confirmar: otra })).estado).toBe(200);
+  expect((await entrar('paula@prueba.test', otra)).estado).toBe(200);
+  await esperar();
+  await cliente.execute("INSERT INTO auditoria (fecha, actor, accion) VALUES ('2026-12-01', 'paula@prueba.test', 'Confirmó su correo y espera aprobación')");
+  expect((await entrar('paula@prueba.test', clave)).estado).toBe(401);
+  expect((await entrar('paula@prueba.test', otra)).estado).toBe(200);
+  // Una cuenta bloqueada no se activa con ninguno de los dos caminos.
+  await cliente.execute("UPDATE usuarios SET estado = 'bloqueado' WHERE correo = 'paula@prueba.test'");
+  expect((await entrar('paula@prueba.test', otra)).estado).toBe(403);
+});
+it('con el registro cerrado nadie se inscribe', async () => {
+  expect((await jefa('PUT', '/admin/registro', { modo: 'cerrado' })).estado).toBe(200);
+  expect((await registro('tarde@prueba.test')).estado).toBe(403);
+  await jefa('PUT', '/admin/registro', { modo: 'abierto' });
+  expect((await registro('tarde@prueba.test')).estado).toBe(202);
 });
 it('la respuesta no revela si el correo ya tiene cuenta', async () => {
   const nueva = await registro('nueva@prueba.test');
