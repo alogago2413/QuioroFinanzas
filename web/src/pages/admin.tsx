@@ -6,7 +6,7 @@ import { Carga, Encabezado, Formulario, Pestanas, Ventana } from '../ui/base.tsx
 import { Version } from '../ui/version.tsx';
 
 interface Persona { id: number; correo: string; nombre: string; rol: 'usuario' | 'superadmin'; estado: 'pendiente' | 'activo' | 'bloqueado'; creado: string; ultimo_ingreso: string | null; en_uso: number }
-interface Panel { registro: 'abierto' | 'cerrado'; atajo: string; usuarios: Persona[] }
+interface Panel { registro: 'abierto' | 'cerrado'; usuarios: Persona[] }
 const ESTADOS = { activo: 'Activa', pendiente: 'Sin confirmar', bloqueado: 'Bloqueada' } as const;
 const sinTildes = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const f = (x: string | null) => (x ? new Date(x).toLocaleString('es-CR', { dateStyle: 'medium', timeStyle: 'short' }) : 'Nunca');
@@ -44,16 +44,6 @@ export default function Admin({ yo }: { yo: number }) {
           {visibles.map((u) => <li key={u.id}><span><b>{u.nombre}</b><small>{u.correo}</small>{u.rol === 'superadmin' && <small>Superadministrador</small>}</span><span data-rot="Se registró">{f(u.creado)}</span><span data-rot="Último ingreso">{u.en_uso ? 'En uso ahora' : f(u.ultimo_ingreso)}</span><span><span className="estado" data-estado={{ activo: 'hecho', pendiente: 'pendiente', bloqueado: 'excedido' }[u.estado]}>{ESTADOS[u.estado]}</span></span><span>{u.id !== yo && <button type="button" className="boton chico" onClick={() => setPersona(u)}>Gestionar</button>}</span></li>)}
         </ul>}</section>
       <section className="panel"><h2>Registro de personas nuevas</h2><label className="interruptor"><input type="checkbox" checked={data.registro === 'abierto'} disabled={accion.isPending} onChange={(e) => accion.mutate({ ruta: '/admin/registro', metodo: 'PUT', cuerpo: { modo: e.target.checked ? 'abierto' : 'cerrado' }, listo: e.target.checked ? 'Registro abierto' : 'Registro cerrado' })} /><span><b>Permitir cuentas nuevas</b><small>Cada persona entra apenas confirma su correo. Apáguelo para que nadie más se registre.</small></span></label></section>
-      <section className="panel guia"><h2>Atajo para iPhone</h2><p className="suave">Pegue el enlace de iCloud de un atajo ya armado y en Conectar iPhone cada persona lo agrega con un botón. Se prepara una sola vez, en un iPhone con iOS 27.</p>
-        <p className="nota-aviso">No comparta el atajo con su llave escrita: quien lo descargue podría anotar compras en su cuenta.</p>
-        <details><summary>Cómo prepararlo</summary><ol>
-          <li>En <b>Atajos</b>, duplique el que ya le funciona y trabaje sobre la copia.</li>
-          <li>Debajo del primer bloque agregue una acción <b>Texto</b>, vacía.</li>
-          <li>En el encabezado Authorization borre su llave. Deje <b>Bearer</b>, un espacio y la variable de ese Texto.</li>
-          <li>En los ajustes del atajo abra <b>Configuración</b>, agregue una pregunta para ese Texto que diga “Pegue su llave de Caudal” y deje la respuesta vacía.</li>
-          <li>Revise que su llave no quede en ninguna parte. Toque <b>Compartir</b>, <b>Copiar enlace de iCloud</b>, y péguelo aquí.</li>
-          <li>Pruébelo en otro iPhone antes de avisarle a la gente.</li></ol></details>
-        <Formulario key={data.atajo} boton="Guardar" ocupado={accion.isPending} inicial={{ enlace: data.atajo }} campos={[{ n: 'enlace', e: 'Enlace de iCloud', t: 'texto', max: 200, opcional: true }]} guardar={(v) => accion.mutate({ ruta: '/admin/atajo', metodo: 'PUT', cuerpo: { enlace: v.enlace }, listo: v.enlace ? 'Atajo guardado' : 'Atajo quitado' })} /></section>
       <Version />
       {nueva && <Ventana titulo="Crear usuario" cerrar={cerrar}>{enlace ? <><div className="cuerpo">{verEnlace}</div><footer><button type="button" className="boton primario" onClick={cerrar}>Listo</button></footer></> : <Formulario boton="Crear" cerrar={cerrar} ocupado={accion.isPending} inicial={{ nombre: '', correo: '', rol: 'usuario' }}
         campos={[{ n: 'nombre', e: 'Nombre', t: 'texto', max: 80 }, { n: 'correo', e: 'Correo', t: 'correo', max: 200 }, { n: 'rol', e: 'Tipo de cuenta', t: 'segmento', op: [['usuario', 'Personal'], ['superadmin', 'Administración']], ayuda: 'La personal lleva su propio presupuesto y empieza en blanco. La de administración solo gestiona cuentas.' }]}

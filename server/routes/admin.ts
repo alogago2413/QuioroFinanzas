@@ -8,14 +8,12 @@ import { TABLAS_ACCESO, TABLAS_USUARIO } from '../esquema.ts';
 import { auditar, type Entorno, type Usuario } from '../seguridad.ts';
 import { sembrarUsuario } from '../semillas.ts';
 import { crearEnlace, modoRegistro } from './acceso.ts';
-import { ENLACE_ATAJO, enlaceAtajo } from './atajos.ts';
 
 // El superadministrador gestiona cuentas; nunca ve montos ni movimientos de otras personas.
 export const admin = new Hono<Entorno>();
 
 admin.get('/', async (c) => c.json({
   registro: await modoRegistro(),
-  atajo: await enlaceAtajo(),
   usuarios: await db.todos(`SELECT u.id, u.correo, u.nombre, u.rol, u.estado, u.creado, u.ultimo_ingreso,
       EXISTS (SELECT 1 FROM sesiones s WHERE s.user_id = u.id AND s.vence BETWEEN ? AND ?) en_uso
     FROM usuarios u ORDER BY u.creado DESC, u.id DESC`, [Date.now(), Date.now() + INACTIVIDAD]),
@@ -27,14 +25,6 @@ admin.put('/registro', async (c) => {
   const { modo } = await leerCuerpo(c, z.object({ modo: z.enum(['abierto', 'cerrado']) }));
   await db.correr("INSERT INTO ajustes_sistema (clave, valor) VALUES ('registro', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor", [modo]);
   await auditar(c.get('usuario').correo, modo === 'cerrado' ? 'Cerró el registro' : 'Abrió el registro');
-  return c.json({ ok: true });
-});
-
-/** El enlace de iCloud del atajo ya armado. Vacío lo quita. Solo se acepta un enlace de Atajos: se muestra a todas las personas. */
-admin.put('/atajo', async (c) => {
-  const { enlace } = await leerCuerpo(c, z.object({ enlace: z.string().trim().max(200).refine((x) => !x || ENLACE_ATAJO.test(x), 'pegue el enlace de iCloud del atajo, el que empieza con https://www.icloud.com/shortcuts/') }));
-  await db.correr("INSERT INTO ajustes_sistema (clave, valor) VALUES ('atajo_iphone', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor", [enlace]);
-  await auditar(c.get('usuario').correo, enlace ? 'Cambió el atajo de iPhone' : 'Quitó el atajo de iPhone');
   return c.json({ ok: true });
 });
 

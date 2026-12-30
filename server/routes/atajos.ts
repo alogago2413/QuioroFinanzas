@@ -22,10 +22,6 @@ tokens.post('/', async (c) => {
   await insertar(db, 'tokens_api', uid, { nombre, token_hash: huella(token), pista: token.slice(-4), creado: new Date().toISOString() });
   return c.json({ token }, 201); // solo se muestra esta vez; se guarda su huella
 });
-/** Enlace para agregar el atajo ya armado. Lo comparte quien administra. */
-export const ENLACE_ATAJO = /^https:\/\/www\.icloud\.com\/shortcuts\/[0-9a-f]{32}\/?$/i;
-export const enlaceAtajo = async (): Promise<string> => (await db.uno<{ valor: string }>("SELECT valor FROM ajustes_sistema WHERE clave = 'atajo_iphone'"))?.valor ?? '';
-tokens.get('/atajo', async (c) => c.json({ enlace: await enlaceAtajo() }));
 /** Lo último que llegó desde Wallet, para saber si la conexión funciona. */
 tokens.get('/recepciones', async (c) => c.json(await db.todos('SELECT id, creado, ok, detalle, comercio, tarjeta, monto FROM recepciones WHERE user_id = ? ORDER BY id DESC LIMIT 20', [c.get('usuario').id])));
 tokens.delete('/:id', async (c) => {
