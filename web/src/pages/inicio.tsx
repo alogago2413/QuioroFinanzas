@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, CalendarClock, ChevronRight, HandCoins, Handshake, Inbox, PiggyBank, ReceiptText, Scale, type LucideIcon } from 'lucide-react';
+import { ArrowRight, CalendarClock, ChevronRight, HandCoins, Handshake, Inbox, PiggyBank, Plus, ReceiptText, Scale, type LucideIcon } from 'lucide-react';
 import { fechaCorta, hoy, nombreMes } from '../../../shared/fechas.ts';
 import type { Moneda } from '../../../shared/dinero.ts';
 import type { Partida } from '../../../shared/presupuesto.ts';
@@ -53,6 +53,8 @@ export function Inicio({ nombre }: { nombre: string }) {
   const dinero = (cuentas.data ?? []).filter((c) => c.activo && c.saldo != null);
   const enCuentas = dinero.filter((c) => c.tipo !== 'credito').reduce((t, c) => t + enColones(c.saldo!, c.moneda, tasas.data), 0);
   const enTarjetas = -dinero.filter((c) => c.tipo === 'credito').reduce((t, c) => t + enColones(c.saldo!, c.moneda, tasas.data), 0);
+  const diarios = mes && existe && !data.mes.cerrado ? partidas.filter((p) => p.sobre) : [];
+  const siguen = r.pendientes.filter((p) => !diarios.some((x) => x.id === p.partida_id));
   return (
     <>
       <Encabezado titulo={`Hola, ${nombre.split(' ')[0]}`} bajada={`Resumen de ${nombreMes(mes)}`}><Link className="boton" to={`/plan/${mes}`}>Ver presupuesto</Link></Encabezado>
@@ -66,6 +68,9 @@ export function Inicio({ nombre }: { nombre: string }) {
         <div data-tono="entra"><span className="rot">Por recibir</span><span className="valor"><Dinero v={r.por_recibir} /></span><small>Entró <Dinero v={r.real.ingresos} /></small></div>
         <div data-tono="sale"><span className="rot">Por pagar y ahorrar</span><span className="valor"><Dinero v={r.por_pagar} /></span><small>Salió <Dinero v={r.real.gastos + r.real.ahorros} /></small></div>
       </div>
+      {diarios.length > 0 && <section className="panel"><div className="panel-alto"><h2>Gastos del día a día</h2><Link to={`/plan/${mes}`}>Ver presupuesto</Link></div>
+        <ul className="lista diarios">{diarios.map((p) => { const queda = p.planeado - p.real; return (
+          <li key={p.id}><IconoCategoria c={categorias.data?.find((c) => c.id === p.categoria_id)} /><div className="crece"><Link className="sin-estilo" to={`/plan/${mes}/${p.id}`}><b>{p.nombre}</b><small className={queda < 0 ? 'negativo' : undefined}>{queda < 0 ? 'Se pasó por ' : 'Le quedan '}<Dinero v={Math.abs(queda)} /> de <Dinero v={p.planeado} /></small></Link><Barra valor={p.real} total={p.planeado} tono={queda < 0 ? 'negativo' : 'primario'} /></div><button type="button" className="boton chico" onClick={() => setRegistrar(p)}><Plus size={14} aria-hidden />Anotar</button></li>); })}</ul></section>}
       <Atencion avisos={data.avisos} />
       {!existe ? (
         <section className="panel"><Vacio titulo={`Falta el presupuesto de ${nombreMes(mes)}`} accion={<button type="button" className="boton primario" onClick={() => setCrear(true)}>Crear presupuesto</button>}>Se arma solo con sus ingresos, gastos fijos, ahorros y deudas.</Vacio></section>
@@ -86,13 +91,13 @@ export function Inicio({ nombre }: { nombre: string }) {
             <li key={m.id}><IconoCategoria c={c} /><Link className="crece sin-estilo" to={`/movimientos/${m.id}`}><b>{m.comercio || 'Sin descripción'}</b><small>{[fechaCorta(m.fecha), m.tipo === 'gasto' ? c?.nombre ?? 'Sin categoría' : m.tipo === 'ingreso' ? 'Ingreso' : 'Transferencia', cuentas.data?.find((x) => x.id === m.cuenta_id)?.nombre].filter(Boolean).join(', ')}</small></Link><Dinero v={m.tipo === 'gasto' ? -m.monto : m.monto} m={m.moneda} signo={m.tipo !== 'transferencia'} tono={m.tipo === 'ingreso' ? 'positivo' : undefined} /></li>); })}</ul>}
         </section>
         <section className="panel"><div className="panel-alto"><h2>Lo que sigue</h2><Link to="/pagos">Ver todo</Link></div>
-          {r.pendientes.length === 0 ? <Vacio titulo="Todo al día">No queda nada por recibir ni pagar.</Vacio> : <ul className="lista">{r.pendientes.slice(0, 7).map((p) => {
+          {siguen.length === 0 ? <Vacio titulo="Todo al día">No queda nada por recibir ni pagar.</Vacio> : <ul className="lista">{siguen.slice(0, 7).map((p) => {
             const partida = partidas.find((x) => x.id === p.partida_id)!;
             return (
               <li key={`${p.partida_id}${p.fecha}`}>
                 <span className="dia" data-tono={p.atrasado ? 'aviso' : undefined}><b>{Number(p.fecha.slice(8))}</b>{p.atrasado ? 'atrasado' : p.fecha === hoy() ? 'hoy' : fechaCorta(p.fecha).split(' ')[1]}</span>
                 <span className="crece"><b>{p.nombre}</b><small><Dinero v={p.tipo === 'ingreso' ? p.monto : -p.monto} signo tono={p.tipo === 'ingreso' ? 'positivo' : undefined} /></small></span>
-                {!partida.sobre && <button type="button" className="boton chico" onClick={() => setRegistrar(partida)}>{{ ingreso: 'Recibir', gasto: 'Pagar', deuda: 'Pagar', ahorro: 'Ahorrar' }[p.tipo]}</button>}
+                <button type="button" className="boton chico" onClick={() => setRegistrar(partida)}>{{ ingreso: 'Recibir', gasto: 'Pagar', deuda: 'Pagar', ahorro: 'Ahorrar' }[p.tipo]}</button>
               </li>
             );
           })}</ul>}

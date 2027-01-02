@@ -1,12 +1,13 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { hoy, mesDe } from '../../shared/fechas.ts';
+import { periodosDe } from '../../shared/periodos.ts';
 import * as f from '../campos.ts';
 import { actualizar, insertar, obtener, verificarRefs } from '../crud.ts';
 import { db, transaccion, type Consultas } from '../db.ts';
 import { montosDe } from '../cuentas.ts';
 import { ErrorApi, idDe, leerCuerpo } from '../errores.ts';
-import { cargarMes, ligarSueltos, listarAhorros, llevarALosSiguientes, traerCatalogo, type FilaPartida } from '../mes.ts';
+import { cambiarEnPresupuestos, cargarMes, ligarSueltos, listarAhorros, llevarALosSiguientes, traerCatalogo, type FilaPartida } from '../mes.ts';
 import { calendario, pagoDe } from '../pago.ts';
 import type { Entorno } from '../seguridad.ts';
 import { pagarDeuda, quitarPagosDeMovimientos } from './deudas.ts';
@@ -113,14 +114,14 @@ meses.delete('/:mes', async (c) => {
 const segundaParte = z.object({ segunda: z.object({ planeado: f.montoPositivo, dia: f.dia }).nullable().default(null) });
 const datosPartida = z.object({
   nombre: f.texto(), categoria_id: f.ref, sobre: f.si, planeado: f.monto, quincena: f.quincena, dia: f.dia,
-}).refine((d) => !d.sobre || d.categoria_id, { path: ['categoria_id'], message: 'un gasto variable necesita una categoría' });
+});
 
 meses.post('/:mes/partidas', async (c) => {
   const uid = c.get('usuario').id;
   const mes = mesParam(c.req.param('mes'));
   const { tipo, repetir, extra, cada_meses, segunda, ...d } = await leerCuerpo(c, datosPartida.and(segundaParte).and(z.object({ tipo: z.enum(['ingreso', 'gasto']), repetir: z.boolean().default(false), extra: z.boolean().default(false), cada_meses: f.cadaMeses })));
   if (segunda && (tipo !== 'gasto' || d.sobre)) throw new ErrorApi(422, 'Solo un gasto con fecha se puede dividir en dos quincenas.');
-  if (extra && (repetir || d.sobre)) throw new ErrorApi(422, 'Un extra es solo de ese mes: no se repite ni es un gasto variable.');
+  if (extra && (repetir || d.sobre)) throw new ErrorApi(422, 'Un extra es solo de ese mes: no se repite ni es un gasto del día a día.');
   if (repetir && !d.planeado) throw new ErrorApi(422, 'Escriba el monto para poder repetirlo.');
   await exigirAbierto(db, uid, mes);
   await verificarRefs(db, uid, [['categorias', d.categoria_id]]);
@@ -238,13 +239,41 @@ partidas.post('/:id/registro', async (c) => {
   return c.json({ ok: true }, 201);
 });
 
+/** Un gasto que se creó como un solo pago pasa a irse gastando poco a poco. Conserva lo pagado, junta en una sola línea
+ *  lo que estaba en varias fechas y cambia también el gasto fijo, para que los meses siguientes salgan igual. */
+partidas.put('/:id/dia-a-dia', async (c) => {
+  const uid = c.get('usuario').id;
+  const p = await obtener<FilaPartida>(db, 'partidas', uid, idDe(c));
+  await exigirAbierto(db, uid, p.mes);
+  if (p.tipo !== 'gasto' || p.extra) throw new ErrorApi(422, 'Solo un gasto que se repite puede pasar a gastos del día a día.');
+  if (p.sobre) return c.json({ ok: true });
+  await transaccion(async (t) => {
+    const otras = p.ref_id ? await t.todos<{ id: number; planeado: number }>("SELECT id, planeado FROM partidas WHERE user_id = ? AND mes = ? AND tipo = 'gasto' AND ref_id = ? AND id <> ?", [uid, p.mes, p.ref_id, p.id]) : [];
+    for (const o of otras) {
+      await t.correr('UPDATE movimientos SET partida_id = ? WHERE partida_id = ? AND user_id = ?', [p.id, o.id, uid]);
+      await t.correr('UPDATE listas SET partida_id = ? WHERE partida_id = ? AND user_id = ?', [p.id, o.id, uid]);
+      await t.correr('DELETE FROM partidas WHERE id = ? AND user_id = ?', [o.id, uid]);
+    }
+    await actualizar(t, 'partidas', uid, p.id, { sobre: 1, hecho: 0, planeado: otras.reduce((s, o) => s + o.planeado, p.planeado) });
+    const fijo = p.ref_id ? await t.uno<GastoFijo>('SELECT * FROM gastos_fijos WHERE id = ? AND user_id = ?', [p.ref_id, uid]) : null;
+    if (!fijo) return;
+    const pago = await pagoDe(t, uid);
+    const veces = fijo.cada_pago && pago.forma !== 'mensual' ? periodosDe(p.mes, pago).length : 1;
+    const cambio = { sobre: 1, monto: fijo.monto * veces + fijo.monto2, monto2: 0, dia2: 0, cada_pago: 0 };
+    await actualizar(t, 'gastos_fijos', uid, fijo.id, cambio);
+    await cambiarEnPresupuestos(t, uid, 'gasto', fijo, { ...fijo, ...cambio });
+  });
+  return c.json({ ok: true });
+});
+type GastoFijo = Parameters<typeof cambiarEnPresupuestos>[3] & { monto2: number };
+
 /** Llegó o se pagó distinto de lo previsto y ya no se espera el resto, o al revés: todavía falta. Manda lo real. */
 partidas.put('/:id/completo', async (c) => {
   const uid = c.get('usuario').id;
   const p = await obtener<FilaPartida>(db, 'partidas', uid, idDe(c));
   await exigirAbierto(db, uid, p.mes);
   const { completo } = await leerCuerpo(c, z.object({ completo: z.boolean() }));
-  if (p.sobre) throw new ErrorApi(422, 'Un gasto variable no se marca como completo.');
+  if (p.sobre) throw new ErrorApi(422, 'Un gasto del día a día no se marca como completo.');
   if (completo && !await db.uno('SELECT 1 x FROM movimientos WHERE partida_id = ? AND user_id = ? UNION ALL SELECT 1 x FROM ahorro_movimientos WHERE partida_id = ? AND user_id = ? LIMIT 1', [p.id, uid, p.id, uid])) throw new ErrorApi(422, 'Registre primero cuánto fue.');
   await db.correr('UPDATE partidas SET hecho = ? WHERE id = ? AND user_id = ?', [completo ? 1 : 0, p.id, uid]);
   return c.json({ ok: true });

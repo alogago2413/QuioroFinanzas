@@ -97,7 +97,6 @@ export const gastosFijos = crud('gastos_fijos', z.object({
   nombre: f.texto(), categoria_id: f.ref, sobre: f.si, monto: f.montoPositivo, quincena: f.quincena, dia: f.dia,
   monto2: f.monto.default(0), dia2: f.dia0, cada_pago: f.si.default(0), cada_meses: f.cadaMeses, desde: f.mes.or(z.literal('')).default(''), activo: f.si, nota: f.opcional(),
 }).refine((d) => d.cada_meses === 1 || d.desde, { path: ['desde'], message: 'indique un mes en que le toca pagarlo' })
-  .refine((d) => !d.sobre || d.categoria_id, { path: ['categoria_id'], message: 'un gasto variable necesita una categoría' })
   .refine((d) => !d.monto2 || d.sobre || d.quincena === 1, { path: ['quincena'], message: 'si se paga en dos partes, la primera va en la I quincena' })
   .transform((d) => (d.cada_meses === 1 ? { ...d, desde: '' } : { ...d, cada_pago: 0 })),
 { orden: 'activo DESC, quincena, dia, id', refs: { categoria_id: 'categorias' }, enPresupuestos: (q, uid, antes, despues) => cambiarEnPresupuestos(q, uid, 'gasto', antes as never, despues as never) });

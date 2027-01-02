@@ -68,7 +68,7 @@ export default function PagosQueVienen() {
                 <span className="dia" data-tono={p.atrasado ? 'aviso' : undefined}><b>{diaDe(p.fecha)}</b>{p.atrasado ? 'atrasado' : p.fecha === hoy() ? 'hoy' : fechaCorta(p.fecha).split(' ')[1]}</span>
                 <span className="crece"><b>{p.ruta ? <Link className="sin-estilo" to={p.ruta}>{p.nombre}</Link> : p.nombre}</b><small>{p.sobre ? 'Lo que falta gastar' : TIPO[p.tipo]}</small></span>
                 {p.monto != null && <span className="quedando"><b><Dinero v={p.monto} signo tono={p.monto > 0 ? 'positivo' : undefined} /></b><small>{p.saldo < 0 ? 'le faltan ' : 'le quedan '}<Dinero v={Math.abs(p.saldo)} tono={p.saldo < 0 ? 'negativo' : undefined} /></small></span>}
-                {p.partida_id && !p.sobre && <button type="button" className="boton chico" onClick={() => setRegistrar(p)}>{VERBO[p.tipo]}</button>}
+                {p.partida_id && <button type="button" className="boton chico" onClick={() => setRegistrar(p)}>{p.sobre ? 'Anotar' : VERBO[p.tipo]}</button>}
               </li>))}</ul>}
             {delMes.some((p) => p.previsto) && <p className="suave">{nombreMes(mes)} todavía no tiene presupuesto: esto sale de sus ingresos y gastos fijos. <Link to={`/plan/${mes}`}>Crearlo</Link></p>}
           </section>

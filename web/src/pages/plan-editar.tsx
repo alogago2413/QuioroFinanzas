@@ -40,7 +40,7 @@ export function EditarLinea({ p, mes, movs, dividida, cerrar }: { p: Partida; me
           { n: 'nombre', e: 'Nombre', t: 'texto', si: siPropia }, { n: 'planeado', e: 'Presupuesto', t: 'monto', media: true, si: siPropia },
           { n: 'categoria_id', e: 'Categoría', t: 'lista', opcional: true, media: true, op: opcionesCategoria(categorias.data, p.categoria_id), si: () => gasto },
           ...(propia ? camposCuando(pago, gasto ? 'gasto' : 'ingreso', pago.forma === 'quincenal' && gasto && !dividida && movs.length === 0) : []),
-          { n: 'sobre', e: 'Es un gasto variable', t: 'si', ayuda: 'Las compras de esta categoría se suman solas, como en el súper o la gasolina.', si: () => gasto && movs.length === 0 },
+          { n: 'sobre', e: 'Es un gasto del día a día', t: 'si', ayuda: 'Para lo que va comprando poco a poco, como la gasolina o el súper. Usted pone cuánto quiere gastar al mes y anota cada compra.', si: () => gasto && (p.sobre || movs.length === 0) },
           { n: 'pagado', e: gasto || !propia ? 'Ya lo pagué' : 'Ya lo recibí', t: 'si', si: (v) => pagable && !v.sobre, ayuda: (v) => (actual && !v.pagado ? 'Al guardar se borra el pago y la línea queda pendiente.' : undefined) },
           { n: 'real', e: p.tipo === 'ingreso' ? 'Cuánto recibió' : 'Cuánto pagó', t: 'monto', media: true, si: siPagado },
           { n: 'fecha', e: 'Fecha', t: 'fecha', media: true, si: siPagado },

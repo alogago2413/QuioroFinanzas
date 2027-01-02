@@ -358,13 +358,13 @@ select:hover:not(:disabled), .sugerido input:hover { border-color: var(--primari
 .bloque-alto { padding: 14px 20px 12px; } .bloque-alto h2 { font-size: 1.1rem; } .bloque-alto dl { display: contents; } .bloque-alto > div { grid-column: 1 / 3; } .bloque-alto dl div { text-align: right; } .bloque-alto dt { font-size: .82rem; color: var(--tinta3); } .bloque-alto dd { font-weight: 620; }
 .bloque > .barra { display: block; width: auto; margin: 0 20px 12px; }
 .tipo-alto { padding: 8px 20px; background: var(--sup2); border-block: 1px solid var(--linea); } .tipo-alto h3 { display: flex; align-items: center; gap: 10px; grid-column: 1 / 3; color: var(--tinta); } .tipo-alto .dinero { text-align: right; font-weight: 600; } .tipo-alto .ficha { width: 28px; height: 28px; } .tipo:last-child > :last-child { border-bottom: 0; } .c-plan { grid-column: 3; } .c-real { grid-column: 4; } .c-falta { grid-column: 5; }
-.bloque :is(.lin, .bloque-alto, .tipo-alto) { display: grid; align-items: center; gap: 14px; grid-template-columns: minmax(0, 1fr) 122px 122px 122px 116px 148px; } .bloque .lin { border-top: 1px solid var(--linea); border-bottom: 0; } .tipo-alto + .lin-caja > .lin, .tipo-alto + .lin { border-top: 0; }
+.bloque :is(.lin, .bloque-alto, .tipo-alto) { display: grid; align-items: center; gap: 14px; grid-template-columns: minmax(0, 1fr) 116px 118px 118px 112px 176px; } .bloque .lin { border-top: 1px solid var(--linea); border-bottom: 0; } .tipo-alto + .lin-caja > .lin, .tipo-alto + .lin { border-top: 0; }
 button.lin-que { width: 100%; text-align: left; cursor: pointer; } .lin-que small { display: block; } .lin-que .flecha { flex: none; color: var(--tinta3); transition: transform .15s; } [data-abierta] .flecha { transform: rotate(90deg); } .lin[data-extra] .lin-que { padding-left: 28px; }
 .estado[data-estado='extra'] { background: var(--aviso-suave); color: var(--aviso); }
 .lin-det { display: grid; gap: 10px; padding: 4px 20px 14px 48px; } .lin-det ul { display: grid; margin: 0; padding: 0; list-style: none; border-radius: var(--radio-2); background: var(--sup2); } .lin-det li { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 5px 12px; } .lin-det li + li { border-top: 1px solid var(--linea); } .lin-det li .crece { flex: 1; min-width: 0; overflow-wrap: anywhere; } .lin-det li small { display: block; } .det-fecha { flex: none; width: 50px; color: var(--tinta3); font-size: .9rem; } .lin-det .icono { width: 30px; height: 30px; }
 .lado > .boton.primario { flex: none; }
 .boton[aria-disabled='true'] { opacity: .55; pointer-events: none; }
-@media (max-width: 1080px) { .bloque :is(.lin, .bloque-alto, .tipo-alto) { grid-template-columns: minmax(0, 1fr) 108px 112px 112px 148px; } .c-falta { display: none; } }
+@media (max-width: 1240px) { .bloque :is(.lin, .bloque-alto, .tipo-alto) { grid-template-columns: minmax(0, 1fr) 104px 108px 108px 176px; } .c-falta, .bloque .lin > .lin-dif { display: none; } }
 @media (max-width: 1000px) { .bloque .lin { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; } .bloque .bloque-alto { display: block; padding-inline: 16px; } .bloque-alto dl { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; } .bloque-alto .c-falta { display: block; } .bloque .tipo-alto { display: flex; } .tipo-alto h3 { flex: 1; } .bloque-alto dl div { text-align: left; } .bloque > .barra { margin-inline: 16px; } .tipo-alto { padding-inline: 16px; } .lin-det { padding: 2px 16px 14px; } .bloque .lin-estado { padding-left: 28px; } .bloque .lin-que:has(.ficha) + .lin-estado { padding-left: 72px; } .lin[data-extra] .lin-accion { grid-area: 2 / 2; } }
 .pie-vacio { text-align: center; padding: 0 16px 26px; }
 .bloque .lin[data-extra] .lin-accion { gap: 2px; }
@@ -449,3 +449,8 @@ button.lin-que { width: 100%; text-align: left; cursor: pointer; } .lin-que smal
 .mes-pagos i, .leyenda-pagos i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--negativo); } .mes-pagos i[data-entra], .leyenda-pagos i[data-entra] { background: var(--positivo); } .mes-pagos button[aria-pressed='true'] i { background: currentColor; } .leyenda-pagos { margin: 14px 0 0; } .leyenda-pagos i { margin: 0 5px 1px 0; } .leyenda-pagos i:last-of-type { margin-left: 12px; }
 @media (max-width: 1180px) { .pagos { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1000px) { .cifras-pagos { grid-template-columns: 1fr 1fr; } .cifras-pagos b { font-size: 1.12rem; } .extracto li { flex-wrap: wrap; } .extracto li > select { order: 3; width: 100%; } }
+
+/* Gastos del día a día */
+.lin-barra { padding: 0 20px 12px 48px; } .lin-que small b { font-weight: 640; }
+.diarios li > .crece { display: grid; gap: 6px; } .diarios small { display: block; }
+@media (max-width: 1000px) { .lin-barra { padding: 0 16px 12px; } }
