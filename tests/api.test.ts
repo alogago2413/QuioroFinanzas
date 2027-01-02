@@ -706,6 +706,33 @@ it('listas de compras: se arman, se pagan contra el presupuesto y se reabren', a
   expect((await ana.pedir('DELETE', `/listas/${id}`)).estado).toBe(200);
 });
 
+it('un gasto fijo pasa al día a día sin perder lo pagado y cada compra rebaja lo que queda', async () => {
+  const [a, b] = [40, 41].map((n) => sumarMeses(hoy().slice(0, 7), n)) as [string, string];
+  const id = (await ana.pedir('POST', '/gastos-fijos', { nombre: 'Gasolina', categoria_id: null, sobre: false, monto: 2500000, quincena: 1, dia: 5, monto2: 2500000, dia2: 20, activo: true })).datos.id;
+  for (const m of [a, b]) await ana.pedir('POST', '/meses', { mes: m });
+  const lineas = async (m: string) => (await ana.pedir('GET', `/meses/${m}`)).datos.partidas.filter((p: Json) => p.nombre === 'Gasolina');
+  const [una, dos] = await lineas(a);
+  await ana.pedir('POST', `/partidas/${una.id}/registro`, { fecha: `${a}-05`, monto: 1000000, cuenta_id: null, completo: true });
+  await ana.pedir('POST', `/partidas/${dos.id}/registro`, { fecha: `${a}-20`, monto: 500000, cuenta_id: null, completo: true });
+  // Nadie más lo puede cambiar.
+  expect((await eva2.pedir('PUT', `/partidas/${una.id}/dia-a-dia`)).estado).toBe(404);
+  expect((await ana.pedir('PUT', `/partidas/${una.id}/dia-a-dia`)).estado).toBe(200);
+  expect(await lineas(a)).toMatchObject([{ id: una.id, sobre: true, hecho: false, planeado: 5000000, real: 1500000, registros: 2 }]);
+  // El gasto fijo y el mes siguiente quedan iguales.
+  expect(await lineas(b)).toMatchObject([{ sobre: true, planeado: 5000000, real: 0 }]);
+  expect((await ana.pedir('GET', '/gastos-fijos')).datos.find((g: Json) => g.id === id)).toMatchObject({ sobre: 1, monto: 5000000, monto2: 0 });
+  // Cada vez que echa gasolina se suma en su línea, aunque no tenga categoría.
+  for (const [dia, monto] of [['10', 1200000], ['24', 2600000]] as const) expect((await ana.pedir('POST', '/movimientos', { tipo: 'gasto', fecha: `${a}-${dia}`, monto, comercio: 'Gasolina', presupuesto: a, en_presupuesto: true, partida_id: una.id })).estado).toBe(201);
+  expect(await lineas(a)).toMatchObject([{ real: 5300000, registros: 4 }]);
+  const mesA = (await ana.pedir('GET', `/meses/${a}`)).datos;
+  expect(mesA.resumen.pendientes.some((p: Json) => p.partida_id === una.id)).toBe(false);
+  const extra = (await ana.pedir('POST', `/meses/${a}/partidas`, { tipo: 'gasto', nombre: 'Regalo', sobre: false, extra: true, planeado: 5000, quincena: 1, dia: 3, categoria_id: null })).datos.id;
+  expect((await ana.pedir('PUT', `/partidas/${extra}/dia-a-dia`)).estado).toBe(422);
+  await ana.pedir('DELETE', `/gastos-fijos/${id}`);
+  for (const x of mesA.movimientos) await ana.pedir('DELETE', `/movimientos/${x.id}`);
+  for (const m of [a, b]) await ana.pedir('DELETE', `/meses/${m}`);
+});
+
 it('un gasto fijo se divide en las dos quincenas y el cambio llega a los presupuestos abiertos sin pagos', async () => {
   const [a, b, c] = [0, 1, 2].map((n) => sumarMeses(hoy().slice(0, 7), 30 + n)) as [string, string, string];
   const cuerpo = { nombre: 'Verdura', categoria_id: null, sobre: false, monto: 3000000, quincena: 1, dia: 5, activo: true };
