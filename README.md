@@ -28,7 +28,8 @@ Las opciones van en un archivo `.env`; la lista está en [Variables de entorno](
 
 - En **Planificación** se guardan los ingresos fijos, gastos fijos, ahorros y deudas que se repiten. De ahí se crea el **presupuesto** de cada mes.
 - El **saldo inicial** es el dinero disponible el día 1. Sin él, los saldos solo reflejan lo que entró y salió en el mes.
-- Un gasto fijo se marca al pagarlo. Un **gasto variable**, como el súper, suma las compras que usted le asigna.
+- Un gasto fijo se marca al pagarlo. Un **gasto del día a día**, como la gasolina o el súper, tiene un monto para todo el mes: con **Anotar** se agrega cada compra, en el presupuesto o en el inicio, y se ve cuánto queda. Las compras de su categoría que lleguen sin línea también se suman ahí.
+- Un gasto fijo que en realidad se gasta por partes se pasa con **Lo gasto poco a poco**, al abrir su línea. Conserva lo pagado y los meses siguientes salen igual.
 - Una compra que no corresponde a ninguna línea aparece en **Gastos extra**.
 - Al **cerrar el mes** deja de contarse lo pendiente. Se puede volver a abrir.
 
@@ -39,7 +40,7 @@ Las compras históricas importadas aparecen en Tarjetas marcadas como **Aparte**
 En **Mi perfil → Datos personales** cada persona dice si le pagan **semanal, bisemanal, quincenal o mensual**. Si no lo indica, es quincenal. De ahí sale cómo se divide cada mes: los filtros del presupuesto, sus totales, el PDF, la colilla y lo que se propone al crear ingresos, gastos y ahorros.
 
 - Con pago semanal o bisemanal se pide la fecha de un pago; los demás se calculan a partir de ese. Cada parte va de un día de pago al siguiente, y los días antes del primer pago del mes cuentan en la primera.
-- Los totales de arriba siguen el filtro: todo el mes, lo pendiente o una parte. Un gasto variable se reparte parejo entre las partes.
+- Los totales de arriba siguen el filtro: todo el mes, lo pendiente o una parte. Un gasto del día a día se reparte parejo entre las partes.
 - Un pago cuenta en la parte del mes de su línea, aunque se haga otro día.
 - Al cambiar la forma de pago, los presupuestos ya creados se dividen de la forma nueva sin cambiar sus líneas.
 
